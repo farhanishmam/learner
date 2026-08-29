@@ -1,0 +1,1197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linear Algebra — Mathematics for Machine Learning</title>
+<link rel="stylesheet" href="../../assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../../assets/vendor/highlight/github.min.css" id="hljs-light">
+<link rel="stylesheet" href="../../assets/vendor/highlight/github-dark.min.css" id="hljs-dark" disabled>
+<link rel="stylesheet" href="../../assets/style.css">
+<script>try{var t=localStorage.getItem('learner-theme');if(t==='dark')document.documentElement.dataset.theme='dark';}catch(e){}</script>
+</head>
+<body>
+<div class="progress" role="presentation"></div>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Learner</a>
+  <nav class="topnav">
+    <a href="../../index.html#papers">Papers</a>
+    <a href="../../index.html#books">Books</a>
+<button class="btn contents-btn" type="button" data-action="contents">Contents</button><button class="btn" type="button" data-action="reveal-all">Reveal all</button><button class="btn" type="button" data-action="hide-all">Hide all</button>    <button class="btn" type="button" data-action="theme" title="Toggle dark mode">◐</button>
+  </nav>
+</header>
+<aside class="toc-rail" id="toc-rail">
+  <div class="toc-title">Contents</div>
+  <ul class="toc">
+<li><a href="#tldr">TL;DR</a></li><li><a href="#overview">Chapter overview</a></li>
+<li><a href="#concept-graph">Concept map</a></li><li><a href="#sec-2-1">2.1 Systems of Linear Equations</a></li><li><a href="#sec-2-2">2.2 Matrices</a></li><li><a href="#exercises">Exercises (4)</a></li>
+<li><a href="#summary">Summary</a></li>
+<li><a href="#further-reading">Further reading</a></li><li><a href="#verification">Verification notes</a></li>  </ul>
+  <p class="kbd-hint"><kbd>j</kbd> / <kbd>k</kbd> next / previous section</p>
+</aside>
+<main class="article">
+<header class="hero" id="top">
+  <div class="eyebrow">Mathematics for Machine Learning</div>
+  <h1>2 · Linear Algebra</h1>
+<p class="one-liner">Get you fluent enough with vectors, matrices and linear maps that later chapters (geometry, decompositions, regression, PCA) read as applications rather than new material.</p>  <dl class="byline">
+<div class="wide"><dt>Book</dt><dd>Mathematics for Machine Learning — Deisenroth, Faisal, Ong</dd></div><div><dt>Pages</dt><dd>23-75</dd></div><div><dt>Study time</dt><dd>90 min</dd></div>    <div><dt>Contents</dt><dd>2 sections · 4 exercises</dd></div>
+<div><dt>Verification</dt><dd>fixture · <a href="#verification">notes</a></dd></div>  </dl>
+  <div class="nav-row">
+    <span></span>
+    <a href="index.html">All chapters</a>
+    <span></span>
+  </div>
+</header>
+
+<section id="tldr"><h2>TL;DR</h2><div class="tabs" id="tldr-tabs">
+  <div class="tablist" role="tablist">
+    <button class="tab" role="tab" type="button" aria-selected="true">Explain like I'm 12</button>
+    <button class="tab" role="tab" type="button" aria-selected="false">Student</button>
+    <button class="tab" role="tab" type="button" aria-selected="false">Expert</button>
+  </div>
+  <div class="tabpanel" role="tabpanel"><div class="md"><p>Linear algebra is the study of arrows you can add and stretch. Matrices are machines that turn arrows into other arrows. Almost all of machine learning is 'find the right machine'.</p>
+</div></div>
+  <div class="tabpanel" role="tabpanel" hidden><div class="md"><p>Vectors live in vector spaces; matrices represent linear maps between them; solving <span class="katex-src" data-display="0">A\mathbf{x} = \mathbf{b}</span> is the core computation, done by Gaussian elimination, and the concepts of span, independence, basis and rank tell you when and how many solutions exist.</p>
+</div></div>
+  <div class="tabpanel" role="tabpanel" hidden><div class="md"><p>The chapter builds <span class="katex-src" data-display="0">\mathbb{R}^n</span>, matrix algebra, elimination and inverses, then abstract vector spaces, linear (in)dependence, basis/rank, linear mappings with the change-of-basis theorem, and closes with affine spaces.</p>
+</div></div>
+</div></section>
+<section id="overview">
+  <h2>Chapter overview</h2>
+<h3>What it assumes</h3><p>High-school algebra. Nothing from earlier chapters is required.</p>
+  <h3>Map</h3>
+  <ul class="chapter-map">
+<li><span class="id"><a href="#sec-2-1">2.1</a></span><span><strong>Systems of Linear Equations</strong> <span class="one-liner">— the problem <span class="katex-src" data-display="0">A\mathbf{x}=\mathbf{b}</span> that motivates everything</span></span></li><li><span class="id"><a href="#sec-2-2">2.2</a></span><span><strong>Matrices</strong> <span class="one-liner">— the objects, their algebra, and inverses</span></span></li>  </ul>
+  
+</section>
+
+<section id="concept-graph">
+  <h2>Concept map</h2>
+<p>A <strong>system of linear equations</strong> is the problem; writing it as <span class="katex-src" data-display="0">A\mathbf{x} = \mathbf{b}</span> turns it into a question about a <strong>matrix</strong>. <strong>Matrix multiplication</strong> is the algebra that makes the compact form meaningful, the <strong>inverse</strong> is the special case where that algebra hands you <span class="katex-src" data-display="0">\mathbf{x} = A^{-1}\mathbf{b}</span> directly, and <strong>Gaussian elimination</strong> is the procedure that works even when no inverse exists — both roads end at the <strong>solution set</strong>.</p>
+  <div class="cgraph" id="cgraph">
+    <div class="cgraph-toolbar">
+      <div class="cgraph-legend"><span class="cg-key" data-kind="concept">concept</span><span class="cg-key" data-kind="mechanism">mechanism</span><span class="cg-key" data-kind="result">result</span><span class="cg-key" data-kind="problem">problem</span><span class="cg-key" data-kind="prerequisite">prerequisite</span></div>
+      <div class="cgraph-tools">
+        <span class="cgraph-hint">click a node or an arrow · drag to move · ⌘/ctrl + scroll to zoom</span>
+        <button class="btn" type="button" data-cg="fit" title="Fit the whole map in view">fit</button>
+        <button class="btn" type="button" data-cg="zoom-in" title="Zoom in">+</button>
+        <button class="btn" type="button" data-cg="zoom-out" title="Zoom out">−</button>
+        <button class="btn" type="button" data-cg="labels" aria-pressed="true" title="Show or hide the relation labels on arrows">labels</button>
+      </div>
+    </div>
+    <div class="cgraph-body">
+      <svg class="cgraph-svg" role="application" aria-label="Interactive concept map: 7 concepts, 8 relationships"></svg>
+      <aside class="cgraph-panel" aria-live="polite">
+        <div class="cgp-kind">7 concepts · 8 relationships</div>
+        <p class="cgp-muted">Click a concept to read what it is, or an arrow to read how two concepts connect. Drag nodes to tidy the map.</p>
+        <ol class="cgraph-index">
+<li data-kind="problem"><a href="#sec-2-1" data-cg-node="linear-system">System of linear equations</a></li>
+<li data-kind="concept"><a href="#sec-2-2" data-cg-node="matrix">Matrix</a></li>
+<li data-kind="mechanism"><a href="#sec-2-2" data-cg-node="matrix-product">Matrix multiplication</a></li>
+<li data-kind="concept"><a href="#sec-2-2" data-cg-node="inverse">Inverse matrix</a></li>
+<li data-kind="mechanism"><a href="#sec-2-1" data-cg-node="gaussian-elimination">Gaussian elimination</a></li>
+<li data-kind="result"><a href="#sec-2-1" data-cg-node="solution-set">Solution set</a></li>
+<li data-kind="prerequisite"><a href="#concept-graph" data-cg-node="real-field">Real numbers as a field</a></li>
+</ol>
+      </aside>
+    </div>
+    <script type="application/json" class="cgraph-data">{"derived": false, "edges": [{"id": "e1", "kind": "uses", "relation": "is written as", "source": "linear-system", "source_anchor": "p. 22", "summary": "\u003cp\u003eCollecting the coefficients of the system into \u003cspan class=\"katex-src\" data-display=\"0\"\u003eA\u003c/span\u003e and the unknowns into \u003cspan class=\"katex-src\" data-display=\"0\"\u003e\\mathbf{x}\u003c/span\u003e compresses \u003cspan class=\"katex-src\" data-display=\"0\"\u003em\u003c/span\u003e equations into the single statement \u003cspan class=\"katex-src\" data-display=\"0\"\u003eA\\mathbf{x} = \\mathbf{b}\u003c/span\u003e (equation 2.3). Every later question about the system becomes a question about the matrix.\u003c/p\u003e\n", "target": "matrix"}, {"id": "e2", "kind": "depends-on", "relation": "is defined on", "source": "matrix-product", "source_anchor": "p. 23", "summary": "\u003cp\u003eThe product needs the shape rule: \u003cspan class=\"katex-src\" data-display=\"0\"\u003eA \\in \\mathbb{R}^{m\\times n}\u003c/span\u003e times \u003cspan class=\"katex-src\" data-display=\"0\"\u003eB \\in \\mathbb{R}^{n\\times k}\u003c/span\u003e gives an \u003cspan class=\"katex-src\" data-display=\"0\"\u003em \\times k\u003c/span\u003e matrix. It is the operation that makes \u003cspan class=\"katex-src\" data-display=\"0\"\u003eA\\mathbf{x}\u003c/span\u003e (a matrix times a column) meaningful in the first place.\u003c/p\u003e\n", "target": "matrix"}, {"id": "e3", "kind": "depends-on", "relation": "has entries in", "source": "matrix", "source_anchor": "p. 22", "summary": "\u003cp\u003eThe arithmetic on entries (commutative addition and multiplication, inverses for non-zero numbers) is what the matrix algebra inherits. Associativity of the matrix product, for instance, is just associativity in \u003cspan class=\"katex-src\" data-display=\"0\"\u003e\\mathbb{R}\u003c/span\u003e pushed through the sums.\u003c/p\u003e\n", "target": "real-field"}, {"id": "e4", "kind": "depends-on", "relation": "is defined through", "source": "inverse", "source_anchor": "pp. 24\u201325", "summary": "\u003cp\u003e\u003cspan class=\"katex-src\" data-display=\"0\"\u003eA^{-1}\u003c/span\u003e is \u003cem\u003edefined\u003c/em\u003e by a product equation, \u003cspan class=\"katex-src\" data-display=\"0\"\u003eAA^{-1} = I\u003c/span\u003e, so every property of inverses \u2014 uniqueness, \u003cspan class=\"katex-src\" data-display=\"0\"\u003e(AB)^{-1} = B^{-1}A^{-1}\u003c/span\u003e \u2014 is proved by manipulating products.\u003c/p\u003e\n", "target": "matrix-product"}, {"id": "e5", "kind": "produces", "relation": "hands you", "source": "inverse", "source_anchor": "p. 25", "summary": "\u003cp\u003eWhen \u003cspan class=\"katex-src\" data-display=\"0\"\u003eA^{-1}\u003c/span\u003e exists, multiply both sides: \u003cspan class=\"katex-src\" data-display=\"0\"\u003e\\mathbf{x} = A^{-1}\\mathbf{b}\u003c/span\u003e, one solution for every \u003cspan class=\"katex-src\" data-display=\"0\"\u003e\\mathbf{b}\u003c/span\u003e. The chapter uses this as the clean case before showing what happens when it fails.\u003c/p\u003e\n", "target": "solution-set"}, {"id": "e6", "kind": "uses", "relation": "solves", "source": "gaussian-elimination", "source_anchor": "pp. 27\u201329", "summary": "\u003cp\u003eElimination applies the three elementary row operations to the augmented matrix \u003cspan class=\"katex-src\" data-display=\"0\"\u003e[A \\mid \\mathbf{b}]\u003c/span\u003e. Because each operation is reversible the solution set never changes, and echelon form makes it visible.\u003c/p\u003e\n", "target": "linear-system"}, {"id": "e7", "kind": "produces", "relation": "reads off", "source": "gaussian-elimination", "source_anchor": "pp. 28\u201330", "summary": "\u003cp\u003eFrom reduced row-echelon form the pivot columns give the particular solution and the non-pivot columns give the homogeneous solutions, one free parameter each (Example 2.7). This works whether or not \u003cspan class=\"katex-src\" data-display=\"0\"\u003eA\u003c/span\u003e is invertible \u2014 it is the general road to the solution set.\u003c/p\u003e\n", "target": "solution-set"}, {"id": "e8", "kind": "uses", "relation": "is computed by", "source": "inverse", "source_anchor": "p. 30", "summary": "\u003cp\u003eRow-reducing \u003cspan class=\"katex-src\" data-display=\"0\"\u003e[A \\mid I]\u003c/span\u003e to \u003cspan class=\"katex-src\" data-display=\"0\"\u003e[I \\mid A^{-1}]\u003c/span\u003e (Example 2.8) shows the two roads are one: computing the inverse \u003cem\u003eis\u003c/em\u003e elimination on \u003cspan class=\"katex-src\" data-display=\"0\"\u003en\u003c/span\u003e right-hand sides at once.\u003c/p\u003e\n", "target": "gaussian-elimination"}], "kinds": ["concept", "mechanism", "result", "problem", "prerequisite"], "nodes": [{"href": "#sec-2-1", "id": "linear-system", "kind": "problem", "label": "System of linear equations", "source_anchor": "pp. 19\u201322", "summary": "\u003cp\u003e\u003cspan class=\"katex-src\" data-display=\"0\"\u003em\u003c/span\u003e equations in \u003cspan class=\"katex-src\" data-display=\"0\"\u003en\u003c/span\u003e unknowns, all of degree one. The chapter\u0027s driving question: for which right-hand sides is there a solution, and how many?\u003c/p\u003e\n"}, {"href": "#sec-2-2", "id": "matrix", "kind": "concept", "label": "Matrix", "source_anchor": "pp. 22\u201323", "summary": "\u003cp\u003eAn \u003cspan class=\"katex-src\" data-display=\"0\"\u003em \\times n\u003c/span\u003e array of real numbers. Introduced as a bookkeeping device for the coefficients of a system, it becomes an object with its own algebra (addition, scaling, multiplication) \u2014 Definition 2.1.\u003c/p\u003e\n"}, {"href": "#sec-2-2", "id": "matrix-product", "kind": "mechanism", "label": "Matrix multiplication", "source_anchor": "pp. 23\u201324", "summary": "\u003cp\u003e\u003cspan class=\"katex-src\" data-display=\"0\"\u003e(AB)_{ij} = \\sum_l A_{il} B_{lj}\u003c/span\u003e: row of \u003cspan class=\"katex-src\" data-display=\"0\"\u003eA\u003c/span\u003e against column of \u003cspan class=\"katex-src\" data-display=\"0\"\u003eB\u003c/span\u003e. Defined only when the inner dimensions agree; associative, distributive, and \u003cem\u003enot\u003c/em\u003e commutative.\u003c/p\u003e\n"}, {"href": "#sec-2-2", "id": "inverse", "kind": "concept", "label": "Inverse matrix", "source_anchor": "pp. 24\u201325", "summary": "\u003cp\u003eFor square \u003cspan class=\"katex-src\" data-display=\"0\"\u003eA\u003c/span\u003e, the matrix \u003cspan class=\"katex-src\" data-display=\"0\"\u003eA^{-1}\u003c/span\u003e with \u003cspan class=\"katex-src\" data-display=\"0\"\u003eAA^{-1} = A^{-1}A = I\u003c/span\u003e, when it exists (Definition 2.3). Existence is exactly the condition for \u003cspan class=\"katex-src\" data-display=\"0\"\u003eA\\mathbf{x} = \\mathbf{b}\u003c/span\u003e to have one solution for every \u003cspan class=\"katex-src\" data-display=\"0\"\u003e\\mathbf{b}\u003c/span\u003e.\u003c/p\u003e\n"}, {"href": "#sec-2-1", "id": "gaussian-elimination", "kind": "mechanism", "label": "Gaussian elimination", "source_anchor": "pp. 27\u201330", "summary": "\u003cp\u003eRow operations that leave the solution set unchanged while driving the augmented matrix to reduced row-echelon form, from which the solutions can be read off.\u003c/p\u003e\n"}, {"href": "#sec-2-1", "id": "solution-set", "kind": "result", "label": "Solution set", "source_anchor": "pp. 20\u201321, 27", "summary": "\u003cp\u003eEither empty, a single point, or a particular solution plus every combination of the homogeneous solutions: \u003cspan class=\"katex-src\" data-display=\"0\"\u003e\\mathbf{x}_p + \\sum_i \\lambda_i \\mathbf{x}_i\u003c/span\u003e. Geometrically a point, line, plane, \u2026 in \u003cspan class=\"katex-src\" data-display=\"0\"\u003e\\mathbb{R}^n\u003c/span\u003e.\u003c/p\u003e\n"}, {"href": null, "id": "real-field", "kind": "prerequisite", "label": "Real numbers as a field", "source_anchor": "p. 22, margin", "summary": "\u003cp\u003eEverything here has entries in \u003cspan class=\"katex-src\" data-display=\"0\"\u003e\\mathbb{R}\u003c/span\u003e; the book notes the same constructions work over any field but only uses the reals.\u003c/p\u003e\n"}], "summary": "\u003cp\u003eA \u003cstrong\u003esystem of linear equations\u003c/strong\u003e is the problem; writing it as \u003cspan class=\"katex-src\" data-display=\"0\"\u003eA\\mathbf{x} = \\mathbf{b}\u003c/span\u003e turns it into a question about a \u003cstrong\u003ematrix\u003c/strong\u003e. \u003cstrong\u003eMatrix multiplication\u003c/strong\u003e is the algebra that makes the compact form meaningful, the \u003cstrong\u003einverse\u003c/strong\u003e is the special case where that algebra hands you \u003cspan class=\"katex-src\" data-display=\"0\"\u003e\\mathbf{x} = A^{-1}\\mathbf{b}\u003c/span\u003e directly, and \u003cstrong\u003eGaussian elimination\u003c/strong\u003e is the procedure that works even when no inverse exists \u2014 both roads end at the \u003cstrong\u003esolution set\u003c/strong\u003e.\u003c/p\u003e\n"}</script>
+  </div>
+</section>
+
+
+<section class="section-block" id="sec-2-1">
+  <h2><span class="sec-id">2.1</span>Systems of Linear Equations</h2>
+  <div class="section-meta"><span class="source-anchor">pp. 25–28</span><a class="map-link" href="#concept-graph" data-cg-node="solution-set" title="Show this section on the map">map</a></div>
+  <h3>Core idea</h3><p>Many real problems reduce to finding unknowns that satisfy several linear constraints at once. Geometrically each equation is a line (2-D), plane (3-D) or hyperplane; the solution set is where they all meet — a point, a line/plane (infinitely many), or nothing.</p>
+
+  <aside class="callout callout-analogy"><div class="callout-title">Analogy</div><p>A recipe with fixed ingredient ratios: you have 3 products, each consuming known amounts of 4 resources, and a fixed budget of each resource. Asking <em>how much of each product can I make so that every resource is exactly used up?</em> is a linear system. If two resources impose the same constraint you have freedom (infinitely many plans); if constraints conflict there is no plan.</p>
+</aside>
+  <h3>Breakdown</h3><ol>
+<li><strong>Write the constraints</strong> as equations <span class="katex-src" data-display="0">a_{i1}x_1 + \dots + a_{in}x_n = b_i</span>.</li>
+<li><strong>Stack them</strong> into <span class="katex-src" data-display="0">A\mathbf{x} = \mathbf{b}</span> — same information, but now a single object you can manipulate.</li>
+<li><strong>Classify the solution set</strong>: unique, infinitely many, or none. The chapter's later sections (rank, elimination) are tools for deciding which.</li>
+</ol>
+<aside class="callout callout-definition"><div class="callout-title">Definition<span class="t">System of linear equations</span></div><p>A collection of <span class="katex-src" data-display="0">m</span> equations in <span class="katex-src" data-display="0">n</span> unknowns <span class="katex-src" data-display="0">x_1,\dots,x_n</span> of the form <span class="katex-src" data-display="0">\sum_{j=1}^n a_{ij} x_j = b_i</span>, <span class="katex-src" data-display="0">i = 1..m</span>, with all <span class="katex-src" data-display="0">a_{ij}, b_i \in \mathbb{R}</span>.</p>
+</aside>
+
+<h3>Formally</h3><div class="katex-src" data-display="1">\underbrace{\begin{pmatrix} a_{11} &amp; \cdots &amp; a_{1n} \\ \vdots &amp; &amp; \vdots \\ a_{m1} &amp; \cdots &amp; a_{mn}\end{pmatrix}}_{A \in \mathbb{R}^{m\times n}} \underbrace{\begin{pmatrix} x_1 \\ \vdots \\ x_n \end{pmatrix}}_{\mathbf{x}} = \underbrace{\begin{pmatrix} b_1 \\ \vdots \\ b_m\end{pmatrix}}_{\mathbf{b}}</div>
+<aside class="callout callout-theorem"><div class="callout-title">Theorem<span class="t">Solution sets</span></div><p>The solution set of <span class="katex-src" data-display="0">A\mathbf{x} = \mathbf{b}</span> is either empty, a single point, or an affine subspace <span class="katex-src" data-display="0">\mathbf{x}_p + \ker A</span> of dimension <span class="katex-src" data-display="0">n - \mathrm{rank}(A)</span>.</p>
+</aside>
+<details class="callout callout-proof"><summary><div class="callout-title">Proof</div></summary><div class="callout-body"><p>If <span class="katex-src" data-display="0">\mathbf{x}_p</span> and <span class="katex-src" data-display="0">\mathbf{x}_q</span> are both solutions then <span class="katex-src" data-display="0">A(\mathbf{x}_p - \mathbf{x}_q) = \mathbf{0}</span>, so their difference lies in <span class="katex-src" data-display="0">\ker A</span>. Conversely <span class="katex-src" data-display="0">\mathbf{x}_p + \mathbf{k}</span> solves the system for every <span class="katex-src" data-display="0">\mathbf{k} \in \ker A</span>. Rank–nullity gives the dimension.</p>
+</div></details>
+  <figure class="figure" id="fig2-3">
+<img class="from-source" src="figures/fixture-fig.png" alt="Figure 2.3" loading="lazy">  <figcaption><span class="badge book">Figure 2.3 · p.27 · from the book</span> The solution space of a system of two linear equations with two variables can be geometrically interpreted as the intersection of two lines.
+<div class="why"><p>Where the lines cross is the unique solution; parallel lines = no solution; identical lines = a whole line of solutions.</p>
+</div></figcaption>
+</figure>
+<figure class="figure" id="diagram-lines-meet">
+<div class="diagram diagram-plot"><svg xmlns:xlink="http://www.w3.org/1999/xlink" width="488.7pt" height="173.662125pt" viewBox="0 0 488.7 173.662125" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-08-29T15:09:55.512718</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.1, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 173.662125 
+L 488.7 173.662125 
+L 488.7 0 
+L 0 0 
+L 0 173.662125 
+z
+" style="fill: none"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 7.2 166.462125 
+L 146.7 166.462125 
+L 146.7 22.318125 
+L 7.2 22.318125 
+L 7.2 166.462125 
+z
+" style="fill: none"/>
+   </g>
+   <g id="matplotlib.axis_1"/>
+   <g id="matplotlib.axis_2"/>
+   <g id="line2d_1">
+    <path d="M 7.2 145.870125 
+L 10.046939 143.348656 
+L 12.893878 140.827186 
+L 15.740816 138.305717 
+L 18.587755 135.784247 
+L 21.434694 133.262778 
+L 24.281633 130.741309 
+L 27.128571 128.219839 
+L 29.97551 125.69837 
+L 32.822449 123.176901 
+L 35.669388 120.655431 
+L 38.516327 118.133962 
+L 41.363265 115.612492 
+L 44.210204 113.091023 
+L 47.057143 110.569554 
+L 49.904082 108.048084 
+L 52.75102 105.526615 
+L 55.597959 103.005145 
+L 58.444898 100.483676 
+L 61.291837 97.962207 
+L 64.138776 95.440737 
+L 66.985714 92.919268 
+L 69.832653 90.397798 
+L 72.679592 87.876329 
+L 75.526531 85.35486 
+L 78.373469 82.83339 
+L 81.220408 80.311921 
+L 84.067347 77.790452 
+L 86.914286 75.268982 
+L 89.761224 72.747513 
+L 92.608163 70.226043 
+L 95.455102 67.704574 
+L 98.302041 65.183105 
+L 101.14898 62.661635 
+L 103.995918 60.140166 
+L 106.842857 57.618696 
+L 109.689796 55.097227 
+L 112.536735 52.575758 
+L 115.383673 50.054288 
+L 118.230612 47.532819 
+L 121.077551 45.011349 
+L 123.92449 42.48988 
+L 126.771429 39.968411 
+L 129.618367 37.446941 
+L 132.465306 34.925472 
+L 135.312245 32.404003 
+L 138.159184 29.882533 
+L 141.006122 27.361064 
+L 143.853061 24.839594 
+L 146.7 22.318125 
+" clip-path="url(#pccab5c400c)" style="fill: none; stroke: #2f6fdf; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 7.2 53.206125 
+L 10.046939 54.46686 
+L 12.893878 55.727594 
+L 15.740816 56.988329 
+L 18.587755 58.249064 
+L 21.434694 59.509798 
+L 24.281633 60.770533 
+L 27.128571 62.031268 
+L 29.97551 63.292003 
+L 32.822449 64.552737 
+L 35.669388 65.813472 
+L 38.516327 67.074207 
+L 41.363265 68.334941 
+L 44.210204 69.595676 
+L 47.057143 70.856411 
+L 49.904082 72.117145 
+L 52.75102 73.37788 
+L 55.597959 74.638615 
+L 58.444898 75.899349 
+L 61.291837 77.160084 
+L 64.138776 78.420819 
+L 66.985714 79.681554 
+L 69.832653 80.942288 
+L 72.679592 82.203023 
+L 75.526531 83.463758 
+L 78.373469 84.724492 
+L 81.220408 85.985227 
+L 84.067347 87.245962 
+L 86.914286 88.506696 
+L 89.761224 89.767431 
+L 92.608163 91.028166 
+L 95.455102 92.288901 
+L 98.302041 93.549635 
+L 101.14898 94.81037 
+L 103.995918 96.071105 
+L 106.842857 97.331839 
+L 109.689796 98.592574 
+L 112.536735 99.853309 
+L 115.383673 101.114043 
+L 118.230612 102.374778 
+L 121.077551 103.635513 
+L 123.92449 104.896247 
+L 126.771429 106.156982 
+L 129.618367 107.417717 
+L 132.465306 108.678452 
+L 135.312245 109.939186 
+L 138.159184 111.199921 
+L 141.006122 112.460656 
+L 143.853061 113.72139 
+L 146.7 114.982125 
+" clip-path="url(#pccab5c400c)" style="fill: none; stroke-dasharray: 5.55,2.4; stroke-dashoffset: 0; stroke: #d9480f; stroke-width: 1.5"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 7.2 166.462125 
+L 7.2 22.318125 
+" style="fill: none; stroke: #8b939e; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 7.2 166.462125 
+L 146.7 166.462125 
+" style="fill: none; stroke: #8b939e; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_1">
+    <!-- one solution -->
+    <g style="fill: #7a7f87" transform="translate(40.118438 16.318125) scale(0.12 -0.12)">
+     <defs>
+      <path id="DejaVuSans-52" d="M 1959 3097 
+Q 1497 3097 1228 2736 
+Q 959 2375 959 1747 
+Q 959 1119 1226 758 
+Q 1494 397 1959 397 
+Q 2419 397 2687 759 
+Q 2956 1122 2956 1747 
+Q 2956 2369 2687 2733 
+Q 2419 3097 1959 3097 
+z
+M 1959 3584 
+Q 2709 3584 3137 3096 
+Q 3566 2609 3566 1747 
+Q 3566 888 3137 398 
+Q 2709 -91 1959 -91 
+Q 1206 -91 779 398 
+Q 353 888 353 1747 
+Q 353 2609 779 3096 
+Q 1206 3584 1959 3584 
+z
+" transform="scale(0.015625)"/>
+      <path id="DejaVuSans-51" d="M 3513 2113 
+L 3513 0 
+L 2938 0 
+L 2938 2094 
+Q 2938 2591 2744 2837 
+Q 2550 3084 2163 3084 
+Q 1697 3084 1428 2787 
+Q 1159 2491 1159 1978 
+L 1159 0 
+L 581 0 
+L 581 3500 
+L 1159 3500 
+L 1159 2956 
+Q 1366 3272 1645 3428 
+Q 1925 3584 2291 3584 
+Q 2894 3584 3203 3211 
+Q 3513 2838 3513 2113 
+z
+" transform="scale(0.015625)"/>
+      <path id="DejaVuSans-48" d="M 3597 1894 
+L 3597 1613 
+L 953 1613 
+Q 991 1019 1311 708 
+Q 1631 397 2203 397 
+Q 2534 397 2845 478 
+Q 3156 559 3463 722 
+L 3463 178 
+Q 3153 47 2828 -22 
+Q 2503 -91 2169 -91 
+Q 1331 -91 842 396 
+Q 353 884 353 1716 
+Q 353 2575 817 3079 
+Q 1281 3584 2069 3584 
+Q 2775 3584 3186 3129 
+Q 3597 2675 3597 1894 
+z
+M 3022 2063 
+Q 3016 2534 2758 2815 
+Q 2500 3097 2075 3097 
+Q 1594 3097 1305 2825 
+Q 1016 2553 972 2059 
+L 3022 2063 
+z
+" transform="scale(0.015625)"/>
+      <path id="DejaVuSans-3" transform="scale(0.015625)"/>
+      <path id="DejaVuSans-56" d="M 2834 3397 
+L 2834 2853 
+Q 2591 2978 2328 3040 
+Q 2066 3103 1784 3103 
+Q 1356 3103 1142 2972 
+Q 928 2841 928 2578 
+Q 928 2378 1081 2264 
+Q 1234 2150 1697 2047 
+L 1894 2003 
+Q 2506 1872 2764 1633 
+Q 3022 1394 3022 966 
+Q 3022 478 2636 193 
+Q 2250 -91 1575 -91 
+Q 1294 -91 989 -36 
+Q 684 19 347 128 
+L 347 722 
+Q 666 556 975 473 
+Q 1284 391 1588 391 
+Q 1994 391 2212 530 
+Q 2431 669 2431 922 
+Q 2431 1156 2273 1281 
+Q 2116 1406 1581 1522 
+L 1381 1569 
+Q 847 1681 609 1914 
+Q 372 2147 372 2553 
+Q 372 3047 722 3315 
+Q 1072 3584 1716 3584 
+Q 2034 3584 2315 3537 
+Q 2597 3491 2834 3397 
+z
+" transform="scale(0.015625)"/>
+      <path id="DejaVuSans-4f" d="M 603 4863 
+L 1178 4863 
+L 1178 0 
+L 603 0 
+L 603 4863 
+z
+" transform="scale(0.015625)"/>
+      <path id="DejaVuSans-58" d="M 544 1381 
+L 544 3500 
+L 1119 3500 
+L 1119 1403 
+Q 1119 906 1312 657 
+Q 1506 409 1894 409 
+Q 2359 409 2629 706 
+Q 2900 1003 2900 1516 
+L 2900 3500 
+L 3475 3500 
+L 3475 0 
+L 2900 0 
+L 2900 538 
+Q 2691 219 2414 64 
+Q 2138 -91 1772 -91 
+Q 1169 -91 856 284 
+Q 544 659 544 1381 
+z
+M 1991 3584 
+L 1991 3584 
+z
+" transform="scale(0.015625)"/>
+      <path id="DejaVuSans-57" d="M 1172 4494 
+L 1172 3500 
+L 2356 3500 
+L 2356 3053 
+L 1172 3053 
+L 1172 1153 
+Q 1172 725 1289 603 
+Q 1406 481 1766 481 
+L 2356 481 
+L 2356 0 
+L 1766 0 
+Q 1100 0 847 248 
+Q 594 497 594 1153 
+L 594 3053 
+L 172 3053 
+L 172 3500 
+L 594 3500 
+L 594 4494 
+L 1172 4494 
+z
+" transform="scale(0.015625)"/>
+      <path id="DejaVuSans-4c" d="M 603 3500 
+L 1178 3500 
+L 1178 0 
+L 603 0 
+L 603 3500 
+z
+M 603 4863 
+L 1178 4863 
+L 1178 4134 
+L 603 4134 
+L 603 4863 
+z
+" transform="scale(0.015625)"/>
+     </defs>
+     <use xlink:href="#DejaVuSans-52"/>
+     <use xlink:href="#DejaVuSans-51" transform="translate(61.1875 0)"/>
+     <use xlink:href="#DejaVuSans-48" transform="translate(124.5625 0)"/>
+     <use xlink:href="#DejaVuSans-3" transform="translate(186.09375 0)"/>
+     <use xlink:href="#DejaVuSans-56" transform="translate(217.875 0)"/>
+     <use xlink:href="#DejaVuSans-52" transform="translate(269.96875 0)"/>
+     <use xlink:href="#DejaVuSans-4f" transform="translate(331.15625 0)"/>
+     <use xlink:href="#DejaVuSans-58" transform="translate(358.9375 0)"/>
+     <use xlink:href="#DejaVuSans-57" transform="translate(422.3125 0)"/>
+     <use xlink:href="#DejaVuSans-4c" transform="translate(461.515625 0)"/>
+     <use xlink:href="#DejaVuSans-52" transform="translate(489.296875 0)"/>
+     <use xlink:href="#DejaVuSans-51" transform="translate(550.484375 0)"/>
+    </g>
+   </g>
+   <g id="legend_1">
+    <g id="line2d_3">
+     <path d="M 80.976562 145.529938 
+L 87.976562 145.529938 
+L 94.976562 145.529938 
+" style="fill: none; stroke: #2f6fdf; stroke-width: 1.5; stroke-linecap: square"/>
+    </g>
+    <g id="text_2">
+     <!-- x - y = -1 -->
+     <g style="fill: #7a7f87" transform="translate(100.576562 147.979938) scale(0.07 -0.07)">
+      <defs>
+       <path id="DejaVuSans-5b" d="M 3513 3500 
+L 2247 1797 
+L 3578 0 
+L 2900 0 
+L 1881 1375 
+L 863 0 
+L 184 0 
+L 1544 1831 
+L 300 3500 
+L 978 3500 
+L 1906 2253 
+L 2834 3500 
+L 3513 3500 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-10" d="M 313 2009 
+L 1997 2009 
+L 1997 1497 
+L 313 1497 
+L 313 2009 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-5c" d="M 2059 -325 
+Q 1816 -950 1584 -1140 
+Q 1353 -1331 966 -1331 
+L 506 -1331 
+L 506 -850 
+L 844 -850 
+Q 1081 -850 1212 -737 
+Q 1344 -625 1503 -206 
+L 1606 56 
+L 191 3500 
+L 800 3500 
+L 1894 763 
+L 2988 3500 
+L 3597 3500 
+L 2059 -325 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-20" d="M 678 2906 
+L 4684 2906 
+L 4684 2381 
+L 678 2381 
+L 678 2906 
+z
+M 678 1631 
+L 4684 1631 
+L 4684 1100 
+L 678 1100 
+L 678 1631 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-14" d="M 794 531 
+L 1825 531 
+L 1825 4091 
+L 703 3866 
+L 703 4441 
+L 1819 4666 
+L 2450 4666 
+L 2450 531 
+L 3481 531 
+L 3481 0 
+L 794 0 
+L 794 531 
+z
+" transform="scale(0.015625)"/>
+      </defs>
+      <use xlink:href="#DejaVuSans-5b"/>
+      <use xlink:href="#DejaVuSans-3" transform="translate(59.1875 0)"/>
+      <use xlink:href="#DejaVuSans-10" transform="translate(90.96875 0)"/>
+      <use xlink:href="#DejaVuSans-3" transform="translate(127.046875 0)"/>
+      <use xlink:href="#DejaVuSans-5c" transform="translate(158.828125 0)"/>
+      <use xlink:href="#DejaVuSans-3" transform="translate(218.015625 0)"/>
+      <use xlink:href="#DejaVuSans-20" transform="translate(249.796875 0)"/>
+      <use xlink:href="#DejaVuSans-3" transform="translate(333.59375 0)"/>
+      <use xlink:href="#DejaVuSans-10" transform="translate(365.375 0)"/>
+      <use xlink:href="#DejaVuSans-14" transform="translate(401.453125 0)"/>
+     </g>
+    </g>
+    <g id="line2d_4">
+     <path d="M 80.976562 156.030484 
+L 87.976562 156.030484 
+L 94.976562 156.030484 
+" style="fill: none; stroke-dasharray: 5.55,2.4; stroke-dashoffset: 0; stroke: #d9480f; stroke-width: 1.5"/>
+    </g>
+    <g id="text_3">
+     <!-- second line -->
+     <g style="fill: #7a7f87" transform="translate(100.576562 158.480484) scale(0.07 -0.07)">
+      <defs>
+       <path id="DejaVuSans-46" d="M 3122 3366 
+L 3122 2828 
+Q 2878 2963 2633 3030 
+Q 2388 3097 2138 3097 
+Q 1578 3097 1268 2742 
+Q 959 2388 959 1747 
+Q 959 1106 1268 751 
+Q 1578 397 2138 397 
+Q 2388 397 2633 464 
+Q 2878 531 3122 666 
+L 3122 134 
+Q 2881 22 2623 -34 
+Q 2366 -91 2075 -91 
+Q 1284 -91 818 406 
+Q 353 903 353 1747 
+Q 353 2603 823 3093 
+Q 1294 3584 2113 3584 
+Q 2378 3584 2631 3529 
+Q 2884 3475 3122 3366 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-47" d="M 2906 2969 
+L 2906 4863 
+L 3481 4863 
+L 3481 0 
+L 2906 0 
+L 2906 525 
+Q 2725 213 2448 61 
+Q 2172 -91 1784 -91 
+Q 1150 -91 751 415 
+Q 353 922 353 1747 
+Q 353 2572 751 3078 
+Q 1150 3584 1784 3584 
+Q 2172 3584 2448 3432 
+Q 2725 3281 2906 2969 
+z
+M 947 1747 
+Q 947 1113 1208 752 
+Q 1469 391 1925 391 
+Q 2381 391 2643 752 
+Q 2906 1113 2906 1747 
+Q 2906 2381 2643 2742 
+Q 2381 3103 1925 3103 
+Q 1469 3103 1208 2742 
+Q 947 2381 947 1747 
+z
+" transform="scale(0.015625)"/>
+      </defs>
+      <use xlink:href="#DejaVuSans-56"/>
+      <use xlink:href="#DejaVuSans-48" transform="translate(52.09375 0)"/>
+      <use xlink:href="#DejaVuSans-46" transform="translate(113.625 0)"/>
+      <use xlink:href="#DejaVuSans-52" transform="translate(168.609375 0)"/>
+      <use xlink:href="#DejaVuSans-51" transform="translate(229.796875 0)"/>
+      <use xlink:href="#DejaVuSans-47" transform="translate(293.171875 0)"/>
+      <use xlink:href="#DejaVuSans-3" transform="translate(356.65625 0)"/>
+      <use xlink:href="#DejaVuSans-4f" transform="translate(388.4375 0)"/>
+      <use xlink:href="#DejaVuSans-4c" transform="translate(416.21875 0)"/>
+      <use xlink:href="#DejaVuSans-51" transform="translate(444 0)"/>
+      <use xlink:href="#DejaVuSans-48" transform="translate(507.375 0)"/>
+     </g>
+    </g>
+   </g>
+  </g>
+  <g id="axes_2">
+   <g id="patch_5">
+    <path d="M 174.6 166.462125 
+L 314.1 166.462125 
+L 314.1 22.318125 
+L 174.6 22.318125 
+L 174.6 166.462125 
+z
+" style="fill: none"/>
+   </g>
+   <g id="matplotlib.axis_3"/>
+   <g id="matplotlib.axis_4"/>
+   <g id="line2d_5">
+    <path d="M 174.6 145.870125 
+L 177.446939 143.348656 
+L 180.293878 140.827186 
+L 183.140816 138.305717 
+L 185.987755 135.784247 
+L 188.834694 133.262778 
+L 191.681633 130.741309 
+L 194.528571 128.219839 
+L 197.37551 125.69837 
+L 200.222449 123.176901 
+L 203.069388 120.655431 
+L 205.916327 118.133962 
+L 208.763265 115.612492 
+L 211.610204 113.091023 
+L 214.457143 110.569554 
+L 217.304082 108.048084 
+L 220.15102 105.526615 
+L 222.997959 103.005145 
+L 225.844898 100.483676 
+L 228.691837 97.962207 
+L 231.538776 95.440737 
+L 234.385714 92.919268 
+L 237.232653 90.397798 
+L 240.079592 87.876329 
+L 242.926531 85.35486 
+L 245.773469 82.83339 
+L 248.620408 80.311921 
+L 251.467347 77.790452 
+L 254.314286 75.268982 
+L 257.161224 72.747513 
+L 260.008163 70.226043 
+L 262.855102 67.704574 
+L 265.702041 65.183105 
+L 268.54898 62.661635 
+L 271.395918 60.140166 
+L 274.242857 57.618696 
+L 277.089796 55.097227 
+L 279.936735 52.575758 
+L 282.783673 50.054288 
+L 285.630612 47.532819 
+L 288.477551 45.011349 
+L 291.32449 42.48988 
+L 294.171429 39.968411 
+L 297.018367 37.446941 
+L 299.865306 34.925472 
+L 302.712245 32.404003 
+L 305.559184 29.882533 
+L 308.406122 27.361064 
+L 311.253061 24.839594 
+L 314.1 22.318125 
+" clip-path="url(#p513bb599c0)" style="fill: none; stroke: #2f6fdf; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_6">
+    <path d="M 174.6 125.278125 
+L 177.446939 122.756656 
+L 180.293878 120.235186 
+L 183.140816 117.713717 
+L 185.987755 115.192247 
+L 188.834694 112.670778 
+L 191.681633 110.149309 
+L 194.528571 107.627839 
+L 197.37551 105.10637 
+L 200.222449 102.584901 
+L 203.069388 100.063431 
+L 205.916327 97.541962 
+L 208.763265 95.020492 
+L 211.610204 92.499023 
+L 214.457143 89.977554 
+L 217.304082 87.456084 
+L 220.15102 84.934615 
+L 222.997959 82.413145 
+L 225.844898 79.891676 
+L 228.691837 77.370207 
+L 231.538776 74.848737 
+L 234.385714 72.327268 
+L 237.232653 69.805798 
+L 240.079592 67.284329 
+L 242.926531 64.76286 
+L 245.773469 62.24139 
+L 248.620408 59.719921 
+L 251.467347 57.198452 
+L 254.314286 54.676982 
+L 257.161224 52.155513 
+L 260.008163 49.634043 
+L 262.855102 47.112574 
+L 265.702041 44.591105 
+L 268.54898 42.069635 
+L 271.395918 39.548166 
+L 274.242857 37.026696 
+L 277.089796 34.505227 
+L 279.936735 31.983758 
+L 282.783673 29.462288 
+L 285.630612 26.940819 
+L 288.477551 24.419349 
+L 291.32449 21.89788 
+L 294.171429 19.376411 
+L 297.018367 16.854941 
+L 299.865306 14.333472 
+L 302.712245 11.812003 
+L 305.559184 9.290533 
+L 308.406122 6.769064 
+L 311.253061 4.247594 
+L 314.1 1.726125 
+" clip-path="url(#p513bb599c0)" style="fill: none; stroke-dasharray: 5.55,2.4; stroke-dashoffset: 0; stroke: #d9480f; stroke-width: 1.5"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 174.6 166.462125 
+L 174.6 22.318125 
+" style="fill: none; stroke: #8b939e; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 174.6 166.462125 
+L 314.1 166.462125 
+" style="fill: none; stroke: #8b939e; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_4">
+    <!-- no solution -->
+    <g style="fill: #7a7f87" transform="translate(211.210312 16.318125) scale(0.12 -0.12)">
+     <use xlink:href="#DejaVuSans-51"/>
+     <use xlink:href="#DejaVuSans-52" transform="translate(63.375 0)"/>
+     <use xlink:href="#DejaVuSans-3" transform="translate(124.5625 0)"/>
+     <use xlink:href="#DejaVuSans-56" transform="translate(156.34375 0)"/>
+     <use xlink:href="#DejaVuSans-52" transform="translate(208.4375 0)"/>
+     <use xlink:href="#DejaVuSans-4f" transform="translate(269.625 0)"/>
+     <use xlink:href="#DejaVuSans-58" transform="translate(297.40625 0)"/>
+     <use xlink:href="#DejaVuSans-57" transform="translate(360.78125 0)"/>
+     <use xlink:href="#DejaVuSans-4c" transform="translate(399.984375 0)"/>
+     <use xlink:href="#DejaVuSans-52" transform="translate(427.765625 0)"/>
+     <use xlink:href="#DejaVuSans-51" transform="translate(488.953125 0)"/>
+    </g>
+   </g>
+  </g>
+  <g id="axes_3">
+   <g id="patch_8">
+    <path d="M 342 166.462125 
+L 481.5 166.462125 
+L 481.5 22.318125 
+L 342 22.318125 
+L 342 166.462125 
+z
+" style="fill: none"/>
+   </g>
+   <g id="matplotlib.axis_5"/>
+   <g id="matplotlib.axis_6"/>
+   <g id="line2d_7">
+    <path d="M 342 145.870125 
+L 344.846939 143.348656 
+L 347.693878 140.827186 
+L 350.540816 138.305717 
+L 353.387755 135.784247 
+L 356.234694 133.262778 
+L 359.081633 130.741309 
+L 361.928571 128.219839 
+L 364.77551 125.69837 
+L 367.622449 123.176901 
+L 370.469388 120.655431 
+L 373.316327 118.133962 
+L 376.163265 115.612492 
+L 379.010204 113.091023 
+L 381.857143 110.569554 
+L 384.704082 108.048084 
+L 387.55102 105.526615 
+L 390.397959 103.005145 
+L 393.244898 100.483676 
+L 396.091837 97.962207 
+L 398.938776 95.440737 
+L 401.785714 92.919268 
+L 404.632653 90.397798 
+L 407.479592 87.876329 
+L 410.326531 85.35486 
+L 413.173469 82.83339 
+L 416.020408 80.311921 
+L 418.867347 77.790452 
+L 421.714286 75.268982 
+L 424.561224 72.747513 
+L 427.408163 70.226043 
+L 430.255102 67.704574 
+L 433.102041 65.183105 
+L 435.94898 62.661635 
+L 438.795918 60.140166 
+L 441.642857 57.618696 
+L 444.489796 55.097227 
+L 447.336735 52.575758 
+L 450.183673 50.054288 
+L 453.030612 47.532819 
+L 455.877551 45.011349 
+L 458.72449 42.48988 
+L 461.571429 39.968411 
+L 464.418367 37.446941 
+L 467.265306 34.925472 
+L 470.112245 32.404003 
+L 472.959184 29.882533 
+L 475.806122 27.361064 
+L 478.653061 24.839594 
+L 481.5 22.318125 
+" clip-path="url(#p93da01eace)" style="fill: none; stroke: #2f6fdf; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_8">
+    <path d="M 342 145.870125 
+L 344.846939 143.348656 
+L 347.693878 140.827186 
+L 350.540816 138.305717 
+L 353.387755 135.784247 
+L 356.234694 133.262778 
+L 359.081633 130.741309 
+L 361.928571 128.219839 
+L 364.77551 125.69837 
+L 367.622449 123.176901 
+L 370.469388 120.655431 
+L 373.316327 118.133962 
+L 376.163265 115.612492 
+L 379.010204 113.091023 
+L 381.857143 110.569554 
+L 384.704082 108.048084 
+L 387.55102 105.526615 
+L 390.397959 103.005145 
+L 393.244898 100.483676 
+L 396.091837 97.962207 
+L 398.938776 95.440737 
+L 401.785714 92.919268 
+L 404.632653 90.397798 
+L 407.479592 87.876329 
+L 410.326531 85.35486 
+L 413.173469 82.83339 
+L 416.020408 80.311921 
+L 418.867347 77.790452 
+L 421.714286 75.268982 
+L 424.561224 72.747513 
+L 427.408163 70.226043 
+L 430.255102 67.704574 
+L 433.102041 65.183105 
+L 435.94898 62.661635 
+L 438.795918 60.140166 
+L 441.642857 57.618696 
+L 444.489796 55.097227 
+L 447.336735 52.575758 
+L 450.183673 50.054288 
+L 453.030612 47.532819 
+L 455.877551 45.011349 
+L 458.72449 42.48988 
+L 461.571429 39.968411 
+L 464.418367 37.446941 
+L 467.265306 34.925472 
+L 470.112245 32.404003 
+L 472.959184 29.882533 
+L 475.806122 27.361064 
+L 478.653061 24.839594 
+L 481.5 22.318125 
+" clip-path="url(#p93da01eace)" style="fill: none; stroke-dasharray: 5.55,2.4; stroke-dashoffset: 0; stroke: #d9480f; stroke-width: 1.5"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 342 166.462125 
+L 342 22.318125 
+" style="fill: none; stroke: #8b939e; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_10">
+    <path d="M 342 166.462125 
+L 481.5 166.462125 
+" style="fill: none; stroke: #8b939e; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_5">
+    <!-- infinitely many -->
+    <g style="fill: #7a7f87" transform="translate(366.988125 16.318125) scale(0.12 -0.12)">
+     <defs>
+      <path id="DejaVuSans-13af" d="M 3431 3500 
+L 3431 0 
+L 2853 0 
+L 2853 3053 
+L 1275 3053 
+L 1275 0 
+L 697 0 
+L 697 3053 
+L 147 3053 
+L 147 3500 
+L 697 3500 
+L 697 3744 
+Q 697 4316 967 4589 
+Q 1238 4863 1797 4863 
+L 2375 4863 
+L 2375 4384 
+L 1825 4384 
+Q 1516 4384 1395 4259 
+Q 1275 4134 1275 3809 
+L 1275 3500 
+L 3431 3500 
+z
+M 2853 4856 
+L 3431 4856 
+L 3431 4128 
+L 2853 4128 
+L 2853 4856 
+z
+" transform="scale(0.015625)"/>
+      <path id="DejaVuSans-50" d="M 3328 2828 
+Q 3544 3216 3844 3400 
+Q 4144 3584 4550 3584 
+Q 5097 3584 5394 3201 
+Q 5691 2819 5691 2113 
+L 5691 0 
+L 5113 0 
+L 5113 2094 
+Q 5113 2597 4934 2840 
+Q 4756 3084 4391 3084 
+Q 3944 3084 3684 2787 
+Q 3425 2491 3425 1978 
+L 3425 0 
+L 2847 0 
+L 2847 2094 
+Q 2847 2600 2669 2842 
+Q 2491 3084 2119 3084 
+Q 1678 3084 1418 2786 
+Q 1159 2488 1159 1978 
+L 1159 0 
+L 581 0 
+L 581 3500 
+L 1159 3500 
+L 1159 2956 
+Q 1356 3278 1631 3431 
+Q 1906 3584 2284 3584 
+Q 2666 3584 2933 3390 
+Q 3200 3197 3328 2828 
+z
+" transform="scale(0.015625)"/>
+      <path id="DejaVuSans-44" d="M 2194 1759 
+Q 1497 1759 1228 1600 
+Q 959 1441 959 1056 
+Q 959 750 1161 570 
+Q 1363 391 1709 391 
+Q 2188 391 2477 730 
+Q 2766 1069 2766 1631 
+L 2766 1759 
+L 2194 1759 
+z
+M 3341 1997 
+L 3341 0 
+L 2766 0 
+L 2766 531 
+Q 2569 213 2275 61 
+Q 1981 -91 1556 -91 
+Q 1019 -91 701 211 
+Q 384 513 384 1019 
+Q 384 1609 779 1909 
+Q 1175 2209 1959 2209 
+L 2766 2209 
+L 2766 2266 
+Q 2766 2663 2505 2880 
+Q 2244 3097 1772 3097 
+Q 1472 3097 1187 3025 
+Q 903 2953 641 2809 
+L 641 3341 
+Q 956 3463 1253 3523 
+Q 1550 3584 1831 3584 
+Q 2591 3584 2966 3190 
+Q 3341 2797 3341 1997 
+z
+" transform="scale(0.015625)"/>
+     </defs>
+     <use xlink:href="#DejaVuSans-4c"/>
+     <use xlink:href="#DejaVuSans-51" transform="translate(27.78125 0)"/>
+     <use xlink:href="#DejaVuSans-13af" transform="translate(91.15625 0)"/>
+     <use xlink:href="#DejaVuSans-51" transform="translate(154.140625 0)"/>
+     <use xlink:href="#DejaVuSans-4c" transform="translate(217.515625 0)"/>
+     <use xlink:href="#DejaVuSans-57" transform="translate(245.296875 0)"/>
+     <use xlink:href="#DejaVuSans-48" transform="translate(284.5 0)"/>
+     <use xlink:href="#DejaVuSans-4f" transform="translate(346.03125 0)"/>
+     <use xlink:href="#DejaVuSans-5c" transform="translate(373.8125 0)"/>
+     <use xlink:href="#DejaVuSans-3" transform="translate(433 0)"/>
+     <use xlink:href="#DejaVuSans-50" transform="translate(464.78125 0)"/>
+     <use xlink:href="#DejaVuSans-44" transform="translate(562.1875 0)"/>
+     <use xlink:href="#DejaVuSans-51" transform="translate(623.46875 0)"/>
+     <use xlink:href="#DejaVuSans-5c" transform="translate(686.84375 0)"/>
+    </g>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pccab5c400c">
+   <rect x="7.2" y="22.318125" width="139.5" height="144.144"/>
+  </clipPath>
+  <clipPath id="p513bb599c0">
+   <rect x="174.6" y="22.318125" width="139.5" height="144.144"/>
+  </clipPath>
+  <clipPath id="p93da01eace">
+   <rect x="342" y="22.318125" width="139.5" height="144.144"/>
+  </clipPath>
+ </defs>
+</svg>
+</div>
+  <figcaption><span class="badge">Generated · plot</span> <strong>Three kinds of solution set</strong> — Two lines in the plane: crossing (one solution), parallel (none), coincident (infinitely many).</figcaption>
+</figure>
+
+  <h3>Worked example</h3>
+<aside class="callout callout-example"><div class="callout-title">Example</div><p>Solve
+<div class="katex-src" data-display="1">\begin{aligned} x_1 + x_2 + x_3 &amp;= 3 \\ x_1 - x_2 + 2x_3 &amp;= 2 \\ 2x_1 \phantom{+x_2} + 3x_3 &amp;= 5\end{aligned}</div>
+
+<strong>Step 1.</strong> Subtract row 1 from row 2: <span class="katex-src" data-display="0">-2x_2 + x_3 = -1</span>. Subtract <span class="katex-src" data-display="0">2\times</span> row 1 from row 3: <span class="katex-src" data-display="0">-2x_2 + x_3 = -1</span>. The two new rows are identical — row 3 carried no new information.</p>
+<p><strong>Step 2.</strong> So we have 2 independent equations in 3 unknowns: one free variable. Let <span class="katex-src" data-display="0">x_3 = t</span>. Then <span class="katex-src" data-display="0">x_2 = (1 + t)/2</span> and <span class="katex-src" data-display="0">x_1 = 3 - x_2 - x_3 = (5 - 3t)/2</span>.</p>
+<p><strong>Step 3.</strong> Solution set <span class="katex-src" data-display="0">\{(5/2, 1/2, 0) + t\,(-3/2, 1/2, 1) : t \in \mathbb{R}\}</span> — a line in <span class="katex-src" data-display="0">\mathbb{R}^3</span>. Check with <span class="katex-src" data-display="0">t = 1</span>: <span class="katex-src" data-display="0">(1, 1, 1)</span>; plug in: <span class="katex-src" data-display="0">3, 2, 5</span> ✓.</p>
+</aside><h3>Pitfalls</h3><aside class="callout callout-pitfall"><div class="callout-title">Pitfall</div><p>Counting equations is not counting constraints. Three equations can carry only two constraints' worth of information (as above), and then <span class="katex-src" data-display="0">n - 2</span> free variables appear.</p>
+</aside>  <h3>Quick check</h3>
+  <div class="qa">
+  <div class="q"><p>Two equations, three unknowns, consistent. How many solutions?</p>
+</div>
+  <details class="reveal" data-key="qc-2.1-1"><summary>Show answer</summary><div class="reveal-body"><p>Infinitely many: at least <span class="katex-src" data-display="0">3 - 2 = 1</span> free variable, so the solution set is at least a line.</p>
+</div></details>
+</div>
+<div class="qa">
+  <div class="q"><p>Can a linear system have exactly two solutions?</p>
+</div>
+  <details class="reveal" data-key="qc-2.1-2"><summary>Show answer</summary><div class="reveal-body"><p>No. If <span class="katex-src" data-display="0">\mathbf{x}_p \ne \mathbf{x}_q</span> are solutions, every point on the line through them is too (the difference lies in <span class="katex-src" data-display="0">\ker A</span>).</p>
+</div></details>
+</div>
+
+</section>
+<section class="section-block" id="sec-2-2">
+  <h2><span class="sec-id">2.2</span>Matrices</h2>
+  <div class="section-meta"><span class="source-anchor">pp. 28–33</span><a class="map-link" href="#concept-graph" data-cg-node="inverse" title="Show this section on the map">map</a></div>
+  <h3>Core idea</h3><p>A matrix is a rectangular array of numbers, but the <em>useful</em> view is: a matrix is a linear map, and matrix multiplication is composition of maps. That view explains why multiplication is associative but not commutative, and what an inverse means.</p>
+
+  <aside class="callout callout-analogy"><div class="callout-title">Analogy</div><p>Think of matrices as <em>machines on a conveyor belt</em>. <span class="katex-src" data-display="0">AB</span> means 'run <span class="katex-src" data-display="0">B</span> first, then <span class="katex-src" data-display="0">A</span>'. Swapping the machines usually gives a different product — sanding then painting ≠ painting then sanding. The inverse <span class="katex-src" data-display="0">A^{-1}</span> is the machine that undoes <span class="katex-src" data-display="0">A</span>; it exists only if <span class="katex-src" data-display="0">A</span> never squashes two different inputs into the same output.</p>
+</aside>
+  <h3>Breakdown</h3><ul>
+<li><strong>Addition</strong> is elementwise; needs equal shapes.</li>
+<li><strong>Multiplication</strong> <span class="katex-src" data-display="0">C = AB</span> with <span class="katex-src" data-display="0">c_{ij} = \sum_k a_{ik} b_{kj}</span>; needs the inner dimensions to agree: <span class="katex-src" data-display="0">(m\times n)(n\times p) = m\times p</span>.</li>
+<li><strong>Identity</strong> <span class="katex-src" data-display="0">I_n</span> leaves everything unchanged; <strong>inverse</strong> <span class="katex-src" data-display="0">A^{-1}</span> satisfies <span class="katex-src" data-display="0">AA^{-1} = A^{-1}A = I</span>.</li>
+<li><strong>Transpose</strong> flips rows and columns; <span class="katex-src" data-display="0">(AB)^\top = B^\top A^\top</span> — note the order reverses.</li>
+</ul>
+
+<h3>Formally</h3><aside class="callout callout-definition"><div class="callout-title">Definition<span class="t">Matrix product</span></div><p>For <span class="katex-src" data-display="0">A \in \mathbb{R}^{m\times n}</span>, <span class="katex-src" data-display="0">B \in \mathbb{R}^{n\times p}</span>: <span class="katex-src" data-display="0">(AB)_{ij} = \sum_{k=1}^{n} a_{ik} b_{kj}</span>.</p>
+</aside>
+<aside class="callout callout-theorem"><div class="callout-title">Theorem<span class="t">Properties</span></div><p><span class="katex-src" data-display="0">(AB)C = A(BC)</span>; <span class="katex-src" data-display="0">A(B + C) = AB + AC</span>; <span class="katex-src" data-display="0">(AB)^{-1} = B^{-1}A^{-1}</span> when both inverses exist. In general <span class="katex-src" data-display="0">AB \neq BA</span>.</p>
+</aside>
+<details class="callout callout-proof"><summary><div class="callout-title">Proof</div></summary><div class="callout-body"><p>Associativity: both sides have <span class="katex-src" data-display="0">(i,l)</span> entry <span class="katex-src" data-display="0">\sum_j\sum_k a_{ij}b_{jk}c_{kl}</span>; finite sums commute. For the inverse: <span class="katex-src" data-display="0">(B^{-1}A^{-1})(AB) = B^{-1}(A^{-1}A)B = B^{-1}B = I</span>.</p>
+</div></details>
+  <figure class="figure" id="diagram-shape-rule">
+<div class="diagram diagram-svg"><svg viewBox="0 0 420 110" xmlns="http://www.w3.org/2000/svg"><g class="d-text"><rect class="d-node" x="20" y="30" width="100" height="50" rx="6"/><text x="70" y="60" text-anchor="middle">A: m × n</text><rect class="d-node" x="160" y="30" width="100" height="50" rx="6"/><text x="210" y="60" text-anchor="middle">B: n × p</text><rect class="d-accent" x="300" y="30" width="100" height="50" rx="6"/><text x="350" y="60" text-anchor="middle">AB: m × p</text><path class="d-edge" d="M104 82 Q140 105 176 82"/><text class="d-label" x="140" y="104" text-anchor="middle">n = n ✓</text><text x="280" y="60" text-anchor="middle">=</text></g></svg></div>
+  <figcaption><span class="badge">Generated · svg</span> <strong>The shape rule</strong> — Inner dimensions must match and disappear; outer dimensions survive.</figcaption>
+</figure>
+
+  <h3>Worked example</h3>
+<aside class="callout callout-example"><div class="callout-title">Example</div><p>Let <span class="katex-src" data-display="0">A = \begin{pmatrix} 1 &amp; 2 \\ 3 &amp; 4\end{pmatrix}</span>, <span class="katex-src" data-display="0">B = \begin{pmatrix} 0 &amp; 1 \\ 1 &amp; 0\end{pmatrix}</span>.</p>
+<p><span class="katex-src" data-display="0">AB = \begin{pmatrix} 1\cdot 0 + 2\cdot 1 &amp; 1\cdot 1 + 2 \cdot 0 \\ 3\cdot 0 + 4\cdot 1 &amp; 3\cdot 1 + 4\cdot 0\end{pmatrix} = \begin{pmatrix} 2 &amp; 1 \\ 4 &amp; 3\end{pmatrix}</span> — <span class="katex-src" data-display="0">B</span> on the right <strong>swaps columns</strong> of <span class="katex-src" data-display="0">A</span>.</p>
+<p><span class="katex-src" data-display="0">BA = \begin{pmatrix} 3 &amp; 4 \\ 1 &amp; 2\end{pmatrix}</span> — <span class="katex-src" data-display="0">B</span> on the left <strong>swaps rows</strong>. So <span class="katex-src" data-display="0">AB \ne BA</span> with a concrete, memorable reason.</p>
+<p>Inverse of <span class="katex-src" data-display="0">A</span>: <span class="katex-src" data-display="0">\det A = 1\cdot 4 - 2\cdot 3 = -2 \ne 0</span>, so <span class="katex-src" data-display="0">A^{-1} = \frac{1}{-2}\begin{pmatrix} 4 &amp; -2 \\ -3 &amp; 1\end{pmatrix} = \begin{pmatrix} -2 &amp; 1 \\ 1.5 &amp; -0.5\end{pmatrix}</span>. Check: <span class="katex-src" data-display="0">AA^{-1} = \begin{pmatrix} -2 + 3 &amp; 1 - 1 \\ -6 + 6 &amp; 3 - 2\end{pmatrix} = I</span> ✓</p>
+</aside><h3>Pitfalls</h3><aside class="callout callout-pitfall"><div class="callout-title">Pitfall</div><p><span class="katex-src" data-display="0">(AB)^{-1} = A^{-1}B^{-1}</span> is <strong>wrong</strong>; the order reverses, exactly like taking off shoes then socks.</p>
+</aside><aside class="callout callout-pitfall"><div class="callout-title">Pitfall</div><p>A non-square matrix never has a two-sided inverse, even if <span class="katex-src" data-display="0">A^\top A</span> is invertible.</p>
+</aside>  <h3>Quick check</h3>
+  <div class="qa">
+  <div class="q"><p>If <span class="katex-src" data-display="0">A</span> is <span class="katex-src" data-display="0">3\times 2</span> and <span class="katex-src" data-display="0">B</span> is <span class="katex-src" data-display="0">2\times 5</span>, what are the shapes of <span class="katex-src" data-display="0">AB</span> and <span class="katex-src" data-display="0">BA</span>?</p>
+</div>
+  <details class="reveal" data-key="qc-2.2-1"><summary>Show answer</summary><div class="reveal-body"><p><span class="katex-src" data-display="0">AB</span> is <span class="katex-src" data-display="0">3 \times 5</span>. <span class="katex-src" data-display="0">BA</span> is undefined: inner dimensions <span class="katex-src" data-display="0">5</span> and <span class="katex-src" data-display="0">3</span> don't match.</p>
+</div></details>
+</div>
+
+</section>
+
+<section id="exercises">
+  <h2>Exercises</h2>
+  <p>★ warm-up · ★★ solid practice · ★★★ stretch. Hints and solutions are hidden — attempt first. Mark each done to track progress (saved in this browser only).</p>
+  
+  <article class="card exercise" id="ex-1">
+    <div class="exercise-head">
+      <span class="num">1</span><span class="title">Classify a system</span>      <span class="stars" title="difficulty 1/3">★☆☆</span>
+<span class="badge ok right">✔ solution verified</span>      <label class="done-toggle"><input type="checkbox" data-key="ex-1"> done</label>
+    </div>
+    <div class="exercise-body">
+      <div class="problem"><p>Without solving, decide whether <span class="katex-src" data-display="0">x + y = 1</span>, <span class="katex-src" data-display="0">2x + 2y = 3</span> has zero, one, or infinitely many solutions.</p>
+</div>
+<div class="depends">Uses: <a href="#sec-2-1">2.1</a></div><details class="reveal hint" data-key="hint-1"><summary>Show hint</summary><div class="reveal-body"><p>Compare the left-hand sides.</p>
+</div></details>      <details class="reveal solution" data-key="sol-1"><summary>Show solution</summary><div class="reveal-body"><p>The second left-hand side is exactly twice the first, but <span class="katex-src" data-display="0">3 \ne 2\cdot 1</span>. The lines are parallel and distinct → <strong>no solution</strong>.</p>
+
+</div></details>
+    </div>
+  </article>
+  <article class="card exercise" id="ex-2">
+    <div class="exercise-head">
+      <span class="num">2</span><span class="title">Shape bookkeeping</span>      <span class="stars" title="difficulty 1/3">★☆☆</span>
+<span class="badge ok right">✔ solution verified</span>      <label class="done-toggle"><input type="checkbox" data-key="ex-2"> done</label>
+    </div>
+    <div class="exercise-body">
+      <div class="problem"><p><span class="katex-src" data-display="0">A \in \mathbb{R}^{4\times 3}</span>, <span class="katex-src" data-display="0">B \in \mathbb{R}^{3\times 3}</span>, <span class="katex-src" data-display="0">C \in \mathbb{R}^{3\times 2}</span>. Which of <span class="katex-src" data-display="0">ABC</span>, <span class="katex-src" data-display="0">BAC</span>, <span class="katex-src" data-display="0">CBA</span>, <span class="katex-src" data-display="0">A^\top A</span> are defined, and with what shapes?</p>
+</div>
+<div class="depends">Uses: <a href="#sec-2-2">2.2</a></div><details class="reveal hint" data-key="hint-2"><summary>Show hint</summary><div class="reveal-body"><p>Inner dimensions must match, pair by pair.</p>
+</div></details>      <details class="reveal solution" data-key="sol-2"><summary>Show solution</summary><div class="reveal-body"><p><span class="katex-src" data-display="0">ABC</span>: <span class="katex-src" data-display="0">(4\times 3)(3\times 3)(3\times 2) = 4\times 2</span> ✓. <span class="katex-src" data-display="0">BAC</span>: <span class="katex-src" data-display="0">(3\times 3)(4\times 3)</span> — <span class="katex-src" data-display="0">3 \ne 4</span>, undefined. <span class="katex-src" data-display="0">CBA</span>: <span class="katex-src" data-display="0">(3\times 2)(3\times 3)</span> — undefined. <span class="katex-src" data-display="0">A^\top A</span>: <span class="katex-src" data-display="0">(3\times 4)(4\times 3) = 3\times 3</span> ✓.</p>
+
+</div></details>
+    </div>
+  </article>
+  <article class="card exercise" id="ex-3">
+    <div class="exercise-head">
+      <span class="num">3</span><span class="title">Book exercise 2.1 (a)</span>      <span class="stars" title="difficulty 2/3">★★☆</span>
+<span class="badge book">from the book</span><span class="badge ok right">✔ solution verified</span>      <label class="done-toggle"><input type="checkbox" data-key="ex-3"> done</label>
+    </div>
+    <div class="exercise-body">
+      <div class="problem"><p>Solve <span class="katex-src" data-display="0">\begin{pmatrix} 1 &amp; 2 \\ 2 &amp; 4 \end{pmatrix}\mathbf{x} = \begin{pmatrix} 3 \\ 6\end{pmatrix}</span> and describe the solution set geometrically.</p>
+</div>
+<div class="depends">Uses: <a href="#sec-2-1">2.1</a><a href="#sec-2-2">2.2</a></div><details class="reveal hint" data-key="hint-3"><summary>Show hint</summary><div class="reveal-body"><p>Is the second row new information?</p>
+</div></details>      <details class="reveal solution" data-key="sol-3"><summary>Show solution</summary><div class="reveal-body"><p>Row 2 is twice row 1 (both sides), so there is one constraint: <span class="katex-src" data-display="0">x_1 + 2x_2 = 3</span>. Let <span class="katex-src" data-display="0">x_2 = t</span>: <span class="katex-src" data-display="0">\mathbf{x} = (3, 0) + t(-2, 1)</span>, a <strong>line</strong> in <span class="katex-src" data-display="0">\mathbb{R}^2</span> through <span class="katex-src" data-display="0">(3,0)</span> with direction <span class="katex-src" data-display="0">(-2, 1)</span>.</p>
+
+</div></details>
+    </div>
+  </article>
+  <article class="card exercise" id="ex-4">
+    <div class="exercise-head">
+      <span class="num">4</span><span class="title">Inverse of a product, by hand</span>      <span class="stars" title="difficulty 3/3">★★★</span>
+<span class="badge warn right">solver disagreed</span>      <label class="done-toggle"><input type="checkbox" data-key="ex-4"> done</label>
+    </div>
+    <div class="exercise-body">
+      <div class="problem"><p>Let <span class="katex-src" data-display="0">A = \begin{pmatrix} 2 &amp; 0 \\ 1 &amp; 1\end{pmatrix}</span>, <span class="katex-src" data-display="0">B = \begin{pmatrix} 1 &amp; 1 \\ 0 &amp; 1\end{pmatrix}</span>. Compute <span class="katex-src" data-display="0">(AB)^{-1}</span> two ways — directly, and as <span class="katex-src" data-display="0">B^{-1}A^{-1}</span> — and confirm they agree. Then show <span class="katex-src" data-display="0">A^{-1}B^{-1}</span> is <em>not</em> the inverse.</p>
+</div>
+<div class="depends">Uses: <a href="#sec-2-2">2.2</a></div><details class="reveal hint" data-key="hint-4"><summary>Show hint</summary><div class="reveal-body"><p>For <span class="katex-src" data-display="0">2\times 2</span>: <span class="katex-src" data-display="0">\begin{pmatrix} a &amp; b \\ c &amp; d\end{pmatrix}^{-1} = \frac{1}{ad - bc}\begin{pmatrix} d &amp; -b \\ -c &amp; a\end{pmatrix}</span>.</p>
+</div></details>      <details class="reveal solution" data-key="sol-4"><summary>Show solution</summary><div class="reveal-body"><p><span class="katex-src" data-display="0">AB = \begin{pmatrix} 2 &amp; 2 \\ 1 &amp; 2\end{pmatrix}</span>, <span class="katex-src" data-display="0">\det = 2</span>, so <span class="katex-src" data-display="0">(AB)^{-1} = \tfrac12\begin{pmatrix} 2 &amp; -2 \\ -1 &amp; 2\end{pmatrix} = \begin{pmatrix} 1 &amp; -1 \\ -0.5 &amp; 1\end{pmatrix}</span>.</p>
+<p><span class="katex-src" data-display="0">A^{-1} = \tfrac12\begin{pmatrix} 1 &amp; 0 \\ -1 &amp; 2\end{pmatrix} = \begin{pmatrix} 0.5 &amp; 0 \\ -0.5 &amp; 1\end{pmatrix}</span>, <span class="katex-src" data-display="0">B^{-1} = \begin{pmatrix} 1 &amp; -1 \\ 0 &amp; 1\end{pmatrix}</span>.</p>
+<p><span class="katex-src" data-display="0">B^{-1}A^{-1} = \begin{pmatrix} 0.5 + 0.5 &amp; 0 - 1 \\ -0.5 &amp; 1\end{pmatrix} = \begin{pmatrix} 1 &amp; -1 \\ -0.5 &amp; 1\end{pmatrix}</span> ✓ agrees.</p>
+<p><span class="katex-src" data-display="0">A^{-1}B^{-1} = \begin{pmatrix} 0.5 &amp; -0.5 \\ -0.5 &amp; 1.5\end{pmatrix}</span>; multiply by <span class="katex-src" data-display="0">AB</span>: first entry <span class="katex-src" data-display="0">0.5\cdot 2 + (-0.5)\cdot 1 = 0.5 \ne 1</span>, so not the inverse.</p>
+
+<aside class="callout callout-note"><div class="callout-title">Verifier note</div><p>Blind solver got <span class="katex-src" data-display="0">A^{-1}B^{-1} = \begin{pmatrix} 0.5 &amp; -0.5 \\ -0.5 &amp; 1.5\end{pmatrix}</span> as well but flagged the final check as incomplete — only one entry was tested. The conclusion is still correct.</p>
+</aside></div></details>
+    </div>
+  </article>
+</section>
+
+<section id="summary">
+  <h2>Summary</h2>
+  <div class="cheat"><ul>
+<li><span class="katex-src" data-display="0">A\mathbf{x} = \mathbf{b}</span>: solutions are none / one / an affine subspace <span class="katex-src" data-display="0">\mathbf{x}_p + \ker A</span>.</li>
+<li><span class="katex-src" data-display="0">(AB)_{ij} = \sum_k a_{ik}b_{kj}</span>; shapes <span class="katex-src" data-display="0">(m\times n)(n\times p) = m\times p</span>.</li>
+<li><span class="katex-src" data-display="0">AB \neq BA</span> in general; <span class="katex-src" data-display="0">(AB)^{-1} = B^{-1}A^{-1}</span>; <span class="katex-src" data-display="0">(AB)^\top = B^\top A^\top</span>.</li>
+<li><span class="katex-src" data-display="0">2\times 2</span> inverse: swap diagonal, negate off-diagonal, divide by determinant.</li>
+</ul>
+</div>
+  
+<h3>Key terms</h3><div class="glossary"><dl>
+<dt>Kernel (null space)</dt><dd><p><span class="katex-src" data-display="0">\ker A = \{\mathbf{x} : A\mathbf{x} = \mathbf{0}\}</span> — the directions <span class="katex-src" data-display="0">A</span> squashes to zero.</p>
+</dd>
+<dt>Inverse</dt><dd><p><span class="katex-src" data-display="0">A^{-1}</span> with <span class="katex-src" data-display="0">AA^{-1} = A^{-1}A = I</span>; exists iff <span class="katex-src" data-display="0">A</span> is square with <span class="katex-src" data-display="0">\det A \neq 0</span>.</p>
+</dd>
+</dl></div><h3>Bridge to the next chapter</h3><p>Chapter 3 adds <em>geometry</em>: lengths, angles and projections via inner products. Everything there is built from the matrix–vector products you just practised.</p>
+</section>
+
+<section id="further-reading"><h2>Further reading</h2><ul>
+<li><a href="https://www.3blue1brown.com/topics/linear-algebra" rel="noopener">3Blue1Brown — Essence of Linear Algebra</a> — the visual intuition for matrices as maps, in 15-minute pieces</li>
+</ul></section><section id="verification">
+<h2>Verification notes</h2>
+<div class="card verify-panel">
+<p>What the independent checks could not confirm. These are shown so you can judge for yourself — nothing is silently dropped.</p>
+<p class="kbd-hint">Depth: fixture</p><h4>Open issues</h4><ul><li><span class="badge warn">warn</span> <strong>exercise 4</strong>: solver verified the algebra but flagged the final non-inverse check as testing a single entry</li></ul></div>
+</section>
+
+<footer class="footer">Generated by the learner harness from <code>book/mathematics-for-machine-learning.pdf</code>.
+Hidden answers are meant to be attempted first. Anything marked <span class="badge warn">verify</span> could not be independently confirmed.</footer>
+</main>
+<script src="../../assets/vendor/katex/katex.min.js"></script>
+<script src="../../assets/vendor/highlight/highlight.min.js"></script>
+<script src="../../assets/vendor/mermaid/mermaid.min.js"></script>
+<script src="../../assets/app.js"></script>
+</body>
+</html>

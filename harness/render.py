@@ -1,0 +1,330 @@
+"""page.json -> HTML. Agents never write HTML; this is the single place UI is produced.
+
+  render(workdir, out)          workdir holds page.json (+ diagrams.json, figures)
+  render_fixture(kind, out)     renders harness/fixtures/<kind>.json (design iteration)
+  sync_assets(out)              copies harness/assets -> out/assets
+  output_paths(page, out)       where a page lands (shared with check.py)
+"""
+from __future__ import annotations
+
+import html
+import json
+import re
+import shutil
+from pathlib import Path
+
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup
+from markdown_it import MarkdownIt
+from mdit_py_plugins.amsmath import amsmath_plugin
+from mdit_py_plugins.container import container_plugin
+from mdit_py_plugins.deflist import deflist_plugin
+from mdit_py_plugins.dollarmath import dollarmath_plugin
+from mdit_py_plugins.footnote import footnote_plugin
+
+from .graph import prepare as prepare_graph
+from .ingest import slugify
+
+HERE = Path(__file__).resolve().parent
+CALLOUTS = {
+    "intuition": "Intuition", "analogy": "Analogy", "example": "Example", "pitfall": "Pitfall", "history": "History",
+    "definition": "Definition", "theorem": "Theorem", "lemma": "Lemma", "corollary": "Corollary", "proposition": "Proposition",
+    "proof": "Proof", "note": "Note", "why": "Why this works", "hidden": "Hidden",
+}
+COLLAPSED = {"proof", "hidden"}
+
+
+# --------------------------------------------------------------------------- markdown
+def _math_inline(self, tokens, idx, options, env):
+    return f'<span class="katex-src" data-display="0">{html.escape(tokens[idx].content)}</span>'
+
+
+def _math_block(self, tokens, idx, options, env):
+    return f'<div class="katex-src" data-display="1">{html.escape(tokens[idx].content)}</div>\n'
+
+
+def _make_container(kind: str):
+    def render(self, tokens, idx, options, env):
+        tok = tokens[idx]
+        if tok.nesting == 1:
+            info = tok.info.strip()
+            title = info[len(kind):].strip() if info.lower().startswith(kind) else ""
+            label = CALLOUTS[kind]
+            t = f'<span class="t">{html.escape(title)}</span>' if title else ""
+            if kind == "hidden":
+                return f'<details class="reveal"><summary>{html.escape(title) or "Show"}</summary><div class="reveal-body">'
+            if kind in COLLAPSED:
+                return f'<details class="callout callout-{kind}"><summary><div class="callout-title">{label}{t}</div></summary><div class="callout-body">'
+            return f'<aside class="callout callout-{kind}"><div class="callout-title">{label}{t}</div>'
+        if kind == "hidden":
+            return "</div></details>\n"
+        if kind in COLLAPSED:
+            return "</div></details>\n"
+        return "</aside>\n"
+    return render
+
+
+def build_md() -> MarkdownIt:
+    md = MarkdownIt("commonmark", {"html": True, "typographer": True}).enable(["table", "strikethrough"])
+    md.use(dollarmath_plugin, allow_space=True, allow_digits=True, double_inline=True)
+    md.use(amsmath_plugin)
+    md.use(footnote_plugin)
+    md.use(deflist_plugin)
+    for kind in CALLOUTS:
+        md.use(container_plugin, name=kind, render=_make_container(kind))
+    md.add_render_rule("math_inline", _math_inline)
+    md.add_render_rule("math_inline_double", _math_block)
+    md.add_render_rule("math_block", _math_block)
+    md.add_render_rule("math_block_label", _math_block)
+    md.add_render_rule("amsmath", _math_block)
+    md.add_render_rule("table_open", lambda self, t, i, o, e: '<div class="table-wrap"><table>')
+    md.add_render_rule("table_close", lambda self, t, i, o, e: "</table></div>")
+    return md
+
+
+_MD = build_md()
+
+
+def md_to_html(text: str | None) -> Markup:
+    if not text:
+        return Markup("")
+    return Markup(_MD.render(str(text)))
+
+
+def md_inline(text: str | None) -> Markup:
+    if not text:
+        return Markup("")
+    return Markup(_MD.renderInline(str(text)))
+
+
+# --------------------------------------------------------------------------- env
+def build_env() -> Environment:
+    env = Environment(loader=FileSystemLoader(str(HERE / "templates")), autoescape=select_autoescape(["html"]), trim_blocks=True, lstrip_blocks=True)
+    env.filters["md"] = md_to_html
+    env.filters["md_inline"] = md_inline
+    return env
+
+
+def sync_assets(out: Path) -> Path:
+    dst = Path(out) / "assets"
+    src = HERE / "assets"
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in src.rglob("*"):
+        if f.is_dir():
+            continue
+        rel = f.relative_to(src)
+        target = dst / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists() or target.stat().st_mtime < f.stat().st_mtime or target.stat().st_size != f.stat().st_size:
+            shutil.copy2(f, target)
+    return dst
+
+
+# --------------------------------------------------------------------------- paths / media
+def output_paths(page: dict, out: Path) -> tuple[Path, Path]:
+    out = Path(out)
+    meta = page["meta"]
+    if page["type"] == "paper":
+        d = out / "paper" / meta["slug"]
+        return d, d / "index.html"
+    tag = meta.get("tag") or (f"ch{int(meta['chapter_number']):02d}" if str(meta.get("chapter_number", "")).isdigit() else "chapter")
+    d = out / "book" / meta["slug"]
+    return d, d / f"{tag}-{slugify(meta['chapter_title'], 40)}.html"
+
+
+def _resolve(workdir: Path, rel: str) -> Path | None:
+    for base in (workdir, workdir.parent, workdir.parent.parent, workdir.parent.parent.parent):
+        p = base / rel
+        if p.exists():
+            return p
+    return None
+
+
+def build_media(page: dict, workdir: Path, outdir: Path, valid_placements: set[str], skip: set[str] | None = None) -> tuple[dict[str, list], list]:
+    media: dict[str, list] = {}
+    leftovers: list = []
+    skip = skip or set()
+    (outdir / "figures").mkdir(parents=True, exist_ok=True)
+    for f in page.get("figures", []) or []:
+        item = {"kind": "figure", "id": f["id"], "label": f.get("label"), "page": f.get("page"), "caption": f.get("caption", ""),
+                "why_it_matters": f.get("why_it_matters"), "src": None}
+        if f.get("path"):
+            src = _resolve(workdir, f["path"])
+            if src:
+                dst = outdir / "figures" / src.name
+                if not dst.exists() or dst.stat().st_size != src.stat().st_size:
+                    shutil.copy2(src, dst)
+                item["src"] = f"figures/{src.name}"
+        if not item["src"] and f.get("kind") == "table":
+            continue                                  # tables: text is already in the page
+        pl = f.get("placement")
+        if pl and pl in valid_placements:
+            media.setdefault(pl, []).append(item)
+        elif pl != "none":
+            leftovers.append(item)
+    status = {}
+    if (workdir / "diagrams.json").exists():
+        status = json.loads((workdir / "diagrams.json").read_text(encoding="utf-8"))
+    for d in page.get("diagrams", []) or []:
+        st = status.get(d["id"], {})
+        item = {"kind": "diagram", "id": f"diagram-{d['id']}", "dkind": d["kind"], "title": d.get("title"), "caption": d.get("caption", ""), "html": None, "error": None}
+        if st and not st.get("ok", False):
+            item["error"] = st.get("error", "failed")
+        elif d["kind"] == "mermaid":
+            item["html"] = f'<pre class="mermaid">{html.escape(d["source"])}</pre>'
+        elif d["kind"] == "svg":
+            item["html"] = d["source"]
+        elif d["kind"] == "plot":
+            svg = workdir / "diagrams" / f"{d['id']}.svg"
+            if svg.exists():
+                s = svg.read_text(encoding="utf-8")
+                s = s[s.index("<svg"):] if "<svg" in s else s
+                item["html"] = s
+            else:
+                item["error"] = "plot not executed — run `harness diagrams <workdir>` first"
+        pl = d.get("placement", "")
+        if pl in skip:
+            print(f"[render] diagram {d['id']} at {pl!r} not shown: superseded by the interactive concept graph")
+        elif pl in valid_placements:
+            media.setdefault(pl, []).append(item)
+        else:
+            leftovers.append(item)
+    return media, leftovers
+
+
+def valid_placements_for(page: dict) -> set[str]:
+    v = {"overview", "lineage", "results", "walkthrough", "summary", "exercises", "concept-map"}
+    if page["type"] == "paper":
+        v |= {f"concept:{c['id']}" for c in page.get("concepts", [])}
+        v |= {f"walkthrough:{i + 1}" for i in range(len((page.get("walkthrough") or {}).get("steps", [])))}
+    else:
+        v |= {f"section:{s['id']}" for s in page.get("sections", [])}
+    return v
+
+
+def has_verification(page: dict) -> bool:
+    v = page.get("verification") or {}
+    return bool(v.get("fidelity_issues") or v.get("example_recheck") or v.get("exercise_disagreements") or v.get("unconfirmed_history")
+                or (v.get("coverage") or {}).get("missing"))
+
+
+# --------------------------------------------------------------------------- render
+def render(workdir: Path, out: Path = Path("output")) -> Path:
+    workdir, out = Path(workdir), Path(out)
+    page = json.loads((workdir / "page.json").read_text(encoding="utf-8"))
+    env = build_env()
+    sync_assets(out)
+    outdir, html_path = output_paths(page, out)
+    outdir.mkdir(parents=True, exist_ok=True)
+    graph = prepare_graph(page, md_to_html)
+    media, leftovers = build_media(page, workdir, outdir, valid_placements_for(page), {"concept-map"} if graph else set())
+    ctx = {
+        "page": page, "media": media, "leftovers": leftovers, "assets": "../../assets", "home": "../../index.html",
+        "graph": graph, "cg_refs": {n["href"]: n["id"] for n in (graph["nodes"] if graph else []) if n["href"]},
+        "source_file": page["meta"].get("source_file"), "has_verification": has_verification(page),
+        "source_kind": "paper" if page["type"] == "paper" else "book",
+        "has_toc": True, "has_reveal": True, "is_home": False,
+    }
+    if page["type"] == "paper":
+        ctx.update(title=page["meta"]["title"], kind_label="paper",
+                   concept_names={c["id"]: c["name"] for c in page["concepts"]},
+                   placed_figures=sum(1 for f in page.get("figures", []) or [] if f.get("path")))
+        tpl = env.get_template("paper.html")
+        html_path.write_text(tpl.render(**ctx), encoding="utf-8")
+        m = page["meta"]
+        (outdir / "card.json").write_text(json.dumps({
+            "kind": "paper", "slug": m["slug"], "title": m["title"], "authors": ", ".join(m.get("authors") or []),
+            "year": m.get("year"), "venue": m.get("venue"), "one_liner": m.get("one_liner"), "reading_minutes": m.get("reading_minutes"),
+            "concepts": len(page["concepts"]), "file": f"paper/{m['slug']}/index.html"}, indent=2), encoding="utf-8")
+    else:
+        chapters = _update_book_index(page, outdir, html_path, env)
+        idx = next((i for i, c in enumerate(chapters) if c["file"] == html_path.name), 0)
+        nav = {"prev": _navlink(chapters[idx - 1]) if idx > 0 else None,
+               "next": _navlink(chapters[idx + 1]) if idx + 1 < len(chapters) else None}
+        ctx.update(title=f"{page['meta']['chapter_title']} — {page['meta']['book_title']}", kind_label="book chapter", nav=nav)
+        tpl = env.get_template("book_chapter.html")
+        html_path.write_text(tpl.render(**ctx), encoding="utf-8")
+    _update_site(out, env)
+    print(f"[render] {html_path}")
+    return html_path
+
+
+def _navlink(c: dict) -> dict:
+    return {"file": c["file"], "label": f"Ch. {c['number']}" if c.get("number") else c["title"]}
+
+
+def _update_book_index(page: dict, outdir: Path, html_path: Path, env: Environment) -> list[dict]:
+    meta = page["meta"]
+    idx_file = outdir / "chapters.json"
+    chapters = json.loads(idx_file.read_text(encoding="utf-8")) if idx_file.exists() else []
+    entry = {"tag": meta.get("tag"), "number": meta.get("chapter_number"), "title": meta["chapter_title"], "file": html_path.name,
+             "sections": len(page["sections"]), "exercises": len(page["exercises"]), "study_minutes": meta.get("study_minutes")}
+    chapters = [c for c in chapters if c["file"] != html_path.name] + [entry]
+    def key(c):
+        n = c.get("number")
+        try:
+            return (0, float(n))
+        except (TypeError, ValueError):
+            return (1, str(c.get("tag") or c["title"]))
+    chapters.sort(key=key)
+    idx_file.write_text(json.dumps(chapters, indent=2), encoding="utf-8")
+    book = {"title": meta["book_title"], "authors": meta.get("authors") or []}
+    (outdir / "index.html").write_text(env.get_template("book_index.html").render(
+        title=meta["book_title"], kind_label="book", book=book, chapters=chapters, assets="../../assets", home="../../index.html",
+        source_file=meta.get("source_file"), has_toc=False, has_reveal=False, is_home=False), encoding="utf-8")
+    (outdir / "card.json").write_text(json.dumps({"kind": "book", "slug": meta["slug"], "title": meta["book_title"],
+        "authors": ", ".join(book["authors"]), "dir": f"book/{meta['slug']}", "file": f"book/{meta['slug']}/index.html", "chapters": chapters}, indent=2), encoding="utf-8")
+    return chapters
+
+
+def _update_site(out: Path, env: Environment) -> None:
+    """The base site: output/index.html lists every paper and book (from the card.json each render writes)."""
+    papers, books = [], []
+    for c in sorted((out / "paper").glob("*/card.json")) if (out / "paper").exists() else []:
+        papers.append(json.loads(c.read_text(encoding="utf-8")))
+    for c in sorted((out / "book").glob("*/card.json")) if (out / "book").exists() else []:
+        books.append(json.loads(c.read_text(encoding="utf-8")))
+    papers.sort(key=lambda x: (x.get("title") or "").lower())
+    books.sort(key=lambda x: (x.get("title") or "").lower())
+    (out / "index.html").write_text(env.get_template("site.html").render(
+        title="Learner", papers=papers, books=books, assets="assets", home="index.html", source_file=None,
+        has_toc=False, has_reveal=False, is_home=True), encoding="utf-8")
+
+
+def _title_of(html_file: Path) -> str | None:
+    if not html_file.exists():
+        return None
+    m = re.search(r"<title>(.*?)</title>", html_file.read_text(encoding="utf-8"), re.S)
+    return html.unescape(m.group(1)).split(" — ")[0].strip() if m else None
+
+
+# --------------------------------------------------------------------------- fixtures
+def render_fixture(kind: str, out: Path = Path("output")) -> Path:
+    from .diagrams import process
+    src = HERE / "fixtures" / f"{kind}.json"
+    workdir = Path("work") / "fixtures" / kind
+    workdir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, workdir / "page.json")
+    fig = workdir / "figures"
+    fig.mkdir(exist_ok=True)
+    _placeholder_png(fig / "fixture-fig.png")
+    process(workdir)
+    render(workdir, out)
+    return workdir
+
+
+def _placeholder_png(path: Path) -> None:
+    if path.exists():
+        return
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+    fig, ax = plt.subplots(figsize=(5, 3))
+    x = np.linspace(0, 6, 200)
+    for k in (1, 2, 3):
+        ax.plot(x, np.sin(k * x) / k, label=f"k={k}")
+    ax.set_title("placeholder figure (stands in for a PDF crop)")
+    ax.legend()
+    fig.savefig(path, dpi=110, bbox_inches="tight")
+    plt.close(fig)

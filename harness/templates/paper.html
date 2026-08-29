@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% set p = page %}
+{% block toc %}
+<li><a href="#tldr">TL;DR</a></li>
+{% if p.prerequisites %}<li><a href="#prereq">Before you read</a></li>{% endif %}
+<li><a href="#big-picture">Big picture</a></li>
+{% if graph %}<li><a href="#concept-graph">Concept map</a></li>{% endif %}
+{% if p.lineage and (p.lineage.before or p.lineage.after) %}<li><a href="#lineage">Lineage</a></li>{% endif %}
+<li><a href="#concepts">Concepts ({{ p.concepts | length }})</a>
+  <ul class="toc sub">{% for c in p.concepts %}<li><a href="#concept-{{ c.id }}">{{ c.name }}</a></li>{% endfor %}</ul></li>
+{% if p.walkthrough %}<li><a href="#walkthrough">Walkthrough</a></li>{% endif %}
+{% if p.results %}<li><a href="#results">Results decoded</a></li>{% endif %}
+{% if p.limitations %}<li><a href="#limitations">Limitations</a></li>{% endif %}
+<li><a href="#self-check">Self-check</a></li>
+{% if p.glossary %}<li><a href="#glossary">Glossary</a></li>{% endif %}
+{% if p.cheat_sheet %}<li><a href="#cheat-sheet">Cheat sheet</a></li>{% endif %}
+{% if p.further_reading %}<li><a href="#further-reading">Further reading</a></li>{% endif %}
+{% if leftovers %}<li><a href="#more-figures">More figures</a></li>{% endif %}
+{% if has_verification %}<li><a href="#verification">Verification notes</a></li>{% endif %}
+{% endblock %}
+
+{% block content %}
+<header class="hero" id="top">
+  <div class="eyebrow">Paper · {{ p.meta.domain }}</div>
+  <h1>{{ p.meta.title }}</h1>
+  {% if p.meta.one_liner %}<p class="one-liner">{{ p.meta.one_liner | md_inline }}</p>{% endif %}
+  <dl class="byline">
+    {% if p.meta.authors %}<div class="wide"><dt>Authors</dt><dd>{{ p.meta.authors | join(', ') }}</dd></div>{% endif %}
+    {% if p.meta.venue or p.meta.year %}<div><dt>Published</dt><dd>{{ p.meta.venue or '' }}{% if p.meta.venue and p.meta.year %} · {% endif %}{{ p.meta.year or '' }}</dd></div>{% endif %}
+    {% if p.meta.reading_minutes %}<div><dt>Study time</dt><dd>{{ p.meta.reading_minutes }} min</dd></div>{% endif %}
+    <div><dt>Contents</dt><dd>{{ p.concepts | length }} concepts{% if p.figures %} · {{ placed_figures }} figures{% endif %}{% if p.diagrams %} · {{ p.diagrams | length }} diagrams{% endif %}</dd></div>
+    {% if p.verification and p.verification.depth %}<div><dt>Verification</dt><dd>{{ p.verification.depth }}{% if has_verification %} · <a href="#verification">notes</a>{% endif %}</dd></div>{% endif %}
+  </dl>
+</header>
+
+<section id="tldr">
+  <h2>TL;DR</h2>
+  {{ m.tldr_tabs(p.tldr, 'tldr-tabs') }}
+</section>
+
+{% if p.prerequisites %}
+<section id="prereq">
+  <h2>Before you read</h2>
+  <p>What the paper assumes you already know, with a one-paragraph refresher each.</p>
+  {{ m.prereqs(p.prerequisites) }}
+</section>
+{% endif %}
+
+<section id="big-picture">
+  <h2>Big picture</h2>
+  <h3>The problem</h3>{{ p.big_picture.problem | md }}
+  {% if p.big_picture.why_it_mattered %}<h3>Why it mattered</h3>{{ p.big_picture.why_it_mattered | md }}{% endif %}
+  <h3>The core idea</h3>{{ p.big_picture.core_idea | md }}
+  {% if p.big_picture.analogy %}{{ m.callout('analogy', 'Analogy', p.big_picture.analogy) }}{% endif %}
+  {{ m.media(media.get('overview', [])) }}
+</section>
+
+{{ m.concept_graph(graph, 'The ideas of the paper and how they connect.') }}
+
+{% if p.lineage and (p.lineage.before or p.lineage.after) %}
+<section id="lineage">
+  <h2>Where it came from, what it led to</h2>
+  {{ m.media(media.get('lineage', [])) }}
+  <ul class="timeline">
+  {% for e in p.lineage.before %}
+    <li class="tl-item"><div class="tl-head"><span class="tl-year">{{ e.year or '—' }}</span><span class="tl-title">{{ e.title }}</span>{% if e.authors %}<span class="tl-authors">{{ e.authors }}</span>{% endif %}
+      <span class="conf conf-{{ e.confidence }}">{{ e.confidence }}</span>{% if e.source == 'unconfirmed' %}<span class="badge warn">verify</span>{% else %}<span class="src">{{ e.source }}</span>{% endif %}</div>
+      <div class="tl-body">{% if e.what_it_did %}{{ e.what_it_did | md }}{% endif %}<p><strong>→ this paper:</strong> {{ e.relation | md_inline }}</p></div></li>
+  {% endfor %}
+    <li class="tl-item this"><div class="tl-head"><span class="tl-year">{{ p.meta.year or 'this paper' }}</span><span class="tl-title">{{ p.meta.title }}</span></div>
+      <div class="tl-body"><p>{{ p.meta.one_liner or p.big_picture.core_idea | md_inline }}</p></div></li>
+  {% for e in p.lineage.after %}
+    <li class="tl-item"><div class="tl-head"><span class="tl-year">{{ e.year or '—' }}</span><span class="tl-title">{{ e.title }}</span>{% if e.authors %}<span class="tl-authors">{{ e.authors }}</span>{% endif %}
+      <span class="conf conf-{{ e.confidence }}">{{ e.confidence }}</span>{% if e.source == 'unconfirmed' %}<span class="badge warn">verify</span>{% else %}<span class="src">{{ e.source }}</span>{% endif %}</div>
+      <div class="tl-body">{% if e.what_it_did %}{{ e.what_it_did | md }}{% endif %}<p><strong>← builds on this paper:</strong> {{ e.relation | md_inline }}</p></div></li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section id="concepts">
+  <h2>Concepts</h2>
+  <p>Each concept: the intuition, the formal statement, a fully worked example, and the mistakes people make. Read in order — later cards depend on earlier ones.</p>
+  {{ m.media(media.get('concept-map', [])) }}
+  {% for c in p.concepts %}
+  <article class="card concept" id="concept-{{ c.id }}">
+    <div class="concept-head"><h3>{{ loop.index }}. {{ c.name }}</h3><span class="one-liner">{{ c.one_liner | md_inline }}</span>{% if c.source_anchor %}<span class="source-anchor">{{ c.source_anchor }}</span>{% endif %}{% set nid = cg_refs.get('#concept-' ~ c.id) %}{% if nid %}<a class="map-link" href="#concept-graph" data-cg-node="{{ nid }}" title="Show this concept on the map">map</a>{% endif %}</div>
+    <div class="concept-body">
+      <h4>Intuition</h4>{{ c.intuition | md }}
+      <h4>Formally</h4>{{ c.formal | md }}
+      {{ m.media(media.get('concept:' ~ c.id, [])) }}
+      <h4>Worked example</h4>{{ c.worked_example | md }}
+      {% if c.misconceptions %}<h4>Common misconceptions</h4>{% for mm in c.misconceptions %}{{ m.callout('pitfall', 'Pitfall', mm) }}{% endfor %}{% endif %}
+      {% if c.ablation %}{{ m.callout('why', 'What breaks without it', c.ablation) }}{% endif %}
+      {% if c.depends_on %}<div class="depends">Depends on: {% for d in c.depends_on %}<a href="#concept-{{ d }}">{{ concept_names.get(d, d) }}</a>{% endfor %}</div>{% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</section>
+
+{% if p.walkthrough %}
+<section id="walkthrough">
+  <h2>Walkthrough: the method end to end</h2>
+  {{ p.walkthrough.setup | md }}
+  {{ m.media(media.get('walkthrough', [])) }}
+  <ol class="steps">
+  {% for s in p.walkthrough.steps %}
+    <li><h3>{{ s.title }}</h3>{{ s.body | md }}{{ m.media(media.get('walkthrough:' ~ loop.index, [])) }}</li>
+  {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+{% if p.results %}
+<section id="results">
+  <h2>Results, decoded</h2>
+  {{ m.media(media.get('results', [])) }}
+  {% for r in p.results %}
+  <div class="card result">
+    <div class="claim">{{ r.claim | md_inline }}</div>
+    <div class="lbl">Evidence</div>{{ r.evidence | md }}
+    {% if r.how_to_read %}<div class="lbl">How to read it</div>{{ r.how_to_read | md }}{% endif %}
+    {% if r.caveats %}<div class="lbl">Be skeptical of</div>{{ r.caveats | md }}{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if p.limitations %}
+<section id="limitations">
+  <h2>Limitations and what came next</h2>
+  {% for l in p.limitations %}
+  <div class="card"><strong>{{ l.issue | md_inline }}</strong>{% if l.later_work %}<div class="lbl" style="margin-top:.5rem">Later work</div>{{ l.later_work | md }}{% endif %}</div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section id="self-check">
+  <h2>Self-check</h2>
+  <p>Try each one before revealing. If you can't answer from memory, go back to the concept card it points at.</p>
+  {{ m.qa(p.self_check, 'sc') }}
+</section>
+
+{% if p.glossary %}<section id="glossary"><h2>Glossary</h2>{{ m.glossary(p.glossary) }}</section>{% endif %}
+{% if p.cheat_sheet %}<section id="cheat-sheet"><h2>Cheat sheet</h2><div class="cheat">{{ p.cheat_sheet | md }}</div></section>{% endif %}
+{% if p.further_reading %}<section id="further-reading"><h2>Further reading</h2>{{ m.further(p.further_reading) }}</section>{% endif %}
+{% if leftovers %}<section id="more-figures"><h2>More figures from the paper</h2>{{ m.media(leftovers) }}</section>{% endif %}
+{{ m.verification(p.verification or {}, []) }}
+{% endblock %}

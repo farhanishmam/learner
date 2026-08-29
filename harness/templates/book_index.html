@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="hero">
+  <div class="eyebrow">Book</div>
+  <h1>{{ book.title }}</h1>
+  {% if book.authors %}<p class="one-liner">{{ book.authors | join(', ') }}</p>{% endif %}
+</header>
+<section id="chapters">
+<h2>Chapters studied</h2>
+<ul class="entries">
+{% for c in chapters %}
+<li class="entry"><a class="title" href="{{ c.file }}">{% if c.number %}{{ c.number }} · {% endif %}{{ c.title }}</a>
+<div class="meta"><span>{{ c.sections }} sections</span><span>{{ c.exercises }} exercises</span>{% if c.study_minutes %}<span>{{ c.study_minutes }} min</span>{% endif %}</div></li>
+{% endfor %}
+</ul>
+</section>
+{% endblock %}

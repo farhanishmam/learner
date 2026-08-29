@@ -1,0 +1,1329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attention Is All You Need</title>
+<link rel="stylesheet" href="../../assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../../assets/vendor/highlight/github.min.css" id="hljs-light">
+<link rel="stylesheet" href="../../assets/vendor/highlight/github-dark.min.css" id="hljs-dark" disabled>
+<link rel="stylesheet" href="../../assets/style.css">
+<script>try{var t=localStorage.getItem('learner-theme');if(t==='dark')document.documentElement.dataset.theme='dark';}catch(e){}</script>
+</head>
+<body>
+<div class="progress" role="presentation"></div>
+<header class="topbar">
+  <a class="brand" href="../../index.html">Learner</a>
+  <nav class="topnav">
+    <a href="../../index.html#papers">Papers</a>
+    <a href="../../index.html#books">Books</a>
+<button class="btn contents-btn" type="button" data-action="contents">Contents</button><button class="btn" type="button" data-action="reveal-all">Reveal all</button><button class="btn" type="button" data-action="hide-all">Hide all</button>    <button class="btn" type="button" data-action="theme" title="Toggle dark mode">◐</button>
+  </nav>
+</header>
+<aside class="toc-rail" id="toc-rail">
+  <div class="toc-title">Contents</div>
+  <ul class="toc">
+<li><a href="#tldr">TL;DR</a></li>
+<li><a href="#prereq">Before you read</a></li><li><a href="#big-picture">Big picture</a></li>
+<li><a href="#concept-graph">Concept map</a></li><li><a href="#lineage">Lineage</a></li><li><a href="#concepts">Concepts (3)</a>
+  <ul class="toc sub"><li><a href="#concept-scaled-dot-product-attention">Scaled dot-product attention</a></li><li><a href="#concept-multi-head-attention">Multi-head attention</a></li><li><a href="#concept-positional-encoding">Sinusoidal positional encoding</a></li></ul></li>
+<li><a href="#walkthrough">Walkthrough</a></li><li><a href="#results">Results decoded</a></li><li><a href="#limitations">Limitations</a></li><li><a href="#self-check">Self-check</a></li>
+<li><a href="#glossary">Glossary</a></li><li><a href="#cheat-sheet">Cheat sheet</a></li><li><a href="#further-reading">Further reading</a></li><li><a href="#more-figures">More figures</a></li><li><a href="#verification">Verification notes</a></li>  </ul>
+  <p class="kbd-hint"><kbd>j</kbd> / <kbd>k</kbd> next / previous section</p>
+</aside>
+<main class="article">
+<header class="hero" id="top">
+  <div class="eyebrow">Paper · ai</div>
+  <h1>Attention Is All You Need</h1>
+<p class="one-liner">Replaced recurrence with attention alone and got a faster, better sequence model: the Transformer.</p>  <dl class="byline">
+<div class="wide"><dt>Authors</dt><dd>Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Łukasz Kaiser, Illia Polosukhin</dd></div><div><dt>Published</dt><dd>NeurIPS · 2017</dd></div><div><dt>Study time</dt><dd>45 min</dd></div>    <div><dt>Contents</dt><dd>3 concepts · 2 figures · 4 diagrams</dd></div>
+<div><dt>Verification</dt><dd>fixture · <a href="#verification">notes</a></dd></div>  </dl>
+</header>
+
+<section id="tldr">
+  <h2>TL;DR</h2>
+  <div class="tabs" id="tldr-tabs">
+  <div class="tablist" role="tablist">
+    <button class="tab" role="tab" type="button" aria-selected="true">Explain like I'm 12</button>
+    <button class="tab" role="tab" type="button" aria-selected="false">Student</button>
+    <button class="tab" role="tab" type="button" aria-selected="false">Expert</button>
+  </div>
+  <div class="tabpanel" role="tabpanel"><div class="md"><p>Imagine reading a sentence where, for every word, you can instantly glance at every other word and decide which ones matter. Older models had to read one word at a time and <em>remember</em>. This paper shows you can skip the remembering entirely: just let every word look at every other word. That's <strong>attention</strong>, and it turns out that's all you need.</p>
+</div></div>
+  <div class="tabpanel" role="tabpanel" hidden><div class="md"><p>Sequence models used RNNs (slow, sequential) or CNNs (limited context). The Transformer uses <strong>self-attention</strong>: each position computes a weighted average of all positions, with weights from a learned similarity <span class="katex-src" data-display="0">\mathrm{softmax}(QK^\top/\sqrt{d_k})</span>. Stacked with feed-forward layers, residuals and layer norm, it trains in parallel and sets new SOTA on WMT14 En→De (28.4 BLEU) at a fraction of the compute.</p>
+</div></div>
+  <div class="tabpanel" role="tabpanel" hidden><div class="md"><p>Encoder–decoder with <span class="katex-src" data-display="0">N=6</span> layers each of multi-head scaled dot-product attention (<span class="katex-src" data-display="0">h=8</span>, <span class="katex-src" data-display="0">d_k=d_v=64</span>, <span class="katex-src" data-display="0">d_{\text{model}}=512</span>) and position-wise FFN (<span class="katex-src" data-display="0">d_{ff}=2048</span>); sinusoidal positional encodings; masked self-attention in the decoder; label smoothing <span class="katex-src" data-display="0">\epsilon_{ls}=0.1</span>; Adam with warmup-then-inverse-sqrt schedule. Path length between any two positions is <span class="katex-src" data-display="0">O(1)</span> versus <span class="katex-src" data-display="0">O(n)</span> for RNNs, which is the mechanistic argument for why it learns long-range dependencies.</p>
+</div></div>
+</div>
+</section>
+
+<section id="prereq">
+  <h2>Before you read</h2>
+  <p>What the paper assumes you already know, with a one-paragraph refresher each.</p>
+  <div class="grid-2">
+<div class="card prereq"><h3>Matrix multiplication &amp; softmax</h3><div class="why">attention is literally two matmuls and a softmax</div><p>For <span class="katex-src" data-display="0">A \in \mathbb{R}^{m\times k}</span>, <span class="katex-src" data-display="0">B \in \mathbb{R}^{k\times n}</span>, <span class="katex-src" data-display="0">(AB)_{ij} = \sum_l A_{il}B_{lj}</span>. Softmax turns a vector of scores into a probability distribution: <span class="katex-src" data-display="0">\mathrm{softmax}(z)_i = e^{z_i}/\sum_j e^{z_j}</span>. Larger scores get exponentially more weight.</p>
+</div>
+<div class="card prereq"><h3>Seq2seq with RNNs</h3><div class="why">the paper's baseline and the thing it replaces</div><p>An encoder RNN reads the source one token at a time into hidden states; a decoder RNN emits target tokens conditioned on those states. Bahdanau-style attention (2014) let the decoder look back at <em>all</em> encoder states instead of one summary vector.</p>
+</div>
+</div>
+</section>
+
+<section id="big-picture">
+  <h2>Big picture</h2>
+  <h3>The problem</h3><p>State-of-the-art translation in 2017 meant recurrent encoder–decoders. Recurrence forces sequential computation (<span class="katex-src" data-display="0">t</span> depends on <span class="katex-src" data-display="0">t-1</span>), so you cannot parallelise across a sequence, and information must survive a long chain of steps to connect distant words.</p>
+
+<h3>Why it mattered</h3><p>Training cost and long-range dependency learning were the two walls everyone was hitting. Anything that removed the sequential bottleneck without giving up quality would immediately scale.</p>
+  <h3>The core idea</h3><p>Drop recurrence entirely. Let every position attend to every other position in one shot (self-attention), do it several times in parallel with different learned projections (multi-head), inject order with fixed sinusoidal positional encodings, and stack.</p>
+
+<aside class="callout callout-analogy"><div class="callout-title">Analogy</div><p>A committee meeting where, instead of passing notes around the table one person at a time (an RNN), everyone can look at everyone else's notes simultaneously and decide whose to weigh most. Multiple heads = several people each looking for a different kind of relevance (who is the subject? what's the tense? which noun does <em>it</em> refer to?).</p>
+</aside>  <figure class="figure" id="fig1">
+<img class="from-source" src="figures/fixture-fig.png" alt="Figure 1" loading="lazy">  <figcaption><span class="badge book">Figure 1 · p.3 · from the paper</span> The Transformer — model architecture.
+<div class="why"><p>Trace one token up the left (encoder) stack: embedding → +position → <span class="katex-src" data-display="0">N\times</span> [attention → FFN]. The right stack adds a <em>masked</em> self-attention and a cross-attention that reads the encoder output.</p>
+</div></figcaption>
+</figure>
+
+</section>
+
+<section id="concept-graph">
+  <h2>Concept map</h2>
+<p>Start at the <strong>sequential bottleneck</strong>: recurrence forces one step per token. <strong>Scaled dot-product attention</strong> removes it by letting every position read every other in one matmul — but that makes the layer blind to order, so it <em>needs</em> <strong>positional encoding</strong>. <strong>Multi-head attention</strong> runs several attention heads at once, the <strong>Transformer block</strong> wraps a head in residuals, LayerNorm and an FFN, and stacking blocks is what delivers <strong>parallel training</strong> and the BLEU result.</p>
+  <div class="cgraph" id="cgraph">
+    <div class="cgraph-toolbar">
+      <div class="cgraph-legend"><span class="cg-key" data-kind="concept">concept</span><span class="cg-key" data-kind="mechanism">mechanism</span><span class="cg-key" data-kind="result">result</span><span class="cg-key" data-kind="problem">problem</span><span class="cg-key" data-kind="prerequisite">prerequisite</span></div>
+      <div class="cgraph-tools">
+        <span class="cgraph-hint">click a node or an arrow · drag to move · ⌘/ctrl + scroll to zoom</span>
+        <button class="btn" type="button" data-cg="fit" title="Fit the whole map in view">fit</button>
+        <button class="btn" type="button" data-cg="zoom-in" title="Zoom in">+</button>
+        <button class="btn" type="button" data-cg="zoom-out" title="Zoom out">−</button>
+        <button class="btn" type="button" data-cg="labels" aria-pressed="true" title="Show or hide the relation labels on arrows">labels</button>
+      </div>
+    </div>
+    <div class="cgraph-body">
+      <svg class="cgraph-svg" role="application" aria-label="Interactive concept map: 7 concepts, 7 relationships"></svg>
+      <aside class="cgraph-panel" aria-live="polite">
+        <div class="cgp-kind">7 concepts · 7 relationships</div>
+        <p class="cgp-muted">Click a concept to read what it is, or an arrow to read how two concepts connect. Drag nodes to tidy the map.</p>
+        <ol class="cgraph-index">
+<li data-kind="problem"><a href="#big-picture" data-cg-node="sequential-bottleneck">Sequential bottleneck</a></li>
+<li data-kind="prerequisite"><a href="#lineage" data-cg-node="rnn-attention">Attention over RNN states</a></li>
+<li data-kind="mechanism"><a href="#concept-scaled-dot-product-attention" data-cg-node="scaled-dot-product-attention">Scaled dot-product attention</a></li>
+<li data-kind="mechanism"><a href="#concept-multi-head-attention" data-cg-node="multi-head-attention">Multi-head attention</a></li>
+<li data-kind="mechanism"><a href="#concept-positional-encoding" data-cg-node="positional-encoding">Positional encoding</a></li>
+<li data-kind="concept"><a href="#walkthrough" data-cg-node="transformer-block">Transformer block</a></li>
+<li data-kind="result"><a href="#results" data-cg-node="parallel-training">Parallel training, 28.4 BLEU</a></li>
+</ol>
+      </aside>
+    </div>
+    <script type="application/json" class="cgraph-data">{"derived": false, "edges": [{"id": "e1", "kind": "motivates", "relation": "motivates", "source": "sequential-bottleneck", "source_anchor": "p.2 \u00b7 \u00a71", "summary": "\u003cp\u003eThe whole design starts from wanting to remove the \u003cspan class=\"katex-src\" data-display=\"0\"\u003et \\to t{+}1\u003c/span\u003e dependency. Attention gives every position a direct, one-step view of every other position, which is exactly the property recurrence lacked. \u00a71 makes this argument explicitly before any architecture is shown.\u003c/p\u003e\n", "target": "scaled-dot-product-attention"}, {"id": "e2", "kind": "generalizes", "relation": "generalises", "source": "scaled-dot-product-attention", "source_anchor": "p.4 \u00b7 \u00a73.2.1", "summary": "\u003cp\u003eBahdanau attention averaged encoder states for one decoder query at a time. Scaled dot-product attention is the same weighted average written as a matrix product over \u003cem\u003eall\u003c/em\u003e queries at once, with a dot-product score and the \u003cspan class=\"katex-src\" data-display=\"0\"\u003e1/\\sqrt{d_k}\u003c/span\u003e scale that keeps it trainable at \u003cspan class=\"katex-src\" data-display=\"0\"\u003ed_k = 64\u003c/span\u003e.\u003c/p\u003e\n", "target": "rnn-attention"}, {"id": "e3", "kind": "depends-on", "relation": "needs", "source": "scaled-dot-product-attention", "source_anchor": "p.6 \u00b7 \u00a73.5", "summary": "\u003cp\u003eAttention is a function of a \u003cem\u003eset\u003c/em\u003e: permute the inputs and the outputs permute identically. Without something position-dependent added to the embeddings the model cannot distinguish \u0026quot;the cat sat\u0026quot; from \u0026quot;sat the cat\u0026quot;. The encodings are what make the attention layer usable on ordered text.\u003c/p\u003e\n", "target": "positional-encoding"}, {"id": "e4", "kind": "part-of", "relation": "is one head of", "source": "scaled-dot-product-attention", "source_anchor": "p.4\u20135 \u00b7 \u00a73.2.2", "summary": "\u003cp\u003eEach head is one scaled dot-product attention on projected inputs \u003cspan class=\"katex-src\" data-display=\"0\"\u003eQW_i^Q, KW_i^K, VW_i^V\u003c/span\u003e. Multi-head attention is nothing more than \u003cspan class=\"katex-src\" data-display=\"0\"\u003eh\u003c/span\u003e of these side by side, concatenated and mixed by \u003cspan class=\"katex-src\" data-display=\"0\"\u003eW^O\u003c/span\u003e \u2014 so everything true of one head (softmax rows sum to 1, the \u003cspan class=\"katex-src\" data-display=\"0\"\u003e\\sqrt{d_k}\u003c/span\u003e scale) holds inside every head.\u003c/p\u003e\n", "target": "multi-head-attention"}, {"id": "e5", "kind": "uses", "relation": "wraps", "source": "transformer-block", "source_anchor": "p.3 \u00b7 \u00a73.1", "summary": "\u003cp\u003eInside a block, multi-head attention is the first sub-layer; its output goes through a residual connection and LayerNorm before the FFN. The block is what turns a single attention operation into something you can stack six deep without gradients dying.\u003c/p\u003e\n", "target": "multi-head-attention"}, {"id": "e6", "kind": "produces", "relation": "delivers", "source": "transformer-block", "source_anchor": "p.6\u20137 \u00b7 \u00a74, Table 1", "summary": "\u003cp\u003eBecause a block has no recurrence, all \u003cspan class=\"katex-src\" data-display=\"0\"\u003en\u003c/span\u003e positions are processed by the same matmuls at once; the sequential depth of the whole model is the number of layers, not the sequence length. That is the mechanism behind the training-cost column of Table 2.\u003c/p\u003e\n", "target": "parallel-training"}, {"id": "e7", "kind": "contrasts-with", "relation": "resolves", "source": "parallel-training", "source_anchor": "p.6 \u00b7 Table 1", "summary": "\u003cp\u003eThe result is the direct inverse of the problem: \u003cspan class=\"katex-src\" data-display=\"0\"\u003eO(n)\u003c/span\u003e sequential operations per layer for an RNN become \u003cspan class=\"katex-src\" data-display=\"0\"\u003eO(1)\u003c/span\u003e for self-attention (Table 1), and the maximum path length between two positions drops from \u003cspan class=\"katex-src\" data-display=\"0\"\u003eO(n)\u003c/span\u003e to \u003cspan class=\"katex-src\" data-display=\"0\"\u003eO(1)\u003c/span\u003e.\u003c/p\u003e\n", "target": "sequential-bottleneck"}], "kinds": ["concept", "mechanism", "result", "problem", "prerequisite"], "nodes": [{"href": "#big-picture", "id": "sequential-bottleneck", "kind": "problem", "label": "Sequential bottleneck", "source_anchor": "p.1\u20132 \u00b7 \u00a71", "summary": "\u003cp\u003eRecurrent encoders compute \u003cspan class=\"katex-src\" data-display=\"0\"\u003eh_t\u003c/span\u003e from \u003cspan class=\"katex-src\" data-display=\"0\"\u003eh_{t-1}\u003c/span\u003e, so a sequence of \u003cspan class=\"katex-src\" data-display=\"0\"\u003en\u003c/span\u003e tokens needs \u003cspan class=\"katex-src\" data-display=\"0\"\u003en\u003c/span\u003e dependent steps: no parallelism across the sequence, and a long chain for distant words to influence each other.\u003c/p\u003e\n"}, {"href": "#lineage", "id": "rnn-attention", "kind": "prerequisite", "label": "Attention over RNN states", "source_anchor": "ref [2]", "summary": "\u003cp\u003eBahdanau-style attention (2014): the decoder takes a weighted average of \u003cem\u003eall\u003c/em\u003e encoder states instead of one summary vector. The Transformer keeps this averaging idea and throws away the RNN around it.\u003c/p\u003e\n"}, {"href": "#concept-scaled-dot-product-attention", "id": "scaled-dot-product-attention", "kind": "mechanism", "label": "Scaled dot-product attention", "source_anchor": "p.4 \u00b7 \u00a73.2.1", "summary": "\u003cp\u003eA soft dictionary lookup: queries score keys with a dot product, softmax turns scores into weights, and the output is the weighted sum of values. Dividing by \u003cspan class=\"katex-src\" data-display=\"0\"\u003e\\sqrt{d_k}\u003c/span\u003e keeps the softmax out of its saturated regime.\u003c/p\u003e\n"}, {"href": "#concept-multi-head-attention", "id": "multi-head-attention", "kind": "mechanism", "label": "Multi-head attention", "source_anchor": "p.4\u20135 \u00b7 \u00a73.2.2", "summary": "\u003cp\u003eEight attention heads with their own projections run in parallel and are concatenated, so the model can attend to several kinds of relationship at once for the price of one full-width head.\u003c/p\u003e\n"}, {"href": "#concept-positional-encoding", "id": "positional-encoding", "kind": "mechanism", "label": "Positional encoding", "source_anchor": "p.6 \u00b7 \u00a73.5", "summary": "\u003cp\u003eFixed sinusoids at geometrically spaced wavelengths, added to the embeddings, give an order-blind layer a way to tell position 1 from position 3 \u2014 and make relative offsets linear.\u003c/p\u003e\n"}, {"href": "#walkthrough", "id": "transformer-block", "kind": "concept", "label": "Transformer block", "source_anchor": "p.3 \u00b7 \u00a73.1", "summary": "\u003cp\u003eThe repeating unit: a (multi-head) attention sub-layer and a position-wise feed-forward sub-layer, each wrapped as \u003cspan class=\"katex-src\" data-display=\"0\"\u003e\\mathrm{LayerNorm}(x + \\mathrm{Sublayer}(x))\u003c/span\u003e. Six of them make an encoder; six more (with masking and cross-attention) make the decoder.\u003c/p\u003e\n"}, {"href": "#results", "id": "parallel-training", "kind": "result", "label": "Parallel training, 28.4 BLEU", "source_anchor": "p.8 \u00b7 Table 2", "summary": "\u003cp\u003eWith no recurrence every position is computed at once, so the model trains in 3.5 days on 8 GPUs and beats the best ensembles on WMT14 En\u2192De at a fraction of the FLOPs.\u003c/p\u003e\n"}], "summary": "\u003cp\u003eStart at the \u003cstrong\u003esequential bottleneck\u003c/strong\u003e: recurrence forces one step per token. \u003cstrong\u003eScaled dot-product attention\u003c/strong\u003e removes it by letting every position read every other in one matmul \u2014 but that makes the layer blind to order, so it \u003cem\u003eneeds\u003c/em\u003e \u003cstrong\u003epositional encoding\u003c/strong\u003e. \u003cstrong\u003eMulti-head attention\u003c/strong\u003e runs several attention heads at once, the \u003cstrong\u003eTransformer block\u003c/strong\u003e wraps a head in residuals, LayerNorm and an FFN, and stacking blocks is what delivers \u003cstrong\u003eparallel training\u003c/strong\u003e and the BLEU result.\u003c/p\u003e\n"}</script>
+  </div>
+</section>
+
+
+<section id="lineage">
+  <h2>Where it came from, what it led to</h2>
+  <figure class="figure" id="diagram-lineage-timeline">
+<div class="diagram diagram-mermaid"><pre class="mermaid">timeline
+  2014 : Bahdanau attention over RNN states
+  2016 : GNMT — deep LSTM baseline
+  2017 : Transformer — attention only
+  2018 : BERT (encoder), GPT (decoder)
+  2020 : ViT — same encoder on image patches</pre></div>
+  <figcaption><span class="badge">Generated · mermaid</span> <strong>Lineage</strong> — Attention grew out of NMT; the Transformer encoder became the template for everything after.</figcaption>
+</figure>
+
+  <ul class="timeline">
+    <li class="tl-item"><div class="tl-head"><span class="tl-year">2014</span><span class="tl-title">Neural Machine Translation by Jointly Learning to Align and Translate</span><span class="tl-authors">Bahdanau, Cho, Bengio</span>      <span class="conf conf-high">high</span><span class="src">ref [2]</span></div>
+      <div class="tl-body"><p>Introduced attention over encoder states for the decoder.</p>
+<p><strong>→ this paper:</strong> The Transformer keeps the attention, removes the RNN around it.</p></div></li>
+    <li class="tl-item"><div class="tl-head"><span class="tl-year">2016</span><span class="tl-title">Google&#39;s Neural Machine Translation System</span><span class="tl-authors">Wu et al.</span>      <span class="conf conf-high">high</span><span class="src">ref [38]</span></div>
+      <div class="tl-body"><p>8-layer LSTM encoder–decoder, the strongest RNN baseline.</p>
+<p><strong>→ this paper:</strong> The main system the paper beats on BLEU at ~1/100 of the training FLOPs.</p></div></li>
+    <li class="tl-item this"><div class="tl-head"><span class="tl-year">2017</span><span class="tl-title">Attention Is All You Need</span></div>
+      <div class="tl-body"><p>Replaced recurrence with attention alone and got a faster, better sequence model: the Transformer.</p></div></li>
+    <li class="tl-item"><div class="tl-head"><span class="tl-year">2018</span><span class="tl-title">BERT</span><span class="tl-authors">Devlin et al.</span>      <span class="conf conf-high">high</span><span class="src">https://arxiv.org/abs/1810.04805</span></div>
+      <div class="tl-body"><p>Pre-trained a Transformer <em>encoder</em> with masked-LM and fine-tuned it everywhere.</p>
+<p><strong>← builds on this paper:</strong> Takes the encoder stack verbatim; shows attention-only models transfer.</p></div></li>
+    <li class="tl-item"><div class="tl-head"><span class="tl-year">2020</span><span class="tl-title">An Image Is Worth 16x16 Words (ViT)</span><span class="tl-authors">Dosovitskiy et al.</span>      <span class="conf conf-med">med</span><span class="badge warn">verify</span></div>
+      <div class="tl-body"><p>Applied the encoder to image patches.</p>
+<p><strong>← builds on this paper:</strong> Demonstrates the architecture is modality-agnostic.</p></div></li>
+  </ul>
+</section>
+
+<section id="concepts">
+  <h2>Concepts</h2>
+  <p>Each concept: the intuition, the formal statement, a fully worked example, and the mistakes people make. Read in order — later cards depend on earlier ones.</p>
+  
+  <article class="card concept" id="concept-scaled-dot-product-attention">
+    <div class="concept-head"><h3>1. Scaled dot-product attention</h3><span class="one-liner">A weighted average of values, where weights come from query–key similarity.</span><span class="source-anchor">p.4 · §3.2.1 · eq. 1</span><a class="map-link" href="#concept-graph" data-cg-node="scaled-dot-product-attention" title="Show this concept on the map">map</a></div>
+    <div class="concept-body">
+      <h4>Intuition</h4><p>Each token asks a question (its <strong>query</strong>), every token advertises what it contains (its <strong>key</strong>), and offers content (its <strong>value</strong>). Similar query/key → high weight → that token's value dominates the answer. Dividing by <span class="katex-src" data-display="0">\sqrt{d_k}</span> keeps dot products from growing with dimension, which would push softmax into a regime with vanishing gradients.</p>
+<aside class="callout callout-intuition"><div class="callout-title">Intuition</div><p>Attention is a <em>soft dictionary lookup</em>: instead of returning one value for an exact key match, it returns a blend of all values weighted by how well each key matches.</p>
+</aside>
+
+      <h4>Formally</h4><div class="katex-src" data-display="1">\mathrm{Attention}(Q, K, V) = \mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right) V</div>
+<p>with <span class="katex-src" data-display="0">Q \in \mathbb{R}^{n\times d_k}</span>, <span class="katex-src" data-display="0">K \in \mathbb{R}^{m\times d_k}</span>, <span class="katex-src" data-display="0">V \in \mathbb{R}^{m\times d_v}</span>. The softmax is applied row-wise, so each of the <span class="katex-src" data-display="0">n</span> query rows gets its own distribution over the <span class="katex-src" data-display="0">m</span> keys.</p>
+<pre><code class="language-python">import torch
+def attention(Q, K, V):            # Q: [n, d_k]  K: [m, d_k]  V: [m, d_v]
+    scores = Q @ K.T / K.shape[-1] ** 0.5   # [n, m]
+    weights = scores.softmax(dim=-1)        # rows sum to 1
+    return weights @ V                      # [n, d_v]
+</code></pre>
+
+      <figure class="figure" id="diagram-qkv-matrices">
+<div class="diagram diagram-svg"><svg viewBox="0 0 520 150" xmlns="http://www.w3.org/2000/svg"><g class="d-text"><rect class="d-accent" x="20" y="55" width="90" height="40" rx="6"/><text x="65" y="80" text-anchor="middle">q₁ = (1,0)</text><rect class="d-node" x="220" y="15" width="90" height="36" rx="6"/><text x="265" y="38" text-anchor="middle">k₁ = (1,0)</text><rect class="d-node" x="220" y="57" width="90" height="36" rx="6"/><text x="265" y="80" text-anchor="middle">k₂ = (0,1)</text><rect class="d-node" x="220" y="99" width="90" height="36" rx="6"/><text x="265" y="122" text-anchor="middle">k₃ = (1,1)</text><path class="d-edge" d="M110 75 L220 33"/><path class="d-edge" d="M110 75 L220 75" stroke-dasharray="4 3"/><path class="d-edge" d="M110 75 L220 117"/><text class="d-label" x="350" y="38">w = 0.40</text><text class="d-label" x="350" y="80">w = 0.20</text><text class="d-label" x="350" y="122">w = 0.40</text><text class="d-label" x="430" y="80">→ out₁ = (0.80, 0.60)</text></g></svg></div>
+  <figcaption><span class="badge">Generated · svg</span> <strong>Row 1 attends</strong> — Query row 1 against all three keys; the weights (0.40, 0.20, 0.40) from the worked example.</figcaption>
+</figure>
+
+      <h4>Worked example</h4><p>Take three tokens with <span class="katex-src" data-display="0">d_k = d_v = 2</span> and identity projections so we can see the numbers.</p>
+<div class="katex-src" data-display="1">Q = K = V = \begin{pmatrix} 1 &amp; 0 \\ 0 &amp; 1 \\ 1 &amp; 1 \end{pmatrix}</div>
+<p><strong>Step 1 — scores</strong> <span class="katex-src" data-display="0">QK^\top</span> (row <span class="katex-src" data-display="0">i</span> = how much token <span class="katex-src" data-display="0">i</span> matches each token):</p>
+<div class="katex-src" data-display="1">QK^\top = \begin{pmatrix} 1 &amp; 0 &amp; 1 \\ 0 &amp; 1 &amp; 1 \\ 1 &amp; 1 &amp; 2 \end{pmatrix}</div>
+<p><strong>Step 2 — scale</strong> by <span class="katex-src" data-display="0">\sqrt{d_k} = \sqrt 2 \approx 1.414</span>:</p>
+<div class="katex-src" data-display="1">\begin{pmatrix} 0.707 &amp; 0 &amp; 0.707 \\ 0 &amp; 0.707 &amp; 0.707 \\ 0.707 &amp; 0.707 &amp; 1.414 \end{pmatrix}</div>
+<p><strong>Step 3 — softmax each row.</strong> Row 1: <span class="katex-src" data-display="0">e^{0.707}=2.03,\ e^{0}=1,\ e^{0.707}=2.03</span>, sum <span class="katex-src" data-display="0">=5.06</span> → weights <span class="katex-src" data-display="0">(0.401, 0.198, 0.401)</span>. Row 2 by symmetry <span class="katex-src" data-display="0">(0.198, 0.401, 0.401)</span>. Row 3: <span class="katex-src" data-display="0">e^{0.707}=2.03,\ 2.03,\ e^{1.414}=4.11</span>, sum <span class="katex-src" data-display="0">=8.17</span> → <span class="katex-src" data-display="0">(0.248, 0.248, 0.503)</span>.</p>
+<p><strong>Step 4 — weighted values.</strong> Row 1 output <span class="katex-src" data-display="0">= 0.401\,(1,0) + 0.198\,(0,1) + 0.401\,(1,1) = (0.802,\ 0.599)</span>. Row 3 output <span class="katex-src" data-display="0">= 0.248\,(1,0)+0.248\,(0,1)+0.503\,(1,1) = (0.751,\ 0.751)</span>.</p>
+<p>Notice token 3 (which &quot;contains&quot; both features) attends mostly to itself but still blends in the others — that blending is the whole point.</p>
+
+<h4>Common misconceptions</h4><aside class="callout callout-pitfall"><div class="callout-title">Pitfall</div><p>Attention weights are <strong>not</strong> probabilities that a token is &quot;important&quot; in general — they are relative to one specific query. The same key gets different weights from different queries.</p>
+</aside><aside class="callout callout-pitfall"><div class="callout-title">Pitfall</div><p>The <span class="katex-src" data-display="0">\sqrt{d_k}</span> is not cosmetic: without it, for <span class="katex-src" data-display="0">d_k = 512</span> the scores have variance <span class="katex-src" data-display="0">\approx 512</span> and softmax saturates to near one-hot, killing gradients.</p>
+</aside>    </div>
+  </article>
+  <article class="card concept" id="concept-multi-head-attention">
+    <div class="concept-head"><h3>2. Multi-head attention</h3><span class="one-liner">Run attention h times in parallel on different learned projections, then concatenate.</span><span class="source-anchor">p.4–5 · §3.2.2 · fig. 2</span><a class="map-link" href="#concept-graph" data-cg-node="multi-head-attention" title="Show this concept on the map">map</a></div>
+    <div class="concept-body">
+      <h4>Intuition</h4><p>One attention head averages, and averaging blurs. With eight heads each with its own <span class="katex-src" data-display="0">W^Q, W^K, W^V</span>, the model can attend to <em>different</em> relationships at once — syntax in one head, coreference in another — and the concatenation keeps them separate until the output projection mixes them.</p>
+
+      <h4>Formally</h4><div class="katex-src" data-display="1">\mathrm{MultiHead}(Q,K,V) = \mathrm{Concat}(\mathrm{head}_1,\dots,\mathrm{head}_h)\,W^O,\qquad \mathrm{head}_i = \mathrm{Attention}(QW_i^Q,\ KW_i^K,\ VW_i^V)</div>
+<p>with <span class="katex-src" data-display="0">W_i^Q, W_i^K \in \mathbb{R}^{d_{\text{model}}\times d_k}</span>, <span class="katex-src" data-display="0">W_i^V \in \mathbb{R}^{d_{\text{model}}\times d_v}</span>, <span class="katex-src" data-display="0">W^O \in \mathbb{R}^{hd_v \times d_{\text{model}}}</span>. In the paper <span class="katex-src" data-display="0">h=8</span>, <span class="katex-src" data-display="0">d_k=d_v=d_{\text{model}}/h=64</span>, so total cost ≈ one full-width head.</p>
+
+      <figure class="figure" id="diagram-attn-flow">
+<div class="diagram diagram-mermaid"><pre class="mermaid">flowchart LR
+  X[X: n × d_model] --&gt; Q[Q = X·Wq]
+  X --&gt; K[K = X·Wk]
+  X --&gt; V[V = X·Wv]
+  Q --&gt; S[&quot;scores = QKᵀ/√dk&quot;]
+  K --&gt; S
+  S --&gt; W[softmax rows]
+  W --&gt; O[&quot;out = W·V&quot;]
+  V --&gt; O</pre></div>
+  <figcaption><span class="badge">Generated · mermaid</span> <strong>One attention head</strong> — Data flow for a single head: three projections, one similarity matrix, one weighted sum.</figcaption>
+</figure>
+
+      <h4>Worked example</h4><p>Let <span class="katex-src" data-display="0">d_{\text{model}}=4</span>, <span class="katex-src" data-display="0">h=2</span>, so <span class="katex-src" data-display="0">d_k=d_v=2</span>. Shapes for a 3-token input <span class="katex-src" data-display="0">X\in\mathbb{R}^{3\times 4}</span>:</p>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>tensor</th>
+<th>shape</th>
+<th>count</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="katex-src" data-display="0">W_i^Q, W_i^K, W_i^V</span></td>
+<td><span class="katex-src" data-display="0">4\times 2</span></td>
+<td>3 per head × 2 heads = 6</td>
+</tr>
+<tr>
+<td><span class="katex-src" data-display="0">\mathrm{head}_i</span></td>
+<td><span class="katex-src" data-display="0">3\times 2</span></td>
+<td>2</td>
+</tr>
+<tr>
+<td>Concat</td>
+<td><span class="katex-src" data-display="0">3\times 4</span></td>
+<td>1</td>
+</tr>
+<tr>
+<td><span class="katex-src" data-display="0">W^O</span></td>
+<td><span class="katex-src" data-display="0">4\times 4</span></td>
+<td>1</td>
+</tr>
+</tbody>
+</table></div><p>Parameter count: <span class="katex-src" data-display="0">6\cdot 8 + 16 = 64</span>. A single head with <span class="katex-src" data-display="0">d_k = 4</span> would need <span class="katex-src" data-display="0">3\cdot 16 + 16 = 64</span> too — same budget, but two independent attention patterns instead of one. Run it:</p>
+<pre><code class="language-python">import torch
+torch.manual_seed(0)
+X = torch.randn(3, 4)                    # 3 tokens, d_model=4
+W = [torch.randn(3, 4, 2) for _ in range(2)]   # per head: (Wq, Wk, Wv)
+heads = []
+for Wq, Wk, Wv in W:
+    Q, K, V = X @ Wq, X @ Wk, X @ Wv     # each [3, 2]
+    heads.append((Q @ K.T / 2**0.5).softmax(-1) @ V)
+out = torch.cat(heads, dim=-1) @ torch.randn(4, 4)   # [3, 4]
+print(out.shape)   # torch.Size([3, 4])
+</code></pre>
+
+<h4>Common misconceptions</h4><aside class="callout callout-pitfall"><div class="callout-title">Pitfall</div><p>Heads do not &quot;vote&quot;; their outputs are concatenated, not averaged, so a head can carry information no other head has.</p>
+</aside><div class="depends">Depends on: <a href="#concept-scaled-dot-product-attention">Scaled dot-product attention</a></div>    </div>
+  </article>
+  <article class="card concept" id="concept-positional-encoding">
+    <div class="concept-head"><h3>3. Sinusoidal positional encoding</h3><span class="one-liner">Attention is permutation-invariant, so order has to be injected explicitly.</span><span class="source-anchor">p.6 · §3.5</span><a class="map-link" href="#concept-graph" data-cg-node="positional-encoding" title="Show this concept on the map">map</a></div>
+    <div class="concept-body">
+      <h4>Intuition</h4><p>Self-attention treats the input as a <em>set</em>. Adding a position-dependent vector to each embedding gives the model a way to tell &quot;first&quot; from &quot;third&quot;. Sinusoids at geometrically spaced wavelengths act like a binary counter in continuous form, and — crucially — a fixed offset <span class="katex-src" data-display="0">k</span> becomes a <em>linear</em> function of the encoding, so relative position is easy to learn.</p>
+
+      <h4>Formally</h4><div class="katex-src" data-display="1">PE_{(pos, 2i)} = \sin\!\left(\frac{pos}{10000^{2i/d_{\text{model}}}}\right),\qquad PE_{(pos, 2i+1)} = \cos\!\left(\frac{pos}{10000^{2i/d_{\text{model}}}}\right)</div>
+
+      
+      <h4>Worked example</h4><p>With <span class="katex-src" data-display="0">d_{\text{model}} = 4</span> there are two frequencies: <span class="katex-src" data-display="0">i=0</span> gives wavelength <span class="katex-src" data-display="0">2\pi</span>, <span class="katex-src" data-display="0">i=1</span> gives <span class="katex-src" data-display="0">2\pi\cdot 10000^{1/2} = 2\pi\cdot 100 \approx 628</span>.</p>
+<div class="table-wrap"><table><thead>
+<tr>
+<th>pos</th>
+<th><span class="katex-src" data-display="0">\sin(pos)</span></th>
+<th><span class="katex-src" data-display="0">\cos(pos)</span></th>
+<th><span class="katex-src" data-display="0">\sin(pos/100)</span></th>
+<th><span class="katex-src" data-display="0">\cos(pos/100)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>0.000</td>
+<td>1.000</td>
+<td>0.000</td>
+<td>1.000</td>
+</tr>
+<tr>
+<td>1</td>
+<td>0.841</td>
+<td>0.540</td>
+<td>0.010</td>
+<td>1.000</td>
+</tr>
+<tr>
+<td>2</td>
+<td>0.909</td>
+<td>−0.416</td>
+<td>0.020</td>
+<td>0.999</td>
+</tr>
+<tr>
+<td>3</td>
+<td>0.141</td>
+<td>−0.990</td>
+<td>0.030</td>
+<td>0.999</td>
+</tr>
+</tbody>
+</table></div><p>The fast pair distinguishes neighbours; the slow pair barely moves over 3 positions but will distinguish position 50 from 350. Check the linearity claim for the fast pair with offset <span class="katex-src" data-display="0">k=1</span>: <span class="katex-src" data-display="0">(\sin(p+1), \cos(p+1)) = (\sin p\cos 1 + \cos p \sin 1,\ \cos p \cos 1 - \sin p \sin 1)</span> — a fixed rotation by 1 radian, independent of <span class="katex-src" data-display="0">p</span>.</p>
+
+<h4>Common misconceptions</h4><aside class="callout callout-pitfall"><div class="callout-title">Pitfall</div><p>The encodings are <strong>added</strong>, not concatenated, to the token embeddings. It works because the embedding dimensions are learned and can make room.</p>
+</aside><div class="depends">Depends on: <a href="#concept-scaled-dot-product-attention">Scaled dot-product attention</a></div>    </div>
+  </article>
+</section>
+
+<section id="walkthrough">
+  <h2>Walkthrough: the method end to end</h2>
+  <p>Translate the 3-token toy sentence <strong>&quot;the cat sat&quot;</strong> with <span class="katex-src" data-display="0">d_{\text{model}}=4</span>, one encoder layer, one head, and identity-like projections so every number is traceable.</p>
+
+  
+  <ol class="steps">
+    <li><h3>Embed + add position</h3><p>Look up each token's 4-d embedding and add <span class="katex-src" data-display="0">PE_{pos}</span> from the table above. Token &quot;cat&quot; at <span class="katex-src" data-display="0">pos=1</span>: <span class="katex-src" data-display="0">e_{cat} + (0.841, 0.540, 0.010, 1.000)</span>.</p>
+</li>
+    <li><h3>Self-attention</h3><p>Compute <span class="katex-src" data-display="0">QK^\top/\sqrt{4}</span> for the 3×3 score matrix, softmax rows, multiply by <span class="katex-src" data-display="0">V</span>. This is the scaled dot-product attention example with <span class="katex-src" data-display="0">d_k = 4</span> instead of 2.</p>
+<figure class="figure" id="diagram-softmax-temp">
+<div class="diagram diagram-plot"><svg xmlns:xlink="http://www.w3.org/1999/xlink" width="389.638068pt" height="212.607609pt" viewBox="0 0 389.638068 212.607609" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-08-29T15:18:22.934339</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.1, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 212.607609 
+L 389.638068 212.607609 
+L 389.638068 0 
+L 0 0 
+L 0 212.607609 
+z
+" style="fill: none"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 44.103906 188.406828 
+L 378.903906 188.406828 
+L 378.903906 10.998828 
+L 44.103906 10.998828 
+L 44.103906 188.406828 
+z
+" style="fill: none"/>
+   </g>
+   <g id="matplotlib.axis_1">
+    <g id="xtick_1">
+     <g id="line2d_1">
+      <path d="M 59.322088 188.406828 
+L 59.322088 10.998828 
+" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_2">
+      <defs>
+       <path id="mc1dd62cb47" d="M 0 0 
+L 0 3.5 
+" style="stroke: #7a7f87; stroke-width: 0.8"/>
+      </defs>
+      <g>
+       <use xlink:href="#mc1dd62cb47" x="59.322088" y="188.406828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_1">
+      <!-- token 1 -->
+      <g style="fill: #7a7f87" transform="translate(40.569744 203.005266) scale(0.1 -0.1)">
+       <defs>
+        <path id="DejaVuSans-57" d="M 1172 4494 
+L 1172 3500 
+L 2356 3500 
+L 2356 3053 
+L 1172 3053 
+L 1172 1153 
+Q 1172 725 1289 603 
+Q 1406 481 1766 481 
+L 2356 481 
+L 2356 0 
+L 1766 0 
+Q 1100 0 847 248 
+Q 594 497 594 1153 
+L 594 3053 
+L 172 3053 
+L 172 3500 
+L 594 3500 
+L 594 4494 
+L 1172 4494 
+z
+" transform="scale(0.015625)"/>
+        <path id="DejaVuSans-52" d="M 1959 3097 
+Q 1497 3097 1228 2736 
+Q 959 2375 959 1747 
+Q 959 1119 1226 758 
+Q 1494 397 1959 397 
+Q 2419 397 2687 759 
+Q 2956 1122 2956 1747 
+Q 2956 2369 2687 2733 
+Q 2419 3097 1959 3097 
+z
+M 1959 3584 
+Q 2709 3584 3137 3096 
+Q 3566 2609 3566 1747 
+Q 3566 888 3137 398 
+Q 2709 -91 1959 -91 
+Q 1206 -91 779 398 
+Q 353 888 353 1747 
+Q 353 2609 779 3096 
+Q 1206 3584 1959 3584 
+z
+" transform="scale(0.015625)"/>
+        <path id="DejaVuSans-4e" d="M 581 4863 
+L 1159 4863 
+L 1159 1991 
+L 2875 3500 
+L 3609 3500 
+L 1753 1863 
+L 3688 0 
+L 2938 0 
+L 1159 1709 
+L 1159 0 
+L 581 0 
+L 581 4863 
+z
+" transform="scale(0.015625)"/>
+        <path id="DejaVuSans-48" d="M 3597 1894 
+L 3597 1613 
+L 953 1613 
+Q 991 1019 1311 708 
+Q 1631 397 2203 397 
+Q 2534 397 2845 478 
+Q 3156 559 3463 722 
+L 3463 178 
+Q 3153 47 2828 -22 
+Q 2503 -91 2169 -91 
+Q 1331 -91 842 396 
+Q 353 884 353 1716 
+Q 353 2575 817 3079 
+Q 1281 3584 2069 3584 
+Q 2775 3584 3186 3129 
+Q 3597 2675 3597 1894 
+z
+M 3022 2063 
+Q 3016 2534 2758 2815 
+Q 2500 3097 2075 3097 
+Q 1594 3097 1305 2825 
+Q 1016 2553 972 2059 
+L 3022 2063 
+z
+" transform="scale(0.015625)"/>
+        <path id="DejaVuSans-51" d="M 3513 2113 
+L 3513 0 
+L 2938 0 
+L 2938 2094 
+Q 2938 2591 2744 2837 
+Q 2550 3084 2163 3084 
+Q 1697 3084 1428 2787 
+Q 1159 2491 1159 1978 
+L 1159 0 
+L 581 0 
+L 581 3500 
+L 1159 3500 
+L 1159 2956 
+Q 1366 3272 1645 3428 
+Q 1925 3584 2291 3584 
+Q 2894 3584 3203 3211 
+Q 3513 2838 3513 2113 
+z
+" transform="scale(0.015625)"/>
+        <path id="DejaVuSans-3" transform="scale(0.015625)"/>
+        <path id="DejaVuSans-14" d="M 794 531 
+L 1825 531 
+L 1825 4091 
+L 703 3866 
+L 703 4441 
+L 1819 4666 
+L 2450 4666 
+L 2450 531 
+L 3481 531 
+L 3481 0 
+L 794 0 
+L 794 531 
+z
+" transform="scale(0.015625)"/>
+       </defs>
+       <use xlink:href="#DejaVuSans-57"/>
+       <use xlink:href="#DejaVuSans-52" transform="translate(39.203125 0)"/>
+       <use xlink:href="#DejaVuSans-4e" transform="translate(100.390625 0)"/>
+       <use xlink:href="#DejaVuSans-48" transform="translate(154.734375 0)"/>
+       <use xlink:href="#DejaVuSans-51" transform="translate(216.265625 0)"/>
+       <use xlink:href="#DejaVuSans-3" transform="translate(279.640625 0)"/>
+       <use xlink:href="#DejaVuSans-14" transform="translate(311.421875 0)"/>
+      </g>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_3">
+      <path d="M 211.503906 188.406828 
+L 211.503906 10.998828 
+" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_4">
+      <g>
+       <use xlink:href="#mc1dd62cb47" x="211.503906" y="188.406828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_2">
+      <!-- token 2 -->
+      <g style="fill: #7a7f87" transform="translate(192.751563 203.005266) scale(0.1 -0.1)">
+       <defs>
+        <path id="DejaVuSans-15" d="M 1228 531 
+L 3431 531 
+L 3431 0 
+L 469 0 
+L 469 531 
+Q 828 903 1448 1529 
+Q 2069 2156 2228 2338 
+Q 2531 2678 2651 2914 
+Q 2772 3150 2772 3378 
+Q 2772 3750 2511 3984 
+Q 2250 4219 1831 4219 
+Q 1534 4219 1204 4116 
+Q 875 4013 500 3803 
+L 500 4441 
+Q 881 4594 1212 4672 
+Q 1544 4750 1819 4750 
+Q 2544 4750 2975 4387 
+Q 3406 4025 3406 3419 
+Q 3406 3131 3298 2873 
+Q 3191 2616 2906 2266 
+Q 2828 2175 2409 1742 
+Q 1991 1309 1228 531 
+z
+" transform="scale(0.015625)"/>
+       </defs>
+       <use xlink:href="#DejaVuSans-57"/>
+       <use xlink:href="#DejaVuSans-52" transform="translate(39.203125 0)"/>
+       <use xlink:href="#DejaVuSans-4e" transform="translate(100.390625 0)"/>
+       <use xlink:href="#DejaVuSans-48" transform="translate(154.734375 0)"/>
+       <use xlink:href="#DejaVuSans-51" transform="translate(216.265625 0)"/>
+       <use xlink:href="#DejaVuSans-3" transform="translate(279.640625 0)"/>
+       <use xlink:href="#DejaVuSans-15" transform="translate(311.421875 0)"/>
+      </g>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_5">
+      <path d="M 363.685724 188.406828 
+L 363.685724 10.998828 
+" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_6">
+      <g>
+       <use xlink:href="#mc1dd62cb47" x="363.685724" y="188.406828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_3">
+      <!-- token 3 -->
+      <g style="fill: #7a7f87" transform="translate(344.933381 203.005266) scale(0.1 -0.1)">
+       <defs>
+        <path id="DejaVuSans-16" d="M 2597 2516 
+Q 3050 2419 3304 2112 
+Q 3559 1806 3559 1356 
+Q 3559 666 3084 287 
+Q 2609 -91 1734 -91 
+Q 1441 -91 1130 -33 
+Q 819 25 488 141 
+L 488 750 
+Q 750 597 1062 519 
+Q 1375 441 1716 441 
+Q 2309 441 2620 675 
+Q 2931 909 2931 1356 
+Q 2931 1769 2642 2001 
+Q 2353 2234 1838 2234 
+L 1294 2234 
+L 1294 2753 
+L 1863 2753 
+Q 2328 2753 2575 2939 
+Q 2822 3125 2822 3475 
+Q 2822 3834 2567 4026 
+Q 2313 4219 1838 4219 
+Q 1578 4219 1281 4162 
+Q 984 4106 628 3988 
+L 628 4550 
+Q 988 4650 1302 4700 
+Q 1616 4750 1894 4750 
+Q 2613 4750 3031 4423 
+Q 3450 4097 3450 3541 
+Q 3450 3153 3228 2886 
+Q 3006 2619 2597 2516 
+z
+" transform="scale(0.015625)"/>
+       </defs>
+       <use xlink:href="#DejaVuSans-57"/>
+       <use xlink:href="#DejaVuSans-52" transform="translate(39.203125 0)"/>
+       <use xlink:href="#DejaVuSans-4e" transform="translate(100.390625 0)"/>
+       <use xlink:href="#DejaVuSans-48" transform="translate(154.734375 0)"/>
+       <use xlink:href="#DejaVuSans-51" transform="translate(216.265625 0)"/>
+       <use xlink:href="#DejaVuSans-3" transform="translate(279.640625 0)"/>
+       <use xlink:href="#DejaVuSans-16" transform="translate(311.421875 0)"/>
+      </g>
+     </g>
+    </g>
+   </g>
+   <g id="matplotlib.axis_2">
+    <g id="ytick_1">
+     <g id="line2d_7">
+      <path d="M 44.103906 188.406828 
+L 378.903906 188.406828 
+" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_8">
+      <defs>
+       <path id="m4672f33259" d="M 0 0 
+L -3.5 0 
+" style="stroke: #7a7f87; stroke-width: 0.8"/>
+      </defs>
+      <g>
+       <use xlink:href="#m4672f33259" x="44.103906" y="188.406828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_4">
+      <!-- 0.0 -->
+      <g style="fill: #7a7f87" transform="translate(21.200781 192.205656) scale(0.1 -0.1)">
+       <defs>
+        <path id="DejaVuSans-13" d="M 2034 4250 
+Q 1547 4250 1301 3770 
+Q 1056 3291 1056 2328 
+Q 1056 1369 1301 889 
+Q 1547 409 2034 409 
+Q 2525 409 2770 889 
+Q 3016 1369 3016 2328 
+Q 3016 3291 2770 3770 
+Q 2525 4250 2034 4250 
+z
+M 2034 4750 
+Q 2819 4750 3233 4129 
+Q 3647 3509 3647 2328 
+Q 3647 1150 3233 529 
+Q 2819 -91 2034 -91 
+Q 1250 -91 836 529 
+Q 422 1150 422 2328 
+Q 422 3509 836 4129 
+Q 1250 4750 2034 4750 
+z
+" transform="scale(0.015625)"/>
+        <path id="DejaVuSans-11" d="M 684 794 
+L 1344 794 
+L 1344 0 
+L 684 0 
+L 684 794 
+z
+" transform="scale(0.015625)"/>
+       </defs>
+       <use xlink:href="#DejaVuSans-13"/>
+       <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
+       <use xlink:href="#DejaVuSans-13" transform="translate(95.40625 0)"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_2">
+     <g id="line2d_9">
+      <path d="M 44.103906 152.925228 
+L 378.903906 152.925228 
+" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_10">
+      <g>
+       <use xlink:href="#m4672f33259" x="44.103906" y="152.925228" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_5">
+      <!-- 0.2 -->
+      <g style="fill: #7a7f87" transform="translate(21.200781 156.724056) scale(0.1 -0.1)">
+       <use xlink:href="#DejaVuSans-13"/>
+       <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
+       <use xlink:href="#DejaVuSans-15" transform="translate(95.40625 0)"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_3">
+     <g id="line2d_11">
+      <path d="M 44.103906 117.443628 
+L 378.903906 117.443628 
+" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_12">
+      <g>
+       <use xlink:href="#m4672f33259" x="44.103906" y="117.443628" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_6">
+      <!-- 0.4 -->
+      <g style="fill: #7a7f87" transform="translate(21.200781 121.242456) scale(0.1 -0.1)">
+       <defs>
+        <path id="DejaVuSans-17" d="M 2419 4116 
+L 825 1625 
+L 2419 1625 
+L 2419 4116 
+z
+M 2253 4666 
+L 3047 4666 
+L 3047 1625 
+L 3713 1625 
+L 3713 1100 
+L 3047 1100 
+L 3047 0 
+L 2419 0 
+L 2419 1100 
+L 313 1100 
+L 313 1709 
+L 2253 4666 
+z
+" transform="scale(0.015625)"/>
+       </defs>
+       <use xlink:href="#DejaVuSans-13"/>
+       <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
+       <use xlink:href="#DejaVuSans-17" transform="translate(95.40625 0)"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_4">
+     <g id="line2d_13">
+      <path d="M 44.103906 81.962028 
+L 378.903906 81.962028 
+" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_14">
+      <g>
+       <use xlink:href="#m4672f33259" x="44.103906" y="81.962028" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_7">
+      <!-- 0.6 -->
+      <g style="fill: #7a7f87" transform="translate(21.200781 85.760856) scale(0.1 -0.1)">
+       <defs>
+        <path id="DejaVuSans-19" d="M 2113 2584 
+Q 1688 2584 1439 2293 
+Q 1191 2003 1191 1497 
+Q 1191 994 1439 701 
+Q 1688 409 2113 409 
+Q 2538 409 2786 701 
+Q 3034 994 3034 1497 
+Q 3034 2003 2786 2293 
+Q 2538 2584 2113 2584 
+z
+M 3366 4563 
+L 3366 3988 
+Q 3128 4100 2886 4159 
+Q 2644 4219 2406 4219 
+Q 1781 4219 1451 3797 
+Q 1122 3375 1075 2522 
+Q 1259 2794 1537 2939 
+Q 1816 3084 2150 3084 
+Q 2853 3084 3261 2657 
+Q 3669 2231 3669 1497 
+Q 3669 778 3244 343 
+Q 2819 -91 2113 -91 
+Q 1303 -91 875 529 
+Q 447 1150 447 2328 
+Q 447 3434 972 4092 
+Q 1497 4750 2381 4750 
+Q 2619 4750 2861 4703 
+Q 3103 4656 3366 4563 
+z
+" transform="scale(0.015625)"/>
+       </defs>
+       <use xlink:href="#DejaVuSans-13"/>
+       <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
+       <use xlink:href="#DejaVuSans-19" transform="translate(95.40625 0)"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_5">
+     <g id="line2d_15">
+      <path d="M 44.103906 46.480428 
+L 378.903906 46.480428 
+" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_16">
+      <g>
+       <use xlink:href="#m4672f33259" x="44.103906" y="46.480428" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_8">
+      <!-- 0.8 -->
+      <g style="fill: #7a7f87" transform="translate(21.200781 50.279256) scale(0.1 -0.1)">
+       <defs>
+        <path id="DejaVuSans-1b" d="M 2034 2216 
+Q 1584 2216 1326 1975 
+Q 1069 1734 1069 1313 
+Q 1069 891 1326 650 
+Q 1584 409 2034 409 
+Q 2484 409 2743 651 
+Q 3003 894 3003 1313 
+Q 3003 1734 2745 1975 
+Q 2488 2216 2034 2216 
+z
+M 1403 2484 
+Q 997 2584 770 2862 
+Q 544 3141 544 3541 
+Q 544 4100 942 4425 
+Q 1341 4750 2034 4750 
+Q 2731 4750 3128 4425 
+Q 3525 4100 3525 3541 
+Q 3525 3141 3298 2862 
+Q 3072 2584 2669 2484 
+Q 3125 2378 3379 2068 
+Q 3634 1759 3634 1313 
+Q 3634 634 3220 271 
+Q 2806 -91 2034 -91 
+Q 1263 -91 848 271 
+Q 434 634 434 1313 
+Q 434 1759 690 2068 
+Q 947 2378 1403 2484 
+z
+M 1172 3481 
+Q 1172 3119 1398 2916 
+Q 1625 2713 2034 2713 
+Q 2441 2713 2670 2916 
+Q 2900 3119 2900 3481 
+Q 2900 3844 2670 4047 
+Q 2441 4250 2034 4250 
+Q 1625 4250 1398 4047 
+Q 1172 3844 1172 3481 
+z
+" transform="scale(0.015625)"/>
+       </defs>
+       <use xlink:href="#DejaVuSans-13"/>
+       <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
+       <use xlink:href="#DejaVuSans-1b" transform="translate(95.40625 0)"/>
+      </g>
+     </g>
+    </g>
+    <g id="ytick_6">
+     <g id="line2d_17">
+      <path d="M 44.103906 10.998828 
+L 378.903906 10.998828 
+" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+     </g>
+     <g id="line2d_18">
+      <g>
+       <use xlink:href="#m4672f33259" x="44.103906" y="10.998828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_9">
+      <!-- 1.0 -->
+      <g style="fill: #7a7f87" transform="translate(21.200781 14.797656) scale(0.1 -0.1)">
+       <use xlink:href="#DejaVuSans-14"/>
+       <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
+       <use xlink:href="#DejaVuSans-13" transform="translate(95.40625 0)"/>
+      </g>
+     </g>
+    </g>
+    <g id="text_10">
+     <!-- attention weight -->
+     <g style="fill: #7a7f87" transform="translate(14.798438 140.956734) rotate(-90) scale(0.1 -0.1)">
+      <defs>
+       <path id="DejaVuSans-44" d="M 2194 1759 
+Q 1497 1759 1228 1600 
+Q 959 1441 959 1056 
+Q 959 750 1161 570 
+Q 1363 391 1709 391 
+Q 2188 391 2477 730 
+Q 2766 1069 2766 1631 
+L 2766 1759 
+L 2194 1759 
+z
+M 3341 1997 
+L 3341 0 
+L 2766 0 
+L 2766 531 
+Q 2569 213 2275 61 
+Q 1981 -91 1556 -91 
+Q 1019 -91 701 211 
+Q 384 513 384 1019 
+Q 384 1609 779 1909 
+Q 1175 2209 1959 2209 
+L 2766 2209 
+L 2766 2266 
+Q 2766 2663 2505 2880 
+Q 2244 3097 1772 3097 
+Q 1472 3097 1187 3025 
+Q 903 2953 641 2809 
+L 641 3341 
+Q 956 3463 1253 3523 
+Q 1550 3584 1831 3584 
+Q 2591 3584 2966 3190 
+Q 3341 2797 3341 1997 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-4c" d="M 603 3500 
+L 1178 3500 
+L 1178 0 
+L 603 0 
+L 603 3500 
+z
+M 603 4863 
+L 1178 4863 
+L 1178 4134 
+L 603 4134 
+L 603 4863 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-5a" d="M 269 3500 
+L 844 3500 
+L 1563 769 
+L 2278 3500 
+L 2956 3500 
+L 3675 769 
+L 4391 3500 
+L 4966 3500 
+L 4050 0 
+L 3372 0 
+L 2619 2869 
+L 1863 0 
+L 1184 0 
+L 269 3500 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-4a" d="M 2906 1791 
+Q 2906 2416 2648 2759 
+Q 2391 3103 1925 3103 
+Q 1463 3103 1205 2759 
+Q 947 2416 947 1791 
+Q 947 1169 1205 825 
+Q 1463 481 1925 481 
+Q 2391 481 2648 825 
+Q 2906 1169 2906 1791 
+z
+M 3481 434 
+Q 3481 -459 3084 -895 
+Q 2688 -1331 1869 -1331 
+Q 1566 -1331 1297 -1286 
+Q 1028 -1241 775 -1147 
+L 775 -588 
+Q 1028 -725 1275 -790 
+Q 1522 -856 1778 -856 
+Q 2344 -856 2625 -561 
+Q 2906 -266 2906 331 
+L 2906 616 
+Q 2728 306 2450 153 
+Q 2172 0 1784 0 
+Q 1141 0 747 490 
+Q 353 981 353 1791 
+Q 353 2603 747 3093 
+Q 1141 3584 1784 3584 
+Q 2172 3584 2450 3431 
+Q 2728 3278 2906 2969 
+L 2906 3500 
+L 3481 3500 
+L 3481 434 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-4b" d="M 3513 2113 
+L 3513 0 
+L 2938 0 
+L 2938 2094 
+Q 2938 2591 2744 2837 
+Q 2550 3084 2163 3084 
+Q 1697 3084 1428 2787 
+Q 1159 2491 1159 1978 
+L 1159 0 
+L 581 0 
+L 581 4863 
+L 1159 4863 
+L 1159 2956 
+Q 1366 3272 1645 3428 
+Q 1925 3584 2291 3584 
+Q 2894 3584 3203 3211 
+Q 3513 2838 3513 2113 
+z
+" transform="scale(0.015625)"/>
+      </defs>
+      <use xlink:href="#DejaVuSans-44"/>
+      <use xlink:href="#DejaVuSans-57" transform="translate(61.28125 0)"/>
+      <use xlink:href="#DejaVuSans-57" transform="translate(100.484375 0)"/>
+      <use xlink:href="#DejaVuSans-48" transform="translate(139.6875 0)"/>
+      <use xlink:href="#DejaVuSans-51" transform="translate(201.21875 0)"/>
+      <use xlink:href="#DejaVuSans-57" transform="translate(264.59375 0)"/>
+      <use xlink:href="#DejaVuSans-4c" transform="translate(303.796875 0)"/>
+      <use xlink:href="#DejaVuSans-52" transform="translate(331.578125 0)"/>
+      <use xlink:href="#DejaVuSans-51" transform="translate(392.765625 0)"/>
+      <use xlink:href="#DejaVuSans-3" transform="translate(456.140625 0)"/>
+      <use xlink:href="#DejaVuSans-5a" transform="translate(487.921875 0)"/>
+      <use xlink:href="#DejaVuSans-48" transform="translate(569.703125 0)"/>
+      <use xlink:href="#DejaVuSans-4c" transform="translate(631.234375 0)"/>
+      <use xlink:href="#DejaVuSans-4a" transform="translate(659.015625 0)"/>
+      <use xlink:href="#DejaVuSans-4b" transform="translate(722.5 0)"/>
+      <use xlink:href="#DejaVuSans-57" transform="translate(785.875 0)"/>
+     </g>
+    </g>
+   </g>
+   <g id="line2d_19">
+    <path d="M 59.322088 113.484095 
+L 211.503906 160.844295 
+L 363.685724 113.484095 
+" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #2f6fdf; stroke-width: 1.5; stroke-linecap: square"/>
+    <defs>
+     <path id="m26ba3c6dd1" d="M 0 3 
+C 0.795609 3 1.55874 2.683901 2.12132 2.12132 
+C 2.683901 1.55874 3 0.795609 3 0 
+C 3 -0.795609 2.683901 -1.55874 2.12132 -2.12132 
+C 1.55874 -2.683901 0.795609 -3 0 -3 
+C -0.795609 -3 -1.55874 -2.683901 -2.12132 -2.12132 
+C -2.683901 -1.55874 -3 -0.795609 -3 0 
+C -3 0.795609 -2.683901 1.55874 -2.12132 2.12132 
+C -1.55874 2.683901 -0.795609 3 0 3 
+z
+" style="stroke: #2f6fdf"/>
+    </defs>
+    <g clip-path="url(#p87dee24c21)">
+     <use xlink:href="#m26ba3c6dd1" x="59.322088" y="113.484095" style="fill: #2f6fdf; stroke: #2f6fdf"/>
+     <use xlink:href="#m26ba3c6dd1" x="211.503906" y="160.844295" style="fill: #2f6fdf; stroke: #2f6fdf"/>
+     <use xlink:href="#m26ba3c6dd1" x="363.685724" y="113.484095" style="fill: #2f6fdf; stroke: #2f6fdf"/>
+    </g>
+   </g>
+   <g id="line2d_20">
+    <path d="M 59.322088 100.507792 
+L 211.503906 186.796901 
+L 363.685724 100.507792 
+" clip-path="url(#p87dee24c21)" style="fill: none; stroke-dasharray: 5.55,2.4; stroke-dashoffset: 0; stroke: #d9480f; stroke-width: 1.5"/>
+    <defs>
+     <path id="m469045a195" d="M 0 3 
+C 0.795609 3 1.55874 2.683901 2.12132 2.12132 
+C 2.683901 1.55874 3 0.795609 3 0 
+C 3 -0.795609 2.683901 -1.55874 2.12132 -2.12132 
+C 1.55874 -2.683901 0.795609 -3 0 -3 
+C -0.795609 -3 -1.55874 -2.683901 -2.12132 -2.12132 
+C -2.683901 -1.55874 -3 -0.795609 -3 0 
+C -3 0.795609 -2.683901 1.55874 -2.12132 2.12132 
+C -1.55874 2.683901 -0.795609 3 0 3 
+z
+" style="stroke: #d9480f"/>
+    </defs>
+    <g clip-path="url(#p87dee24c21)">
+     <use xlink:href="#m469045a195" x="59.322088" y="100.507792" style="fill: #d9480f; stroke: #d9480f"/>
+     <use xlink:href="#m469045a195" x="211.503906" y="186.796901" style="fill: #d9480f; stroke: #d9480f"/>
+     <use xlink:href="#m469045a195" x="363.685724" y="100.507792" style="fill: #d9480f; stroke: #d9480f"/>
+    </g>
+   </g>
+   <g id="line2d_21">
+    <path d="M 59.322088 99.702833 
+L 211.503906 188.406818 
+L 363.685724 99.702833 
+" clip-path="url(#p87dee24c21)" style="fill: none; stroke-dasharray: 1.5,2.475; stroke-dashoffset: 0; stroke: #0f9d8a; stroke-width: 1.5"/>
+    <defs>
+     <path id="ma3cde847fe" d="M 0 3 
+C 0.795609 3 1.55874 2.683901 2.12132 2.12132 
+C 2.683901 1.55874 3 0.795609 3 0 
+C 3 -0.795609 2.683901 -1.55874 2.12132 -2.12132 
+C 1.55874 -2.683901 0.795609 -3 0 -3 
+C -0.795609 -3 -1.55874 -2.683901 -2.12132 -2.12132 
+C -2.683901 -1.55874 -3 -0.795609 -3 0 
+C -3 0.795609 -2.683901 1.55874 -2.12132 2.12132 
+C -1.55874 2.683901 -0.795609 3 0 3 
+z
+" style="stroke: #0f9d8a"/>
+    </defs>
+    <g clip-path="url(#p87dee24c21)">
+     <use xlink:href="#ma3cde847fe" x="59.322088" y="99.702833" style="fill: #0f9d8a; stroke: #0f9d8a"/>
+     <use xlink:href="#ma3cde847fe" x="211.503906" y="188.406818" style="fill: #0f9d8a; stroke: #0f9d8a"/>
+     <use xlink:href="#ma3cde847fe" x="363.685724" y="99.702833" style="fill: #0f9d8a; stroke: #0f9d8a"/>
+    </g>
+   </g>
+   <g id="patch_3">
+    <path d="M 44.103906 188.406828 
+L 44.103906 10.998828 
+" style="fill: none; stroke: #8b939e; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 44.103906 188.406828 
+L 378.903906 188.406828 
+" style="fill: none; stroke: #8b939e; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="legend_1">
+    <g id="line2d_22">
+     <path d="M 291.853906 24.097266 
+L 301.853906 24.097266 
+L 311.853906 24.097266 
+" style="fill: none; stroke: #2f6fdf; stroke-width: 1.5; stroke-linecap: square"/>
+     <g>
+      <use xlink:href="#m26ba3c6dd1" x="301.853906" y="24.097266" style="fill: #2f6fdf; stroke: #2f6fdf"/>
+     </g>
+    </g>
+    <g id="text_11">
+     <!-- scale ×1 -->
+     <g style="fill: #7a7f87" transform="translate(319.853906 27.597266) scale(0.1 -0.1)">
+      <defs>
+       <path id="DejaVuSans-56" d="M 2834 3397 
+L 2834 2853 
+Q 2591 2978 2328 3040 
+Q 2066 3103 1784 3103 
+Q 1356 3103 1142 2972 
+Q 928 2841 928 2578 
+Q 928 2378 1081 2264 
+Q 1234 2150 1697 2047 
+L 1894 2003 
+Q 2506 1872 2764 1633 
+Q 3022 1394 3022 966 
+Q 3022 478 2636 193 
+Q 2250 -91 1575 -91 
+Q 1294 -91 989 -36 
+Q 684 19 347 128 
+L 347 722 
+Q 666 556 975 473 
+Q 1284 391 1588 391 
+Q 1994 391 2212 530 
+Q 2431 669 2431 922 
+Q 2431 1156 2273 1281 
+Q 2116 1406 1581 1522 
+L 1381 1569 
+Q 847 1681 609 1914 
+Q 372 2147 372 2553 
+Q 372 3047 722 3315 
+Q 1072 3584 1716 3584 
+Q 2034 3584 2315 3537 
+Q 2597 3491 2834 3397 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-46" d="M 3122 3366 
+L 3122 2828 
+Q 2878 2963 2633 3030 
+Q 2388 3097 2138 3097 
+Q 1578 3097 1268 2742 
+Q 959 2388 959 1747 
+Q 959 1106 1268 751 
+Q 1578 397 2138 397 
+Q 2388 397 2633 464 
+Q 2878 531 3122 666 
+L 3122 134 
+Q 2881 22 2623 -34 
+Q 2366 -91 2075 -91 
+Q 1284 -91 818 406 
+Q 353 903 353 1747 
+Q 353 2603 823 3093 
+Q 1294 3584 2113 3584 
+Q 2378 3584 2631 3529 
+Q 2884 3475 3122 3366 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-4f" d="M 603 4863 
+L 1178 4863 
+L 1178 0 
+L 603 0 
+L 603 4863 
+z
+" transform="scale(0.015625)"/>
+       <path id="DejaVuSans-99" d="M 4488 3438 
+L 3059 2003 
+L 4488 575 
+L 4116 197 
+L 2681 1631 
+L 1247 197 
+L 878 575 
+L 2303 2003 
+L 878 3438 
+L 1247 3816 
+L 2681 2381 
+L 4116 3816 
+L 4488 3438 
+z
+" transform="scale(0.015625)"/>
+      </defs>
+      <use xlink:href="#DejaVuSans-56"/>
+      <use xlink:href="#DejaVuSans-46" transform="translate(52.09375 0)"/>
+      <use xlink:href="#DejaVuSans-44" transform="translate(107.078125 0)"/>
+      <use xlink:href="#DejaVuSans-4f" transform="translate(168.359375 0)"/>
+      <use xlink:href="#DejaVuSans-48" transform="translate(196.140625 0)"/>
+      <use xlink:href="#DejaVuSans-3" transform="translate(257.671875 0)"/>
+      <use xlink:href="#DejaVuSans-99" transform="translate(289.453125 0)"/>
+      <use xlink:href="#DejaVuSans-14" transform="translate(373.25 0)"/>
+     </g>
+    </g>
+    <g id="line2d_23">
+     <path d="M 291.853906 39.098047 
+L 301.853906 39.098047 
+L 311.853906 39.098047 
+" style="fill: none; stroke-dasharray: 5.55,2.4; stroke-dashoffset: 0; stroke: #d9480f; stroke-width: 1.5"/>
+     <g>
+      <use xlink:href="#m469045a195" x="301.853906" y="39.098047" style="fill: #d9480f; stroke: #d9480f"/>
+     </g>
+    </g>
+    <g id="text_12">
+     <!-- scale ×4 -->
+     <g style="fill: #7a7f87" transform="translate(319.853906 42.598047) scale(0.1 -0.1)">
+      <use xlink:href="#DejaVuSans-56"/>
+      <use xlink:href="#DejaVuSans-46" transform="translate(52.09375 0)"/>
+      <use xlink:href="#DejaVuSans-44" transform="translate(107.078125 0)"/>
+      <use xlink:href="#DejaVuSans-4f" transform="translate(168.359375 0)"/>
+      <use xlink:href="#DejaVuSans-48" transform="translate(196.140625 0)"/>
+      <use xlink:href="#DejaVuSans-3" transform="translate(257.671875 0)"/>
+      <use xlink:href="#DejaVuSans-99" transform="translate(289.453125 0)"/>
+      <use xlink:href="#DejaVuSans-17" transform="translate(373.25 0)"/>
+     </g>
+    </g>
+    <g id="line2d_24">
+     <path d="M 291.853906 54.098828 
+L 301.853906 54.098828 
+L 311.853906 54.098828 
+" style="fill: none; stroke-dasharray: 1.5,2.475; stroke-dashoffset: 0; stroke: #0f9d8a; stroke-width: 1.5"/>
+     <g>
+      <use xlink:href="#ma3cde847fe" x="301.853906" y="54.098828" style="fill: #0f9d8a; stroke: #0f9d8a"/>
+     </g>
+    </g>
+    <g id="text_13">
+     <!-- scale ×16 -->
+     <g style="fill: #7a7f87" transform="translate(319.853906 57.598828) scale(0.1 -0.1)">
+      <use xlink:href="#DejaVuSans-56"/>
+      <use xlink:href="#DejaVuSans-46" transform="translate(52.09375 0)"/>
+      <use xlink:href="#DejaVuSans-44" transform="translate(107.078125 0)"/>
+      <use xlink:href="#DejaVuSans-4f" transform="translate(168.359375 0)"/>
+      <use xlink:href="#DejaVuSans-48" transform="translate(196.140625 0)"/>
+      <use xlink:href="#DejaVuSans-3" transform="translate(257.671875 0)"/>
+      <use xlink:href="#DejaVuSans-99" transform="translate(289.453125 0)"/>
+      <use xlink:href="#DejaVuSans-14" transform="translate(373.25 0)"/>
+      <use xlink:href="#DejaVuSans-19" transform="translate(436.875 0)"/>
+     </g>
+    </g>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p87dee24c21">
+   <rect x="44.103906" y="10.998828" width="334.8" height="177.408"/>
+  </clipPath>
+ </defs>
+</svg>
+</div>
+  <figcaption><span class="badge">Generated · plot</span> <strong>Why scale the scores</strong> — Softmax over the same three raw scores at increasing scale: unscaled dot products in high dimension saturate toward one-hot.</figcaption>
+</figure>
+</li>
+    <li><h3>Residual + LayerNorm + FFN</h3><p><span class="katex-src" data-display="0">x \leftarrow \mathrm{LN}(x + \mathrm{Attn}(x))</span>, then <span class="katex-src" data-display="0">x \leftarrow \mathrm{LN}(x + \max(0, xW_1 + b_1)W_2 + b_2)</span> with <span class="katex-src" data-display="0">W_1 \in \mathbb{R}^{4\times 16}</span>. Same FFN applied to each position independently.</p>
+</li>
+  </ol>
+</section>
+
+<section id="results">
+  <h2>Results, decoded</h2>
+  
+  <div class="card result">
+    <div class="claim">28.4 BLEU on WMT14 En→De, +2.0 over the previous best ensemble.</div>
+    <div class="lbl">Evidence</div><p>Table 2: Transformer (big) 28.4 vs ConvS2S ensemble 26.36, trained 3.5 days on 8 P100s.</p>
+
+<div class="lbl">How to read it</div><p>Compare the <em>training cost</em> column (FLOPs), not just BLEU — the base model matches previous SOTA at ~1/100 of the compute.</p>
+<div class="lbl">Be skeptical of</div><p>Single test set; BLEU differences under ~1 point are within tuning noise. Checkpoint averaging (last 20) contributes.</p>
+  </div>
+</section>
+
+<section id="limitations">
+  <h2>Limitations and what came next</h2>
+  <div class="card"><strong>Attention is <span class="katex-src" data-display="0">O(n^2)</span> in sequence length — 512-token contexts were the practical limit.</strong><div class="lbl" style="margin-top:.5rem">Later work</div><p>Sparse / linear attention (Longformer, Performer), FlashAttention for memory, and eventually 100k+ contexts via better kernels rather than new math.</p>
+</div>
+</section>
+
+<section id="self-check">
+  <h2>Self-check</h2>
+  <p>Try each one before revealing. If you can't answer from memory, go back to the concept card it points at.</p>
+  <div class="qa">
+  <div class="q"><p>Why divide by <span class="katex-src" data-display="0">\sqrt{d_k}</span> and not <span class="katex-src" data-display="0">d_k</span>?</p>
+</div>
+  <details class="reveal" data-key="sc-1"><summary>Show answer</summary><div class="reveal-body"><p>Dot products of two random <span class="katex-src" data-display="0">d_k</span>-dimensional unit-variance vectors have variance <span class="katex-src" data-display="0">d_k</span>, so standard deviation <span class="katex-src" data-display="0">\sqrt{d_k}</span>. Dividing by <span class="katex-src" data-display="0">\sqrt{d_k}</span> normalises scores to unit variance; dividing by <span class="katex-src" data-display="0">d_k</span> would over-shrink them toward uniform attention.</p>
+</div></details>
+</div>
+<div class="qa">
+  <div class="q"><p>What happens to the model if you delete positional encodings?</p>
+</div>
+  <details class="reveal" data-key="sc-2"><summary>Show answer</summary><div class="reveal-body"><p>The encoder becomes permutation-equivariant: &quot;cat sat the&quot; and &quot;the cat sat&quot; produce the same set of outputs (in permuted order). Translation quality collapses on anything order-dependent.</p>
+</div></details>
+</div>
+<div class="qa">
+  <div class="q"><p>Why is the decoder's self-attention <em>masked</em>?</p>
+</div>
+  <details class="reveal" data-key="sc-3"><summary>Show answer</summary><div class="reveal-body"><p>At training time the whole target is visible; the mask (setting future scores to <span class="katex-src" data-display="0">-\infty</span> before softmax) stops position <span class="katex-src" data-display="0">t</span> from peeking at <span class="katex-src" data-display="0">t+1</span>, preserving the auto-regressive property needed at inference.</p>
+</div></details>
+</div>
+
+</section>
+
+<section id="glossary"><h2>Glossary</h2><div class="glossary"><dl>
+<dt>Query / key / value</dt><dd><p>Three linear projections of the same input; queries ask, keys are matched against, values are averaged.</p>
+</dd>
+<dt>Head</dt><dd><p>One independent attention computation with its own projections.</p>
+</dd>
+<dt>Layer norm</dt><dd><p>Normalise each token's feature vector to zero mean, unit variance, then scale and shift with learned parameters.</p>
+</dd>
+</dl></div></section><section id="cheat-sheet"><h2>Cheat sheet</h2><div class="cheat"><ul>
+<li><strong>Attention</strong> <span class="katex-src" data-display="0">= \mathrm{softmax}(QK^\top/\sqrt{d_k})V</span></li>
+<li><strong>Multi-head</strong>: <span class="katex-src" data-display="0">h=8</span> heads of <span class="katex-src" data-display="0">d_k=64</span>, concat, project.</li>
+<li><strong>Block</strong> = attention → add &amp; norm → FFN(2048) → add &amp; norm; <span class="katex-src" data-display="0">N=6</span> each side.</li>
+<li><strong>Positions</strong>: sinusoids, added to embeddings.</li>
+<li><strong>Decoder</strong>: masked self-attn + cross-attn over encoder output.</li>
+<li><strong>Why it wins</strong>: <span class="katex-src" data-display="0">O(1)</span> path length, full parallelism over the sequence.</li>
+</ul>
+</div></section><section id="further-reading"><h2>Further reading</h2><ul>
+<li><a href="https://nlp.seas.harvard.edu/annotated-transformer/" rel="noopener">The Annotated Transformer</a> — line-by-line PyTorch implementation of this exact paper</li>
+<li><a href="https://jalammar.github.io/illustrated-transformer/" rel="noopener">The Illustrated Transformer</a> — the pictures you wish were in the paper</li>
+</ul></section><section id="more-figures"><h2>More figures from the paper</h2><figure class="figure" id="fig9">
+<img class="from-source" src="figures/fixture-fig.png" alt="Figure 9" loading="lazy">  <figcaption><span class="badge book">Figure 9 · p.15 · from the paper</span> An unplaced figure — should land in 'More figures'.
+</figcaption>
+</figure>
+</section><section id="verification">
+<h2>Verification notes</h2>
+<div class="card verify-panel">
+<p>What the independent checks could not confirm. These are shown so you can judge for yourself — nothing is silently dropped.</p>
+<p class="kbd-hint">Depth: fixture</p><h4>Unconfirmed historical claims</h4><ul><li>ViT (2020) — added from memory, not web-checked in this fixture</li></ul><h4>Open issues</h4><ul><li><span class="badge ">info</span> <strong>results[0]</strong>: ConvS2S ensemble BLEU quoted as 26.36 — table says 26.36 for ensemble, 25.16 single; fine. <span class="badge ok">resolved</span></li></ul></div>
+</section>
+
+<footer class="footer">Generated by the learner harness from <code>paper/attention-is-all-you-need.pdf</code>.
+Hidden answers are meant to be attempted first. Anything marked <span class="badge warn">verify</span> could not be independently confirmed.</footer>
+</main>
+<script src="../../assets/vendor/katex/katex.min.js"></script>
+<script src="../../assets/vendor/highlight/highlight.min.js"></script>
+<script src="../../assets/vendor/mermaid/mermaid.min.js"></script>
+<script src="../../assets/app.js"></script>
+</body>
+</html>

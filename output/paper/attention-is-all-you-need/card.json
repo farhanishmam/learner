@@ -1,0 +1,12 @@
+{
+  "kind": "paper",
+  "slug": "attention-is-all-you-need",
+  "title": "Attention Is All You Need",
+  "authors": "Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, \u0141ukasz Kaiser, Illia Polosukhin",
+  "year": 2017,
+  "venue": "NIPS 2017 (31st Conference on Neural Information Processing Systems), Long Beach, CA",
+  "one_liner": "Replaced recurrence and convolution in sequence transduction with stacked multi-head self-attention (the Transformer), reaching a new state of the art on WMT 2014 En-De (28.4 BLEU) and En-Fr (41.8 BLEU) at a fraction of the training cost.",
+  "reading_minutes": 45,
+  "concepts": 7,
+  "file": "paper/attention-is-all-you-need/index.html"
+}

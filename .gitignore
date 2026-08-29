@@ -1,0 +1,17 @@
+# harness cache (regenerable)
+work/
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# node scratch
+node_modules/
+# os
+.DS_Store
+
+# source PDFs — only the two README quickstart examples are tracked
+paper/*.pdf
+book/*.pdf
+!paper/attention-is-all-you-need.pdf
+!book/mathematics-for-machine-learning.pdf

@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "book.schema.json",
+  "title": "Book chapter study page",
+  "type": "object",
+  "required": [
+    "type",
+    "meta",
+    "overview",
+    "sections",
+    "exercises",
+    "summary"
+  ],
+  "properties": {
+    "type": {
+      "const": "book_chapter"
+    },
+    "meta": {
+      "type": "object",
+      "required": [
+        "book_title",
+        "chapter_title",
+        "slug",
+        "domain"
+      ],
+      "properties": {
+        "book_title": {
+          "type": "string"
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "chapter_number": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ]
+        },
+        "chapter_title": {
+          "type": "string"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "tag": {
+          "type": "string",
+          "description": "chNN \u2014 output file prefix"
+        },
+        "domain": {
+          "type": "string",
+          "enum": [
+            "math",
+            "ai",
+            "mixed"
+          ]
+        },
+        "study_minutes": {
+          "type": "integer"
+        },
+        "pages": {
+          "type": "string"
+        },
+        "source_file": {
+          "type": "string"
+        }
+      }
+    },
+    "tldr": {
+      "type": "object",
+      "properties": {
+        "eli5": {
+          "$ref": "common.schema.json#/$defs/md"
+        },
+        "student": {
+          "$ref": "common.schema.json#/$defs/md"
+        },
+        "expert": {
+          "$ref": "common.schema.json#/$defs/md"
+        }
+      }
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "refresher"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "why_needed": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "refresher": {
+            "$ref": "common.schema.json#/$defs/md"
+          }
+        }
+      }
+    },
+    "overview": {
+      "type": "object",
+      "required": [
+        "goal",
+        "map"
+      ],
+      "properties": {
+        "goal": {
+          "$ref": "common.schema.json#/$defs/md"
+        },
+        "builds_on": {
+          "$ref": "common.schema.json#/$defs/md"
+        },
+        "map": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "one_liner"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "one_liner": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "core_idea",
+          "analogy",
+          "breakdown",
+          "examples",
+          "quick_check"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "core_idea": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "analogy": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "breakdown": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "formal": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "examples": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "common.schema.json#/$defs/md"
+            }
+          },
+          "pitfalls": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/md"
+            }
+          },
+          "quick_check": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "common.schema.json#/$defs/qa"
+            }
+          },
+          "source_anchor": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "exercises": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "difficulty",
+          "problem",
+          "solution"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "difficulty": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "book"
+            ]
+          },
+          "section_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "problem": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "hint": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "solution": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "verifier_notes": {
+            "$ref": "common.schema.json#/$defs/md"
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "cheat_sheet"
+      ],
+      "properties": {
+        "cheat_sheet": {
+          "$ref": "common.schema.json#/$defs/md"
+        },
+        "key_terms": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/term"
+          }
+        },
+        "next_chapter_bridge": {
+          "$ref": "common.schema.json#/$defs/md"
+        }
+      }
+    },
+    "further_reading": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "why"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "why": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "concept_graph": {
+      "$ref": "common.schema.json#/$defs/concept_graph"
+    },
+    "figures": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/figure"
+      }
+    },
+    "diagrams": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/diagram"
+      }
+    },
+    "verification": {
+      "type": "object",
+      "properties": {
+        "depth": {
+          "type": "string"
+        },
+        "coverage": {
+          "type": "object",
+          "properties": {
+            "expected": {
+              "type": "integer"
+            },
+            "covered": {
+              "type": "integer"
+            },
+            "missing": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "fidelity_issues": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/verification_issue"
+          }
+        },
+        "exercise_disagreements": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/verification_issue"
+          }
+        }
+      }
+    }
+  }
+}

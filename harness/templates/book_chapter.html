@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{% set p = page %}
+{% block toc %}
+{% if p.tldr %}<li><a href="#tldr">TL;DR</a></li>{% endif %}
+{% if p.prerequisites %}<li><a href="#prereq">Before you read</a></li>{% endif %}
+<li><a href="#overview">Chapter overview</a></li>
+{% if graph %}<li><a href="#concept-graph">Concept map</a></li>{% endif %}
+{% for s in p.sections %}<li><a href="#sec-{{ s.id | replace('.', '-') }}">{{ s.id }} {{ s.title }}</a></li>{% endfor %}
+<li><a href="#exercises">Exercises ({{ p.exercises | length }})</a></li>
+<li><a href="#summary">Summary</a></li>
+{% if p.further_reading %}<li><a href="#further-reading">Further reading</a></li>{% endif %}
+{% if leftovers %}<li><a href="#more-figures">More figures</a></li>{% endif %}
+{% if has_verification %}<li><a href="#verification">Verification notes</a></li>{% endif %}
+{% endblock %}
+
+{% block content %}
+<header class="hero" id="top">
+  <div class="eyebrow">{{ p.meta.book_title }}</div>
+  <h1>{% if p.meta.chapter_number %}{{ p.meta.chapter_number }} · {% endif %}{{ p.meta.chapter_title }}</h1>
+  {% if p.overview.goal %}<p class="one-liner">{{ p.overview.goal | md_inline }}</p>{% endif %}
+  <dl class="byline">
+    {% if p.meta.authors %}<div class="wide"><dt>Book</dt><dd>{{ p.meta.book_title }} — {{ p.meta.authors | join(', ') }}</dd></div>{% endif %}
+    {% if p.meta.pages %}<div><dt>Pages</dt><dd>{{ p.meta.pages }}</dd></div>{% endif %}
+    {% if p.meta.study_minutes %}<div><dt>Study time</dt><dd>{{ p.meta.study_minutes }} min</dd></div>{% endif %}
+    <div><dt>Contents</dt><dd>{{ p.sections | length }} sections · {{ p.exercises | length }} exercises</dd></div>
+    {% if p.verification and p.verification.depth %}<div><dt>Verification</dt><dd>{{ p.verification.depth }}{% if has_verification %} · <a href="#verification">notes</a>{% endif %}</dd></div>{% endif %}
+  </dl>
+  <div class="nav-row">
+    <span>{% if nav.prev %}<a href="{{ nav.prev.file }}">◀ {{ nav.prev.label }}</a>{% endif %}</span>
+    <a href="index.html">All chapters</a>
+    <span>{% if nav.next %}<a href="{{ nav.next.file }}">{{ nav.next.label }} ▶</a>{% endif %}</span>
+  </div>
+</header>
+
+{% if p.tldr %}<section id="tldr"><h2>TL;DR</h2>{{ m.tldr_tabs(p.tldr, 'tldr-tabs') }}</section>{% endif %}
+{% if p.prerequisites %}<section id="prereq"><h2>Before you read</h2>{{ m.prereqs(p.prerequisites) }}</section>{% endif %}
+
+<section id="overview">
+  <h2>Chapter overview</h2>
+  {% if p.overview.builds_on %}<h3>What it assumes</h3>{{ p.overview.builds_on | md }}{% endif %}
+  <h3>Map</h3>
+  <ul class="chapter-map">
+  {% for e in p.overview.map %}<li><span class="id"><a href="#sec-{{ e.id | replace('.', '-') }}">{{ e.id }}</a></span><span><strong>{{ e.title }}</strong> <span class="one-liner">— {{ e.one_liner | md_inline }}</span></span></li>{% endfor %}
+  </ul>
+  {{ m.media(media.get('overview', [])) }}
+</section>
+
+{{ m.concept_graph(graph, 'The ideas of the chapter and how they connect.') }}
+
+{% for s in p.sections %}
+<section class="section-block" id="sec-{{ s.id | replace('.', '-') }}">
+  <h2><span class="sec-id">{{ s.id }}</span>{{ s.title }}</h2>
+  <div class="section-meta">{% if s.source_anchor %}<span class="source-anchor">{{ s.source_anchor }}</span>{% endif %}{% set nid = cg_refs.get('#sec-' ~ (s.id | replace('.', '-'))) %}{% if nid %}<a class="map-link" href="#concept-graph" data-cg-node="{{ nid }}" title="Show this section on the map">map</a>{% endif %}</div>
+  <h3>Core idea</h3>{{ s.core_idea | md }}
+  {{ m.callout('analogy', 'Analogy', s.analogy) }}
+  <h3>Breakdown</h3>{{ s.breakdown | md }}
+  {% if s.formal %}<h3>{{ 'Formally' if p.meta.domain != 'ai' else 'In code and notation' }}</h3>{{ s.formal | md }}{% endif %}
+  {{ m.media(media.get('section:' ~ s.id, [])) }}
+  <h3>Worked example{{ 's' if s.examples | length > 1 else '' }}</h3>
+  {% for ex in s.examples %}{{ m.callout('example', 'Example ' ~ loop.index if s.examples | length > 1 else 'Example', ex) }}{% endfor %}
+  {% if s.pitfalls %}<h3>Pitfalls</h3>{% for pf in s.pitfalls %}{{ m.callout('pitfall', 'Pitfall', pf) }}{% endfor %}{% endif %}
+  <h3>Quick check</h3>
+  {{ m.qa(s.quick_check, 'qc-' ~ s.id) }}
+</section>
+{% endfor %}
+
+<section id="exercises">
+  <h2>Exercises</h2>
+  <p>★ warm-up · ★★ solid practice · ★★★ stretch. Hints and solutions are hidden — attempt first. Mark each done to track progress (saved in this browser only).</p>
+  {{ m.media(media.get('exercises', [])) }}
+  {% for e in p.exercises %}
+  <article class="card exercise" id="ex-{{ e.id }}">
+    <div class="exercise-head">
+      <span class="num">{{ loop.index }}</span>{% if e.title %}<span class="title">{{ e.title }}</span>{% endif %}
+      <span class="stars" title="difficulty {{ e.difficulty }}/3">{{ '★' * e.difficulty }}{{ '☆' * (3 - e.difficulty) }}</span>
+      {% if e.origin == 'book' %}<span class="badge book">from the book</span>{% endif %}
+      {% if e.verified %}<span class="badge ok right">✔ solution verified</span>{% elif e.verified is defined and e.verified is sameas false %}<span class="badge warn right">solver disagreed</span>{% endif %}
+      <label class="done-toggle"><input type="checkbox" data-key="ex-{{ e.id }}"> done</label>
+    </div>
+    <div class="exercise-body">
+      <div class="problem">{{ e.problem | md }}</div>
+      {% if e.section_ids %}<div class="depends">Uses: {% for sid in e.section_ids %}<a href="#sec-{{ sid | replace('.', '-') }}">{{ sid }}</a>{% endfor %}</div>{% endif %}
+      {% if e.hint %}<details class="reveal hint" data-key="hint-{{ e.id }}"><summary>Show hint</summary><div class="reveal-body">{{ e.hint | md }}</div></details>{% endif %}
+      <details class="reveal solution" data-key="sol-{{ e.id }}"><summary>Show solution</summary><div class="reveal-body">{{ e.solution | md }}
+        {% if e.verifier_notes %}{{ m.callout('note', 'Verifier note', e.verifier_notes) }}{% endif %}</div></details>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+
+<section id="summary">
+  <h2>Summary</h2>
+  <div class="cheat">{{ p.summary.cheat_sheet | md }}</div>
+  {{ m.media(media.get('summary', [])) }}
+  {% if p.summary.key_terms %}<h3>Key terms</h3>{{ m.glossary(p.summary.key_terms) }}{% endif %}
+  {% if p.summary.next_chapter_bridge %}<h3>Bridge to the next chapter</h3>{{ p.summary.next_chapter_bridge | md }}{% endif %}
+</section>
+
+{% if p.further_reading %}<section id="further-reading"><h2>Further reading</h2>{{ m.further(p.further_reading) }}</section>{% endif %}
+{% if leftovers %}<section id="more-figures"><h2>More figures from the book</h2>{{ m.media(leftovers) }}</section>{% endif %}
+{{ m.verification(p.verification or {}, []) }}
+{% endblock %}

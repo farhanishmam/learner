@@ -1,0 +1,339 @@
+{
+  "type": "book_chapter",
+  "meta": {
+    "book_title": "Mathematics for Machine Learning",
+    "authors": [
+      "Deisenroth",
+      "Faisal",
+      "Ong"
+    ],
+    "chapter_number": 2,
+    "chapter_title": "Linear Algebra",
+    "slug": "fixture-book",
+    "tag": "ch02",
+    "domain": "math",
+    "study_minutes": 90,
+    "pages": "23-75",
+    "source_file": "book/mathematics-for-machine-learning.pdf"
+  },
+  "tldr": {
+    "eli5": "Linear algebra is the study of arrows you can add and stretch. Matrices are machines that turn arrows into other arrows. Almost all of machine learning is 'find the right machine'.",
+    "student": "Vectors live in vector spaces; matrices represent linear maps between them; solving $A\\mathbf{x} = \\mathbf{b}$ is the core computation, done by Gaussian elimination, and the concepts of span, independence, basis and rank tell you when and how many solutions exist.",
+    "expert": "The chapter builds $\\mathbb{R}^n$, matrix algebra, elimination and inverses, then abstract vector spaces, linear (in)dependence, basis/rank, linear mappings with the change-of-basis theorem, and closes with affine spaces."
+  },
+  "overview": {
+    "goal": "Get you fluent enough with vectors, matrices and linear maps that later chapters (geometry, decompositions, regression, PCA) read as applications rather than new material.",
+    "builds_on": "High-school algebra. Nothing from earlier chapters is required.",
+    "map": [
+      {
+        "id": "2.1",
+        "title": "Systems of Linear Equations",
+        "one_liner": "the problem $A\\mathbf{x}=\\mathbf{b}$ that motivates everything"
+      },
+      {
+        "id": "2.2",
+        "title": "Matrices",
+        "one_liner": "the objects, their algebra, and inverses"
+      }
+    ]
+  },
+  "sections": [
+    {
+      "id": "2.1",
+      "title": "Systems of Linear Equations",
+      "core_idea": "Many real problems reduce to finding unknowns that satisfy several linear constraints at once. Geometrically each equation is a line (2-D), plane (3-D) or hyperplane; the solution set is where they all meet — a point, a line/plane (infinitely many), or nothing.",
+      "analogy": "A recipe with fixed ingredient ratios: you have 3 products, each consuming known amounts of 4 resources, and a fixed budget of each resource. Asking *how much of each product can I make so that every resource is exactly used up?* is a linear system. If two resources impose the same constraint you have freedom (infinitely many plans); if constraints conflict there is no plan.",
+      "breakdown": "1. **Write the constraints** as equations $a_{i1}x_1 + \\dots + a_{in}x_n = b_i$.\n2. **Stack them** into $A\\mathbf{x} = \\mathbf{b}$ — same information, but now a single object you can manipulate.\n3. **Classify the solution set**: unique, infinitely many, or none. The chapter's later sections (rank, elimination) are tools for deciding which.\n\n:::definition System of linear equations\nA collection of $m$ equations in $n$ unknowns $x_1,\\dots,x_n$ of the form $\\sum_{j=1}^n a_{ij} x_j = b_i$, $i = 1..m$, with all $a_{ij}, b_i \\in \\mathbb{R}$.\n:::",
+      "formal": "$$\\underbrace{\\begin{pmatrix} a_{11} & \\cdots & a_{1n} \\\\ \\vdots & & \\vdots \\\\ a_{m1} & \\cdots & a_{mn}\\end{pmatrix}}_{A \\in \\mathbb{R}^{m\\times n}} \\underbrace{\\begin{pmatrix} x_1 \\\\ \\vdots \\\\ x_n \\end{pmatrix}}_{\\mathbf{x}} = \\underbrace{\\begin{pmatrix} b_1 \\\\ \\vdots \\\\ b_m\\end{pmatrix}}_{\\mathbf{b}}$$\n\n:::theorem Solution sets\nThe solution set of $A\\mathbf{x} = \\mathbf{b}$ is either empty, a single point, or an affine subspace $\\mathbf{x}_p + \\ker A$ of dimension $n - \\mathrm{rank}(A)$.\n:::\n\n:::proof\nIf $\\mathbf{x}_p$ and $\\mathbf{x}_q$ are both solutions then $A(\\mathbf{x}_p - \\mathbf{x}_q) = \\mathbf{0}$, so their difference lies in $\\ker A$. Conversely $\\mathbf{x}_p + \\mathbf{k}$ solves the system for every $\\mathbf{k} \\in \\ker A$. Rank–nullity gives the dimension.\n:::",
+      "examples": [
+        "Solve\n$$\\begin{aligned} x_1 + x_2 + x_3 &= 3 \\\\ x_1 - x_2 + 2x_3 &= 2 \\\\ 2x_1 \\phantom{+x_2} + 3x_3 &= 5\\end{aligned}$$\n**Step 1.** Subtract row 1 from row 2: $-2x_2 + x_3 = -1$. Subtract $2\\times$ row 1 from row 3: $-2x_2 + x_3 = -1$. The two new rows are identical — row 3 carried no new information.\n\n**Step 2.** So we have 2 independent equations in 3 unknowns: one free variable. Let $x_3 = t$. Then $x_2 = (1 + t)/2$ and $x_1 = 3 - x_2 - x_3 = (5 - 3t)/2$.\n\n**Step 3.** Solution set $\\{(5/2, 1/2, 0) + t\\,(-3/2, 1/2, 1) : t \\in \\mathbb{R}\\}$ — a line in $\\mathbb{R}^3$. Check with $t = 1$: $(1, 1, 1)$; plug in: $3, 2, 5$ ✓."
+      ],
+      "pitfalls": [
+        "Counting equations is not counting constraints. Three equations can carry only two constraints' worth of information (as above), and then $n - 2$ free variables appear."
+      ],
+      "quick_check": [
+        {
+          "question": "Two equations, three unknowns, consistent. How many solutions?",
+          "answer": "Infinitely many: at least $3 - 2 = 1$ free variable, so the solution set is at least a line."
+        },
+        {
+          "question": "Can a linear system have exactly two solutions?",
+          "answer": "No. If $\\mathbf{x}_p \\ne \\mathbf{x}_q$ are solutions, every point on the line through them is too (the difference lies in $\\ker A$)."
+        }
+      ],
+      "source_anchor": "pp. 25–28"
+    },
+    {
+      "id": "2.2",
+      "title": "Matrices",
+      "core_idea": "A matrix is a rectangular array of numbers, but the *useful* view is: a matrix is a linear map, and matrix multiplication is composition of maps. That view explains why multiplication is associative but not commutative, and what an inverse means.",
+      "analogy": "Think of matrices as *machines on a conveyor belt*. $AB$ means 'run $B$ first, then $A$'. Swapping the machines usually gives a different product — sanding then painting ≠ painting then sanding. The inverse $A^{-1}$ is the machine that undoes $A$; it exists only if $A$ never squashes two different inputs into the same output.",
+      "breakdown": "- **Addition** is elementwise; needs equal shapes.\n- **Multiplication** $C = AB$ with $c_{ij} = \\sum_k a_{ik} b_{kj}$; needs the inner dimensions to agree: $(m\\times n)(n\\times p) = m\\times p$.\n- **Identity** $I_n$ leaves everything unchanged; **inverse** $A^{-1}$ satisfies $AA^{-1} = A^{-1}A = I$.\n- **Transpose** flips rows and columns; $(AB)^\\top = B^\\top A^\\top$ — note the order reverses.",
+      "formal": ":::definition Matrix product\nFor $A \\in \\mathbb{R}^{m\\times n}$, $B \\in \\mathbb{R}^{n\\times p}$: $(AB)_{ij} = \\sum_{k=1}^{n} a_{ik} b_{kj}$.\n:::\n\n:::theorem Properties\n$(AB)C = A(BC)$; $A(B + C) = AB + AC$; $(AB)^{-1} = B^{-1}A^{-1}$ when both inverses exist. In general $AB \\neq BA$.\n:::\n\n:::proof\nAssociativity: both sides have $(i,l)$ entry $\\sum_j\\sum_k a_{ij}b_{jk}c_{kl}$; finite sums commute. For the inverse: $(B^{-1}A^{-1})(AB) = B^{-1}(A^{-1}A)B = B^{-1}B = I$.\n:::",
+      "examples": [
+        "Let $A = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4\\end{pmatrix}$, $B = \\begin{pmatrix} 0 & 1 \\\\ 1 & 0\\end{pmatrix}$.\n\n$AB = \\begin{pmatrix} 1\\cdot 0 + 2\\cdot 1 & 1\\cdot 1 + 2 \\cdot 0 \\\\ 3\\cdot 0 + 4\\cdot 1 & 3\\cdot 1 + 4\\cdot 0\\end{pmatrix} = \\begin{pmatrix} 2 & 1 \\\\ 4 & 3\\end{pmatrix}$ — $B$ on the right **swaps columns** of $A$.\n\n$BA = \\begin{pmatrix} 3 & 4 \\\\ 1 & 2\\end{pmatrix}$ — $B$ on the left **swaps rows**. So $AB \\ne BA$ with a concrete, memorable reason.\n\nInverse of $A$: $\\det A = 1\\cdot 4 - 2\\cdot 3 = -2 \\ne 0$, so $A^{-1} = \\frac{1}{-2}\\begin{pmatrix} 4 & -2 \\\\ -3 & 1\\end{pmatrix} = \\begin{pmatrix} -2 & 1 \\\\ 1.5 & -0.5\\end{pmatrix}$. Check: $AA^{-1} = \\begin{pmatrix} -2 + 3 & 1 - 1 \\\\ -6 + 6 & 3 - 2\\end{pmatrix} = I$ ✓"
+      ],
+      "pitfalls": [
+        "$(AB)^{-1} = A^{-1}B^{-1}$ is **wrong**; the order reverses, exactly like taking off shoes then socks.",
+        "A non-square matrix never has a two-sided inverse, even if $A^\\top A$ is invertible."
+      ],
+      "quick_check": [
+        {
+          "question": "If $A$ is $3\\times 2$ and $B$ is $2\\times 5$, what are the shapes of $AB$ and $BA$?",
+          "answer": "$AB$ is $3 \\times 5$. $BA$ is undefined: inner dimensions $5$ and $3$ don't match."
+        }
+      ],
+      "source_anchor": "pp. 28–33"
+    }
+  ],
+  "exercises": [
+    {
+      "id": "1",
+      "difficulty": 1,
+      "origin": "generated",
+      "section_ids": [
+        "2.1"
+      ],
+      "title": "Classify a system",
+      "problem": "Without solving, decide whether $x + y = 1$, $2x + 2y = 3$ has zero, one, or infinitely many solutions.",
+      "hint": "Compare the left-hand sides.",
+      "solution": "The second left-hand side is exactly twice the first, but $3 \\ne 2\\cdot 1$. The lines are parallel and distinct → **no solution**.",
+      "verified": true
+    },
+    {
+      "id": "2",
+      "difficulty": 1,
+      "origin": "generated",
+      "section_ids": [
+        "2.2"
+      ],
+      "title": "Shape bookkeeping",
+      "problem": "$A \\in \\mathbb{R}^{4\\times 3}$, $B \\in \\mathbb{R}^{3\\times 3}$, $C \\in \\mathbb{R}^{3\\times 2}$. Which of $ABC$, $BAC$, $CBA$, $A^\\top A$ are defined, and with what shapes?",
+      "hint": "Inner dimensions must match, pair by pair.",
+      "solution": "$ABC$: $(4\\times 3)(3\\times 3)(3\\times 2) = 4\\times 2$ ✓. $BAC$: $(3\\times 3)(4\\times 3)$ — $3 \\ne 4$, undefined. $CBA$: $(3\\times 2)(3\\times 3)$ — undefined. $A^\\top A$: $(3\\times 4)(4\\times 3) = 3\\times 3$ ✓.",
+      "verified": true
+    },
+    {
+      "id": "3",
+      "difficulty": 2,
+      "origin": "book",
+      "section_ids": [
+        "2.1",
+        "2.2"
+      ],
+      "title": "Book exercise 2.1 (a)",
+      "problem": "Solve $\\begin{pmatrix} 1 & 2 \\\\ 2 & 4 \\end{pmatrix}\\mathbf{x} = \\begin{pmatrix} 3 \\\\ 6\\end{pmatrix}$ and describe the solution set geometrically.",
+      "hint": "Is the second row new information?",
+      "solution": "Row 2 is twice row 1 (both sides), so there is one constraint: $x_1 + 2x_2 = 3$. Let $x_2 = t$: $\\mathbf{x} = (3, 0) + t(-2, 1)$, a **line** in $\\mathbb{R}^2$ through $(3,0)$ with direction $(-2, 1)$.",
+      "verified": true
+    },
+    {
+      "id": "4",
+      "difficulty": 3,
+      "origin": "generated",
+      "section_ids": [
+        "2.2"
+      ],
+      "title": "Inverse of a product, by hand",
+      "problem": "Let $A = \\begin{pmatrix} 2 & 0 \\\\ 1 & 1\\end{pmatrix}$, $B = \\begin{pmatrix} 1 & 1 \\\\ 0 & 1\\end{pmatrix}$. Compute $(AB)^{-1}$ two ways — directly, and as $B^{-1}A^{-1}$ — and confirm they agree. Then show $A^{-1}B^{-1}$ is *not* the inverse.",
+      "hint": "For $2\\times 2$: $\\begin{pmatrix} a & b \\\\ c & d\\end{pmatrix}^{-1} = \\frac{1}{ad - bc}\\begin{pmatrix} d & -b \\\\ -c & a\\end{pmatrix}$.",
+      "solution": "$AB = \\begin{pmatrix} 2 & 2 \\\\ 1 & 2\\end{pmatrix}$, $\\det = 2$, so $(AB)^{-1} = \\tfrac12\\begin{pmatrix} 2 & -2 \\\\ -1 & 2\\end{pmatrix} = \\begin{pmatrix} 1 & -1 \\\\ -0.5 & 1\\end{pmatrix}$.\n\n$A^{-1} = \\tfrac12\\begin{pmatrix} 1 & 0 \\\\ -1 & 2\\end{pmatrix} = \\begin{pmatrix} 0.5 & 0 \\\\ -0.5 & 1\\end{pmatrix}$, $B^{-1} = \\begin{pmatrix} 1 & -1 \\\\ 0 & 1\\end{pmatrix}$.\n\n$B^{-1}A^{-1} = \\begin{pmatrix} 0.5 + 0.5 & 0 - 1 \\\\ -0.5 & 1\\end{pmatrix} = \\begin{pmatrix} 1 & -1 \\\\ -0.5 & 1\\end{pmatrix}$ ✓ agrees.\n\n$A^{-1}B^{-1} = \\begin{pmatrix} 0.5 & -0.5 \\\\ -0.5 & 1.5\\end{pmatrix}$; multiply by $AB$: first entry $0.5\\cdot 2 + (-0.5)\\cdot 1 = 0.5 \\ne 1$, so not the inverse.",
+      "verified": false,
+      "verifier_notes": "Blind solver got $A^{-1}B^{-1} = \\begin{pmatrix} 0.5 & -0.5 \\\\ -0.5 & 1.5\\end{pmatrix}$ as well but flagged the final check as incomplete — only one entry was tested. The conclusion is still correct."
+    }
+  ],
+  "summary": {
+    "cheat_sheet": "- $A\\mathbf{x} = \\mathbf{b}$: solutions are none / one / an affine subspace $\\mathbf{x}_p + \\ker A$.\n- $(AB)_{ij} = \\sum_k a_{ik}b_{kj}$; shapes $(m\\times n)(n\\times p) = m\\times p$.\n- $AB \\neq BA$ in general; $(AB)^{-1} = B^{-1}A^{-1}$; $(AB)^\\top = B^\\top A^\\top$.\n- $2\\times 2$ inverse: swap diagonal, negate off-diagonal, divide by determinant.",
+    "key_terms": [
+      {
+        "term": "Kernel (null space)",
+        "definition": "$\\ker A = \\{\\mathbf{x} : A\\mathbf{x} = \\mathbf{0}\\}$ — the directions $A$ squashes to zero."
+      },
+      {
+        "term": "Inverse",
+        "definition": "$A^{-1}$ with $AA^{-1} = A^{-1}A = I$; exists iff $A$ is square with $\\det A \\neq 0$."
+      }
+    ],
+    "next_chapter_bridge": "Chapter 3 adds *geometry*: lengths, angles and projections via inner products. Everything there is built from the matrix–vector products you just practised."
+  },
+  "further_reading": [
+    {
+      "title": "3Blue1Brown — Essence of Linear Algebra",
+      "why": "the visual intuition for matrices as maps, in 15-minute pieces",
+      "url": "https://www.3blue1brown.com/topics/linear-algebra"
+    }
+  ],
+  "concept_graph": {
+    "summary": "A **system of linear equations** is the problem; writing it as $A\\mathbf{x} = \\mathbf{b}$ turns it into a question about a **matrix**. **Matrix multiplication** is the algebra that makes the compact form meaningful, the **inverse** is the special case where that algebra hands you $\\mathbf{x} = A^{-1}\\mathbf{b}$ directly, and **Gaussian elimination** is the procedure that works even when no inverse exists — both roads end at the **solution set**.",
+    "nodes": [
+      {
+        "id": "linear-system",
+        "label": "System of linear equations",
+        "kind": "problem",
+        "summary": "$m$ equations in $n$ unknowns, all of degree one. The chapter's driving question: for which right-hand sides is there a solution, and how many?",
+        "ref": "section:2.1",
+        "source_anchor": "pp. 19–22"
+      },
+      {
+        "id": "matrix",
+        "label": "Matrix",
+        "kind": "concept",
+        "summary": "An $m \\times n$ array of real numbers. Introduced as a bookkeeping device for the coefficients of a system, it becomes an object with its own algebra (addition, scaling, multiplication) — Definition 2.1.",
+        "ref": "section:2.2",
+        "source_anchor": "pp. 22–23"
+      },
+      {
+        "id": "matrix-product",
+        "label": "Matrix multiplication",
+        "kind": "mechanism",
+        "summary": "$(AB)_{ij} = \\sum_l A_{il} B_{lj}$: row of $A$ against column of $B$. Defined only when the inner dimensions agree; associative, distributive, and *not* commutative.",
+        "ref": "section:2.2",
+        "source_anchor": "pp. 23–24"
+      },
+      {
+        "id": "inverse",
+        "label": "Inverse matrix",
+        "kind": "concept",
+        "summary": "For square $A$, the matrix $A^{-1}$ with $AA^{-1} = A^{-1}A = I$, when it exists (Definition 2.3). Existence is exactly the condition for $A\\mathbf{x} = \\mathbf{b}$ to have one solution for every $\\mathbf{b}$.",
+        "ref": "section:2.2",
+        "source_anchor": "pp. 24–25"
+      },
+      {
+        "id": "gaussian-elimination",
+        "label": "Gaussian elimination",
+        "kind": "mechanism",
+        "summary": "Row operations that leave the solution set unchanged while driving the augmented matrix to reduced row-echelon form, from which the solutions can be read off.",
+        "ref": "section:2.1",
+        "source_anchor": "pp. 27–30"
+      },
+      {
+        "id": "solution-set",
+        "label": "Solution set",
+        "kind": "result",
+        "summary": "Either empty, a single point, or a particular solution plus every combination of the homogeneous solutions: $\\mathbf{x}_p + \\sum_i \\lambda_i \\mathbf{x}_i$. Geometrically a point, line, plane, … in $\\mathbb{R}^n$.",
+        "ref": "section:2.1",
+        "source_anchor": "pp. 20–21, 27"
+      },
+      {
+        "id": "real-field",
+        "label": "Real numbers as a field",
+        "kind": "prerequisite",
+        "summary": "Everything here has entries in $\\mathbb{R}$; the book notes the same constructions work over any field but only uses the reals.",
+        "ref": null,
+        "source_anchor": "p. 22, margin"
+      }
+    ],
+    "edges": [
+      {
+        "source": "linear-system",
+        "target": "matrix",
+        "relation": "is written as",
+        "kind": "uses",
+        "summary": "Collecting the coefficients of the system into $A$ and the unknowns into $\\mathbf{x}$ compresses $m$ equations into the single statement $A\\mathbf{x} = \\mathbf{b}$ (equation 2.3). Every later question about the system becomes a question about the matrix.",
+        "source_anchor": "p. 22"
+      },
+      {
+        "source": "matrix-product",
+        "target": "matrix",
+        "relation": "is defined on",
+        "kind": "depends-on",
+        "summary": "The product needs the shape rule: $A \\in \\mathbb{R}^{m\\times n}$ times $B \\in \\mathbb{R}^{n\\times k}$ gives an $m \\times k$ matrix. It is the operation that makes $A\\mathbf{x}$ (a matrix times a column) meaningful in the first place.",
+        "source_anchor": "p. 23"
+      },
+      {
+        "source": "matrix",
+        "target": "real-field",
+        "relation": "has entries in",
+        "kind": "depends-on",
+        "summary": "The arithmetic on entries (commutative addition and multiplication, inverses for non-zero numbers) is what the matrix algebra inherits. Associativity of the matrix product, for instance, is just associativity in $\\mathbb{R}$ pushed through the sums.",
+        "source_anchor": "p. 22"
+      },
+      {
+        "source": "inverse",
+        "target": "matrix-product",
+        "relation": "is defined through",
+        "kind": "depends-on",
+        "summary": "$A^{-1}$ is *defined* by a product equation, $AA^{-1} = I$, so every property of inverses — uniqueness, $(AB)^{-1} = B^{-1}A^{-1}$ — is proved by manipulating products.",
+        "source_anchor": "pp. 24–25"
+      },
+      {
+        "source": "inverse",
+        "target": "solution-set",
+        "relation": "hands you",
+        "kind": "produces",
+        "summary": "When $A^{-1}$ exists, multiply both sides: $\\mathbf{x} = A^{-1}\\mathbf{b}$, one solution for every $\\mathbf{b}$. The chapter uses this as the clean case before showing what happens when it fails.",
+        "source_anchor": "p. 25"
+      },
+      {
+        "source": "gaussian-elimination",
+        "target": "linear-system",
+        "relation": "solves",
+        "kind": "uses",
+        "summary": "Elimination applies the three elementary row operations to the augmented matrix $[A \\mid \\mathbf{b}]$. Because each operation is reversible the solution set never changes, and echelon form makes it visible.",
+        "source_anchor": "pp. 27–29"
+      },
+      {
+        "source": "gaussian-elimination",
+        "target": "solution-set",
+        "relation": "reads off",
+        "kind": "produces",
+        "summary": "From reduced row-echelon form the pivot columns give the particular solution and the non-pivot columns give the homogeneous solutions, one free parameter each (Example 2.7). This works whether or not $A$ is invertible — it is the general road to the solution set.",
+        "source_anchor": "pp. 28–30"
+      },
+      {
+        "source": "inverse",
+        "target": "gaussian-elimination",
+        "relation": "is computed by",
+        "kind": "uses",
+        "summary": "Row-reducing $[A \\mid I]$ to $[I \\mid A^{-1}]$ (Example 2.8) shows the two roads are one: computing the inverse *is* elimination on $n$ right-hand sides at once.",
+        "source_anchor": "p. 30"
+      }
+    ]
+  },
+  "figures": [
+    {
+      "id": "fig2-3",
+      "kind": "figure",
+      "label": "Figure 2.3",
+      "page": 27,
+      "caption": "The solution space of a system of two linear equations with two variables can be geometrically interpreted as the intersection of two lines.",
+      "path": "figures/fixture-fig.png",
+      "placement": "section:2.1",
+      "why_it_matters": "Where the lines cross is the unique solution; parallel lines = no solution; identical lines = a whole line of solutions."
+    }
+  ],
+  "diagrams": [
+    {
+      "id": "shape-rule",
+      "kind": "svg",
+      "title": "The shape rule",
+      "caption": "Inner dimensions must match and disappear; outer dimensions survive.",
+      "placement": "section:2.2",
+      "source": "<svg viewBox=\"0 0 420 110\" xmlns=\"http://www.w3.org/2000/svg\"><g class=\"d-text\"><rect class=\"d-node\" x=\"20\" y=\"30\" width=\"100\" height=\"50\" rx=\"6\"/><text x=\"70\" y=\"60\" text-anchor=\"middle\">A: m × n</text><rect class=\"d-node\" x=\"160\" y=\"30\" width=\"100\" height=\"50\" rx=\"6\"/><text x=\"210\" y=\"60\" text-anchor=\"middle\">B: n × p</text><rect class=\"d-accent\" x=\"300\" y=\"30\" width=\"100\" height=\"50\" rx=\"6\"/><text x=\"350\" y=\"60\" text-anchor=\"middle\">AB: m × p</text><path class=\"d-edge\" d=\"M104 82 Q140 105 176 82\"/><text class=\"d-label\" x=\"140\" y=\"104\" text-anchor=\"middle\">n = n ✓</text><text x=\"280\" y=\"60\" text-anchor=\"middle\">=</text></g></svg>"
+    },
+    {
+      "id": "lines-meet",
+      "kind": "plot",
+      "title": "Three kinds of solution set",
+      "caption": "Two lines in the plane: crossing (one solution), parallel (none), coincident (infinitely many).",
+      "placement": "section:2.1",
+      "source": "fig, axes = plt.subplots(1, 3, figsize=(8.5, 2.6))\nx = np.linspace(-2, 4, 50)\nfor ax, (m2, c2, title) in zip(axes, [(-0.5, 2.5, 'one solution'), (1, 2, 'no solution'), (1, 1, 'infinitely many')]):\n    ax.plot(x, x + 1, label='x - y = -1')\n    ax.plot(x, m2 * x + c2, '--', label='second line')\n    ax.set_title(title); ax.set_xlim(-2, 4); ax.set_ylim(-2, 5); ax.set_xticks([]); ax.set_yticks([])\naxes[0].legend(fontsize=7, loc='lower right')"
+    }
+  ],
+  "verification": {
+    "depth": "fixture",
+    "coverage": {
+      "expected": 2,
+      "covered": 2,
+      "missing": []
+    },
+    "fidelity_issues": [],
+    "exercise_disagreements": [
+      {
+        "where": "exercise 4",
+        "issue": "solver verified the algebra but flagged the final non-inverse check as testing a single entry",
+        "severity": "warn"
+      }
+    ]
+  }
+}

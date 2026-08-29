@@ -1,0 +1,12 @@
+{
+  "kind": "paper",
+  "slug": "fixture-paper",
+  "title": "Attention Is All You Need",
+  "authors": "Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, \u0141ukasz Kaiser, Illia Polosukhin",
+  "year": 2017,
+  "venue": "NeurIPS",
+  "one_liner": "Replaced recurrence with attention alone and got a faster, better sequence model: the Transformer.",
+  "reading_minutes": 45,
+  "concepts": 3,
+  "file": "paper/fixture-paper/index.html"
+}

@@ -1,0 +1,402 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "paper.schema.json",
+  "title": "Paper study page",
+  "type": "object",
+  "required": [
+    "type",
+    "meta",
+    "tldr",
+    "big_picture",
+    "concepts",
+    "self_check"
+  ],
+  "properties": {
+    "type": {
+      "const": "paper"
+    },
+    "meta": {
+      "type": "object",
+      "required": [
+        "title",
+        "slug",
+        "domain"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "year": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ]
+        },
+        "venue": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "slug": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string",
+          "enum": [
+            "math",
+            "ai",
+            "mixed"
+          ]
+        },
+        "reading_minutes": {
+          "type": "integer"
+        },
+        "source_file": {
+          "type": "string"
+        },
+        "one_liner": {
+          "type": "string",
+          "description": "what this paper did, in one sentence"
+        }
+      }
+    },
+    "tldr": {
+      "type": "object",
+      "required": [
+        "eli5",
+        "student",
+        "expert"
+      ],
+      "properties": {
+        "eli5": {
+          "$ref": "common.schema.json#/$defs/md"
+        },
+        "student": {
+          "$ref": "common.schema.json#/$defs/md"
+        },
+        "expert": {
+          "$ref": "common.schema.json#/$defs/md"
+        }
+      }
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "refresher"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "why_needed": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "refresher": {
+            "$ref": "common.schema.json#/$defs/md"
+          }
+        }
+      }
+    },
+    "big_picture": {
+      "type": "object",
+      "required": [
+        "problem",
+        "core_idea"
+      ],
+      "properties": {
+        "problem": {
+          "$ref": "common.schema.json#/$defs/md"
+        },
+        "why_it_mattered": {
+          "$ref": "common.schema.json#/$defs/md"
+        },
+        "core_idea": {
+          "$ref": "common.schema.json#/$defs/md"
+        },
+        "analogy": {
+          "$ref": "common.schema.json#/$defs/md"
+        }
+      }
+    },
+    "lineage": {
+      "type": "object",
+      "properties": {
+        "before": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lineage_entry"
+          }
+        },
+        "after": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lineage_entry"
+          }
+        }
+      }
+    },
+    "concepts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "one_liner",
+          "intuition",
+          "formal",
+          "worked_example"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "one_liner": {
+            "type": "string"
+          },
+          "intuition": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "formal": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "worked_example": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "misconceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/md"
+            }
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source_anchor": {
+            "type": "string"
+          },
+          "ablation": {
+            "$ref": "common.schema.json#/$defs/md",
+            "description": "what breaks if you remove this (deep mode)"
+          }
+        }
+      }
+    },
+    "walkthrough": {
+      "type": "object",
+      "required": [
+        "setup",
+        "steps"
+      ],
+      "properties": {
+        "setup": {
+          "$ref": "common.schema.json#/$defs/md"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "title",
+              "body"
+            ],
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "body": {
+                "$ref": "common.schema.json#/$defs/md"
+              }
+            }
+          }
+        }
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "claim",
+          "evidence"
+        ],
+        "properties": {
+          "claim": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "evidence": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "how_to_read": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "caveats": {
+            "$ref": "common.schema.json#/$defs/md"
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "issue"
+        ],
+        "properties": {
+          "issue": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "later_work": {
+            "$ref": "common.schema.json#/$defs/md"
+          }
+        }
+      }
+    },
+    "self_check": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "common.schema.json#/$defs/qa"
+      }
+    },
+    "glossary": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/term"
+      }
+    },
+    "cheat_sheet": {
+      "$ref": "common.schema.json#/$defs/md"
+    },
+    "further_reading": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "why"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "why": {
+            "$ref": "common.schema.json#/$defs/md"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "concept_graph": {
+      "$ref": "common.schema.json#/$defs/concept_graph"
+    },
+    "figures": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/figure"
+      }
+    },
+    "diagrams": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/diagram"
+      }
+    },
+    "verification": {
+      "type": "object",
+      "properties": {
+        "depth": {
+          "type": "string"
+        },
+        "fidelity_issues": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/verification_issue"
+          }
+        },
+        "unconfirmed_history": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "example_recheck": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/verification_issue"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "lineage_entry": {
+      "type": "object",
+      "required": [
+        "title",
+        "relation",
+        "confidence",
+        "source"
+      ],
+      "properties": {
+        "year": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "authors": {
+          "type": "string"
+        },
+        "what_it_did": {
+          "$ref": "common.schema.json#/$defs/md"
+        },
+        "relation": {
+          "$ref": "common.schema.json#/$defs/md",
+          "description": "how this paper builds on it / how it builds on this paper"
+        },
+        "confidence": {
+          "type": "string",
+          "enum": [
+            "high",
+            "med",
+            "low"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "description": "ref [12] | https://... | unconfirmed"
+        }
+      }
+    }
+  }
+}

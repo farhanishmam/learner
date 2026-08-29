@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="masthead">
+  <h1>Learner</h1>
+  <p>Study pages generated from papers and textbook chapters — concepts explained, examples worked, claims checked.</p>
+</header>
+<h2 id="papers">Papers</h2>
+{% if papers %}
+<ul class="entries">
+{% for x in papers %}
+<li class="entry">
+  <a class="title" href="{{ x.file }}">{{ x.title }}</a>
+  <div class="meta">{% if x.authors %}<span>{{ x.authors }}</span>{% endif %}{% if x.venue %}<span>{{ x.venue }}</span>{% endif %}{% if x.year %}<span>{{ x.year }}</span>{% endif %}{% if x.concepts %}<span>{{ x.concepts }} concepts</span>{% endif %}{% if x.reading_minutes %}<span>{{ x.reading_minutes }} min</span>{% endif %}</div>
+  {% if x.one_liner %}<p class="one-liner">{{ x.one_liner }}</p>{% endif %}
+</li>
+{% endfor %}
+</ul>
+{% else %}<p class="empty">No papers yet — drop a PDF into <code>paper/</code> and run <code>/paper &lt;file.pdf&gt;</code>.</p>{% endif %}
+
+<h2 id="books">Books</h2>
+{% if books %}
+<ul class="entries">
+{% for b in books %}
+<li class="entry">
+  <a class="title" href="{{ b.file }}">{{ b.title }}</a>
+  <div class="meta">{% if b.authors %}<span>{{ b.authors }}</span>{% endif %}<span>{{ b.chapters | length }} chapter{{ 's' if b.chapters | length != 1 else '' }}</span></div>
+  <ul class="chapters">
+  {% for c in b.chapters %}<li><span class="num">{{ c.number if c.number else '·' }}</span><a href="{{ b.dir }}/{{ c.file }}">{{ c.title }}</a><span class="meta">{{ c.sections }} sections · {{ c.exercises }} exercises</span></li>{% endfor %}
+  </ul>
+</li>
+{% endfor %}
+</ul>
+{% else %}<p class="empty">No books yet — drop a PDF into <code>book/</code> and run <code>/book &lt;file.pdf&gt; --chapter N</code>.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,12 @@
+{
+  "kind": "paper",
+  "slug": "there-will-be-a-scientific-theory-of-dl",
+  "title": "There Will Be a Scientific Theory of Deep Learning",
+  "authors": "Jamie Simon, Daniel Kunin, Alexander Atanasov, Enric Boix-Adser\u00e0, Blake Bordelon, Jeremy Cohen, Nikhil Ghosh, Florentin Guth, Arthur Jacot, Mason Kamb, Dhruva Karkada, Eric J. Michaud, Berkan Ottlik, Joseph Turnbull",
+  "year": "2026",
+  "venue": "arXiv position paper (companion site: learningmechanics.pub)",
+  "one_liner": "A position paper arguing that a first-principles, quantitatively predictive theory of neural-network training \u2014 which the authors name 'learning mechanics' \u2014 is already emerging from five strands of work: solvable models, infinite-size limits, simple empirical laws, hyperparameter theory, and universality.",
+  "reading_minutes": 55,
+  "concepts": 10,
+  "file": "paper/there-will-be-a-scientific-theory-of-dl/index.html"
+}

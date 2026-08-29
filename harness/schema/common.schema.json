@@ -1,0 +1,267 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "common.schema.json",
+  "$defs": {
+    "md": {
+      "type": "string",
+      "description": "Markdown. $..$ / $$..$$ math, fenced code, :::callout blocks."
+    },
+    "figure": {
+      "type": "object",
+      "required": [
+        "id",
+        "caption"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "figure",
+            "table"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "page": {
+          "type": "integer"
+        },
+        "caption": {
+          "$ref": "#/$defs/md"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "relative to workdir, e.g. figures/fig2.png"
+        },
+        "placement": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "concept:<id> | section:<id> | walkthrough | lineage | results | none"
+        },
+        "why_it_matters": {
+          "$ref": "#/$defs/md",
+          "description": "what to look at in this figure (agent-written)"
+        }
+      }
+    },
+    "diagram": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "caption",
+        "source",
+        "placement"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "mermaid",
+            "svg",
+            "plot"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "caption": {
+          "$ref": "#/$defs/md"
+        },
+        "source": {
+          "type": "string",
+          "description": "mermaid text | inline <svg> | python matplotlib script"
+        },
+        "placement": {
+          "type": "string",
+          "description": "concept:<id> | section:<id> | walkthrough:<step#> | walkthrough | lineage | overview | summary"
+        }
+      }
+    },
+    "qa": {
+      "type": "object",
+      "required": [
+        "question",
+        "answer"
+      ],
+      "properties": {
+        "question": {
+          "$ref": "#/$defs/md"
+        },
+        "answer": {
+          "$ref": "#/$defs/md"
+        }
+      }
+    },
+    "term": {
+      "type": "object",
+      "required": [
+        "term",
+        "definition"
+      ],
+      "properties": {
+        "term": {
+          "type": "string"
+        },
+        "definition": {
+          "$ref": "#/$defs/md"
+        }
+      }
+    },
+    "verification_issue": {
+      "type": "object",
+      "required": [
+        "where",
+        "issue"
+      ],
+      "properties": {
+        "where": {
+          "type": "string"
+        },
+        "issue": {
+          "$ref": "#/$defs/md"
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "info",
+            "warn",
+            "error"
+          ]
+        },
+        "resolved": {
+          "type": "boolean"
+        }
+      }
+    },
+    "graph_node": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "summary"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "label": {
+          "type": "string",
+          "description": "short name shown in the node (2-5 words)"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "concept",
+            "mechanism",
+            "theorem",
+            "result",
+            "problem",
+            "prerequisite"
+          ]
+        },
+        "summary": {
+          "$ref": "#/$defs/md",
+          "description": "what this is, in 1-3 sentences, shown when the node is clicked"
+        },
+        "ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "where on the page it is explained: concept:<id> | section:<id> | walkthrough | results | lineage | overview | exercises | summary"
+        },
+        "source_anchor": {
+          "type": "string"
+        }
+      }
+    },
+    "graph_edge": {
+      "type": "object",
+      "required": [
+        "source",
+        "target",
+        "relation",
+        "summary"
+      ],
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "relation": {
+          "type": "string",
+          "description": "verb phrase read as 'source <relation> target', <= 4 words"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "depends-on",
+            "uses",
+            "part-of",
+            "produces",
+            "motivates",
+            "generalizes",
+            "proves",
+            "example-of",
+            "contrasts-with",
+            "equivalent-to",
+            "other"
+          ]
+        },
+        "summary": {
+          "$ref": "#/$defs/md",
+          "description": "how the two connect, 2-4 sentences, shown when the edge is clicked"
+        },
+        "source_anchor": {
+          "type": "string"
+        }
+      }
+    },
+    "concept_graph": {
+      "type": "object",
+      "required": [
+        "nodes",
+        "edges"
+      ],
+      "properties": {
+        "summary": {
+          "$ref": "#/$defs/md",
+          "description": "the graph read aloud: 3-5 sentences that walk the reader through the map"
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/graph_node"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/graph_edge"
+          }
+        },
+        "derived": {
+          "type": "boolean",
+          "description": "true when built mechanically from depends_on (harness graph --derive), not written by an agent"
+        }
+      }
+    }
+  }
+}

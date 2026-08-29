@@ -1,0 +1,395 @@
+{
+  "type": "paper",
+  "meta": {
+    "title": "Attention Is All You Need",
+    "authors": [
+      "Ashish Vaswani",
+      "Noam Shazeer",
+      "Niki Parmar",
+      "Jakob Uszkoreit",
+      "Llion Jones",
+      "Aidan N. Gomez",
+      "Łukasz Kaiser",
+      "Illia Polosukhin"
+    ],
+    "year": 2017,
+    "venue": "NeurIPS",
+    "slug": "fixture-paper",
+    "domain": "ai",
+    "reading_minutes": 45,
+    "source_file": "paper/attention-is-all-you-need.pdf",
+    "one_liner": "Replaced recurrence with attention alone and got a faster, better sequence model: the Transformer."
+  },
+  "tldr": {
+    "eli5": "Imagine reading a sentence where, for every word, you can instantly glance at every other word and decide which ones matter. Older models had to read one word at a time and *remember*. This paper shows you can skip the remembering entirely: just let every word look at every other word. That's **attention**, and it turns out that's all you need.",
+    "student": "Sequence models used RNNs (slow, sequential) or CNNs (limited context). The Transformer uses **self-attention**: each position computes a weighted average of all positions, with weights from a learned similarity $\\mathrm{softmax}(QK^\\top/\\sqrt{d_k})$. Stacked with feed-forward layers, residuals and layer norm, it trains in parallel and sets new SOTA on WMT14 En→De (28.4 BLEU) at a fraction of the compute.",
+    "expert": "Encoder–decoder with $N=6$ layers each of multi-head scaled dot-product attention ($h=8$, $d_k=d_v=64$, $d_{\\text{model}}=512$) and position-wise FFN ($d_{ff}=2048$); sinusoidal positional encodings; masked self-attention in the decoder; label smoothing $\\epsilon_{ls}=0.1$; Adam with warmup-then-inverse-sqrt schedule. Path length between any two positions is $O(1)$ versus $O(n)$ for RNNs, which is the mechanistic argument for why it learns long-range dependencies."
+  },
+  "prerequisites": [
+    {
+      "name": "Matrix multiplication & softmax",
+      "why_needed": "attention is literally two matmuls and a softmax",
+      "refresher": "For $A \\in \\mathbb{R}^{m\\times k}$, $B \\in \\mathbb{R}^{k\\times n}$, $(AB)_{ij} = \\sum_l A_{il}B_{lj}$. Softmax turns a vector of scores into a probability distribution: $\\mathrm{softmax}(z)_i = e^{z_i}/\\sum_j e^{z_j}$. Larger scores get exponentially more weight."
+    },
+    {
+      "name": "Seq2seq with RNNs",
+      "why_needed": "the paper's baseline and the thing it replaces",
+      "refresher": "An encoder RNN reads the source one token at a time into hidden states; a decoder RNN emits target tokens conditioned on those states. Bahdanau-style attention (2014) let the decoder look back at *all* encoder states instead of one summary vector."
+    }
+  ],
+  "big_picture": {
+    "problem": "State-of-the-art translation in 2017 meant recurrent encoder–decoders. Recurrence forces sequential computation ($t$ depends on $t-1$), so you cannot parallelise across a sequence, and information must survive a long chain of steps to connect distant words.",
+    "why_it_mattered": "Training cost and long-range dependency learning were the two walls everyone was hitting. Anything that removed the sequential bottleneck without giving up quality would immediately scale.",
+    "core_idea": "Drop recurrence entirely. Let every position attend to every other position in one shot (self-attention), do it several times in parallel with different learned projections (multi-head), inject order with fixed sinusoidal positional encodings, and stack.",
+    "analogy": "A committee meeting where, instead of passing notes around the table one person at a time (an RNN), everyone can look at everyone else's notes simultaneously and decide whose to weigh most. Multiple heads = several people each looking for a different kind of relevance (who is the subject? what's the tense? which noun does *it* refer to?)."
+  },
+  "lineage": {
+    "before": [
+      {
+        "year": 2014,
+        "title": "Neural Machine Translation by Jointly Learning to Align and Translate",
+        "authors": "Bahdanau, Cho, Bengio",
+        "what_it_did": "Introduced attention over encoder states for the decoder.",
+        "relation": "The Transformer keeps the attention, removes the RNN around it.",
+        "confidence": "high",
+        "source": "ref [2]"
+      },
+      {
+        "year": 2016,
+        "title": "Google's Neural Machine Translation System",
+        "authors": "Wu et al.",
+        "what_it_did": "8-layer LSTM encoder–decoder, the strongest RNN baseline.",
+        "relation": "The main system the paper beats on BLEU at ~1/100 of the training FLOPs.",
+        "confidence": "high",
+        "source": "ref [38]"
+      }
+    ],
+    "after": [
+      {
+        "year": 2018,
+        "title": "BERT",
+        "authors": "Devlin et al.",
+        "what_it_did": "Pre-trained a Transformer *encoder* with masked-LM and fine-tuned it everywhere.",
+        "relation": "Takes the encoder stack verbatim; shows attention-only models transfer.",
+        "confidence": "high",
+        "source": "https://arxiv.org/abs/1810.04805"
+      },
+      {
+        "year": 2020,
+        "title": "An Image Is Worth 16x16 Words (ViT)",
+        "authors": "Dosovitskiy et al.",
+        "what_it_did": "Applied the encoder to image patches.",
+        "relation": "Demonstrates the architecture is modality-agnostic.",
+        "confidence": "med",
+        "source": "unconfirmed"
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "id": "scaled-dot-product-attention",
+      "name": "Scaled dot-product attention",
+      "one_liner": "A weighted average of values, where weights come from query–key similarity.",
+      "intuition": "Each token asks a question (its **query**), every token advertises what it contains (its **key**), and offers content (its **value**). Similar query/key → high weight → that token's value dominates the answer. Dividing by $\\sqrt{d_k}$ keeps dot products from growing with dimension, which would push softmax into a regime with vanishing gradients.\n\n:::intuition\nAttention is a *soft dictionary lookup*: instead of returning one value for an exact key match, it returns a blend of all values weighted by how well each key matches.\n:::",
+      "formal": "$$\\mathrm{Attention}(Q, K, V) = \\mathrm{softmax}\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}}\\right) V$$\n\nwith $Q \\in \\mathbb{R}^{n\\times d_k}$, $K \\in \\mathbb{R}^{m\\times d_k}$, $V \\in \\mathbb{R}^{m\\times d_v}$. The softmax is applied row-wise, so each of the $n$ query rows gets its own distribution over the $m$ keys.\n\n```python\nimport torch\ndef attention(Q, K, V):            # Q: [n, d_k]  K: [m, d_k]  V: [m, d_v]\n    scores = Q @ K.T / K.shape[-1] ** 0.5   # [n, m]\n    weights = scores.softmax(dim=-1)        # rows sum to 1\n    return weights @ V                      # [n, d_v]\n```",
+      "worked_example": "Take three tokens with $d_k = d_v = 2$ and identity projections so we can see the numbers.\n\n$$Q = K = V = \\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\\\ 1 & 1 \\end{pmatrix}$$\n\n**Step 1 — scores** $QK^\\top$ (row $i$ = how much token $i$ matches each token):\n\n$$QK^\\top = \\begin{pmatrix} 1 & 0 & 1 \\\\ 0 & 1 & 1 \\\\ 1 & 1 & 2 \\end{pmatrix}$$\n\n**Step 2 — scale** by $\\sqrt{d_k} = \\sqrt 2 \\approx 1.414$:\n\n$$\\begin{pmatrix} 0.707 & 0 & 0.707 \\\\ 0 & 0.707 & 0.707 \\\\ 0.707 & 0.707 & 1.414 \\end{pmatrix}$$\n\n**Step 3 — softmax each row.** Row 1: $e^{0.707}=2.03,\\ e^{0}=1,\\ e^{0.707}=2.03$, sum $=5.06$ → weights $(0.401, 0.198, 0.401)$. Row 2 by symmetry $(0.198, 0.401, 0.401)$. Row 3: $e^{0.707}=2.03,\\ 2.03,\\ e^{1.414}=4.11$, sum $=8.17$ → $(0.248, 0.248, 0.503)$.\n\n**Step 4 — weighted values.** Row 1 output $= 0.401\\,(1,0) + 0.198\\,(0,1) + 0.401\\,(1,1) = (0.802,\\ 0.599)$. Row 3 output $= 0.248\\,(1,0)+0.248\\,(0,1)+0.503\\,(1,1) = (0.751,\\ 0.751)$.\n\nNotice token 3 (which \"contains\" both features) attends mostly to itself but still blends in the others — that blending is the whole point.",
+      "misconceptions": [
+        "Attention weights are **not** probabilities that a token is \"important\" in general — they are relative to one specific query. The same key gets different weights from different queries.",
+        "The $\\sqrt{d_k}$ is not cosmetic: without it, for $d_k = 512$ the scores have variance $\\approx 512$ and softmax saturates to near one-hot, killing gradients."
+      ],
+      "depends_on": [],
+      "source_anchor": "p.4 · §3.2.1 · eq. 1"
+    },
+    {
+      "id": "multi-head-attention",
+      "name": "Multi-head attention",
+      "one_liner": "Run attention h times in parallel on different learned projections, then concatenate.",
+      "intuition": "One attention head averages, and averaging blurs. With eight heads each with its own $W^Q, W^K, W^V$, the model can attend to *different* relationships at once — syntax in one head, coreference in another — and the concatenation keeps them separate until the output projection mixes them.",
+      "formal": "$$\\mathrm{MultiHead}(Q,K,V) = \\mathrm{Concat}(\\mathrm{head}_1,\\dots,\\mathrm{head}_h)\\,W^O,\\qquad \\mathrm{head}_i = \\mathrm{Attention}(QW_i^Q,\\ KW_i^K,\\ VW_i^V)$$\n\nwith $W_i^Q, W_i^K \\in \\mathbb{R}^{d_{\\text{model}}\\times d_k}$, $W_i^V \\in \\mathbb{R}^{d_{\\text{model}}\\times d_v}$, $W^O \\in \\mathbb{R}^{hd_v \\times d_{\\text{model}}}$. In the paper $h=8$, $d_k=d_v=d_{\\text{model}}/h=64$, so total cost ≈ one full-width head.",
+      "worked_example": "Let $d_{\\text{model}}=4$, $h=2$, so $d_k=d_v=2$. Shapes for a 3-token input $X\\in\\mathbb{R}^{3\\times 4}$:\n\n| tensor | shape | count |\n|---|---|---|\n| $W_i^Q, W_i^K, W_i^V$ | $4\\times 2$ | 3 per head × 2 heads = 6 |\n| $\\mathrm{head}_i$ | $3\\times 2$ | 2 |\n| Concat | $3\\times 4$ | 1 |\n| $W^O$ | $4\\times 4$ | 1 |\n\nParameter count: $6\\cdot 8 + 16 = 64$. A single head with $d_k = 4$ would need $3\\cdot 16 + 16 = 64$ too — same budget, but two independent attention patterns instead of one. Run it:\n\n```python\nimport torch\ntorch.manual_seed(0)\nX = torch.randn(3, 4)                    # 3 tokens, d_model=4\nW = [torch.randn(3, 4, 2) for _ in range(2)]   # per head: (Wq, Wk, Wv)\nheads = []\nfor Wq, Wk, Wv in W:\n    Q, K, V = X @ Wq, X @ Wk, X @ Wv     # each [3, 2]\n    heads.append((Q @ K.T / 2**0.5).softmax(-1) @ V)\nout = torch.cat(heads, dim=-1) @ torch.randn(4, 4)   # [3, 4]\nprint(out.shape)   # torch.Size([3, 4])\n```",
+      "misconceptions": [
+        "Heads do not \"vote\"; their outputs are concatenated, not averaged, so a head can carry information no other head has."
+      ],
+      "depends_on": [
+        "scaled-dot-product-attention"
+      ],
+      "source_anchor": "p.4–5 · §3.2.2 · fig. 2"
+    },
+    {
+      "id": "positional-encoding",
+      "name": "Sinusoidal positional encoding",
+      "one_liner": "Attention is permutation-invariant, so order has to be injected explicitly.",
+      "intuition": "Self-attention treats the input as a *set*. Adding a position-dependent vector to each embedding gives the model a way to tell \"first\" from \"third\". Sinusoids at geometrically spaced wavelengths act like a binary counter in continuous form, and — crucially — a fixed offset $k$ becomes a *linear* function of the encoding, so relative position is easy to learn.",
+      "formal": "$$PE_{(pos, 2i)} = \\sin\\!\\left(\\frac{pos}{10000^{2i/d_{\\text{model}}}}\\right),\\qquad PE_{(pos, 2i+1)} = \\cos\\!\\left(\\frac{pos}{10000^{2i/d_{\\text{model}}}}\\right)$$",
+      "worked_example": "With $d_{\\text{model}} = 4$ there are two frequencies: $i=0$ gives wavelength $2\\pi$, $i=1$ gives $2\\pi\\cdot 10000^{1/2} = 2\\pi\\cdot 100 \\approx 628$.\n\n| pos | $\\sin(pos)$ | $\\cos(pos)$ | $\\sin(pos/100)$ | $\\cos(pos/100)$ |\n|---|---|---|---|---|\n| 0 | 0.000 | 1.000 | 0.000 | 1.000 |\n| 1 | 0.841 | 0.540 | 0.010 | 1.000 |\n| 2 | 0.909 | −0.416 | 0.020 | 0.999 |\n| 3 | 0.141 | −0.990 | 0.030 | 0.999 |\n\nThe fast pair distinguishes neighbours; the slow pair barely moves over 3 positions but will distinguish position 50 from 350. Check the linearity claim for the fast pair with offset $k=1$: $(\\sin(p+1), \\cos(p+1)) = (\\sin p\\cos 1 + \\cos p \\sin 1,\\ \\cos p \\cos 1 - \\sin p \\sin 1)$ — a fixed rotation by 1 radian, independent of $p$.",
+      "misconceptions": [
+        "The encodings are **added**, not concatenated, to the token embeddings. It works because the embedding dimensions are learned and can make room."
+      ],
+      "depends_on": [
+        "scaled-dot-product-attention"
+      ],
+      "source_anchor": "p.6 · §3.5"
+    }
+  ],
+  "walkthrough": {
+    "setup": "Translate the 3-token toy sentence **\"the cat sat\"** with $d_{\\text{model}}=4$, one encoder layer, one head, and identity-like projections so every number is traceable.",
+    "steps": [
+      {
+        "title": "Embed + add position",
+        "body": "Look up each token's 4-d embedding and add $PE_{pos}$ from the table above. Token \"cat\" at $pos=1$: $e_{cat} + (0.841, 0.540, 0.010, 1.000)$."
+      },
+      {
+        "title": "Self-attention",
+        "body": "Compute $QK^\\top/\\sqrt{4}$ for the 3×3 score matrix, softmax rows, multiply by $V$. This is the scaled dot-product attention example with $d_k = 4$ instead of 2."
+      },
+      {
+        "title": "Residual + LayerNorm + FFN",
+        "body": "$x \\leftarrow \\mathrm{LN}(x + \\mathrm{Attn}(x))$, then $x \\leftarrow \\mathrm{LN}(x + \\max(0, xW_1 + b_1)W_2 + b_2)$ with $W_1 \\in \\mathbb{R}^{4\\times 16}$. Same FFN applied to each position independently."
+      }
+    ]
+  },
+  "results": [
+    {
+      "claim": "28.4 BLEU on WMT14 En→De, +2.0 over the previous best ensemble.",
+      "evidence": "Table 2: Transformer (big) 28.4 vs ConvS2S ensemble 26.36, trained 3.5 days on 8 P100s.",
+      "how_to_read": "Compare the *training cost* column (FLOPs), not just BLEU — the base model matches previous SOTA at ~1/100 of the compute.",
+      "caveats": "Single test set; BLEU differences under ~1 point are within tuning noise. Checkpoint averaging (last 20) contributes."
+    }
+  ],
+  "limitations": [
+    {
+      "issue": "Attention is $O(n^2)$ in sequence length — 512-token contexts were the practical limit.",
+      "later_work": "Sparse / linear attention (Longformer, Performer), FlashAttention for memory, and eventually 100k+ contexts via better kernels rather than new math."
+    }
+  ],
+  "self_check": [
+    {
+      "question": "Why divide by $\\sqrt{d_k}$ and not $d_k$?",
+      "answer": "Dot products of two random $d_k$-dimensional unit-variance vectors have variance $d_k$, so standard deviation $\\sqrt{d_k}$. Dividing by $\\sqrt{d_k}$ normalises scores to unit variance; dividing by $d_k$ would over-shrink them toward uniform attention."
+    },
+    {
+      "question": "What happens to the model if you delete positional encodings?",
+      "answer": "The encoder becomes permutation-equivariant: \"cat sat the\" and \"the cat sat\" produce the same set of outputs (in permuted order). Translation quality collapses on anything order-dependent."
+    },
+    {
+      "question": "Why is the decoder's self-attention *masked*?",
+      "answer": "At training time the whole target is visible; the mask (setting future scores to $-\\infty$ before softmax) stops position $t$ from peeking at $t+1$, preserving the auto-regressive property needed at inference."
+    }
+  ],
+  "glossary": [
+    {
+      "term": "Query / key / value",
+      "definition": "Three linear projections of the same input; queries ask, keys are matched against, values are averaged."
+    },
+    {
+      "term": "Head",
+      "definition": "One independent attention computation with its own projections."
+    },
+    {
+      "term": "Layer norm",
+      "definition": "Normalise each token's feature vector to zero mean, unit variance, then scale and shift with learned parameters."
+    }
+  ],
+  "cheat_sheet": "- **Attention** $= \\mathrm{softmax}(QK^\\top/\\sqrt{d_k})V$\n- **Multi-head**: $h=8$ heads of $d_k=64$, concat, project.\n- **Block** = attention → add & norm → FFN(2048) → add & norm; $N=6$ each side.\n- **Positions**: sinusoids, added to embeddings.\n- **Decoder**: masked self-attn + cross-attn over encoder output.\n- **Why it wins**: $O(1)$ path length, full parallelism over the sequence.",
+  "further_reading": [
+    {
+      "title": "The Annotated Transformer",
+      "why": "line-by-line PyTorch implementation of this exact paper",
+      "url": "https://nlp.seas.harvard.edu/annotated-transformer/"
+    },
+    {
+      "title": "The Illustrated Transformer",
+      "why": "the pictures you wish were in the paper",
+      "url": "https://jalammar.github.io/illustrated-transformer/"
+    }
+  ],
+  "concept_graph": {
+    "summary": "Start at the **sequential bottleneck**: recurrence forces one step per token. **Scaled dot-product attention** removes it by letting every position read every other in one matmul — but that makes the layer blind to order, so it *needs* **positional encoding**. **Multi-head attention** runs several attention heads at once, the **Transformer block** wraps a head in residuals, LayerNorm and an FFN, and stacking blocks is what delivers **parallel training** and the BLEU result.",
+    "nodes": [
+      {
+        "id": "sequential-bottleneck",
+        "label": "Sequential bottleneck",
+        "kind": "problem",
+        "summary": "Recurrent encoders compute $h_t$ from $h_{t-1}$, so a sequence of $n$ tokens needs $n$ dependent steps: no parallelism across the sequence, and a long chain for distant words to influence each other.",
+        "ref": "overview",
+        "source_anchor": "p.1–2 · §1"
+      },
+      {
+        "id": "rnn-attention",
+        "label": "Attention over RNN states",
+        "kind": "prerequisite",
+        "summary": "Bahdanau-style attention (2014): the decoder takes a weighted average of *all* encoder states instead of one summary vector. The Transformer keeps this averaging idea and throws away the RNN around it.",
+        "ref": "lineage",
+        "source_anchor": "ref [2]"
+      },
+      {
+        "id": "scaled-dot-product-attention",
+        "label": "Scaled dot-product attention",
+        "kind": "mechanism",
+        "summary": "A soft dictionary lookup: queries score keys with a dot product, softmax turns scores into weights, and the output is the weighted sum of values. Dividing by $\\sqrt{d_k}$ keeps the softmax out of its saturated regime.",
+        "ref": "concept:scaled-dot-product-attention",
+        "source_anchor": "p.4 · §3.2.1"
+      },
+      {
+        "id": "multi-head-attention",
+        "label": "Multi-head attention",
+        "kind": "mechanism",
+        "summary": "Eight attention heads with their own projections run in parallel and are concatenated, so the model can attend to several kinds of relationship at once for the price of one full-width head.",
+        "ref": "concept:multi-head-attention",
+        "source_anchor": "p.4–5 · §3.2.2"
+      },
+      {
+        "id": "positional-encoding",
+        "label": "Positional encoding",
+        "kind": "mechanism",
+        "summary": "Fixed sinusoids at geometrically spaced wavelengths, added to the embeddings, give an order-blind layer a way to tell position 1 from position 3 — and make relative offsets linear.",
+        "ref": "concept:positional-encoding",
+        "source_anchor": "p.6 · §3.5"
+      },
+      {
+        "id": "transformer-block",
+        "label": "Transformer block",
+        "kind": "concept",
+        "summary": "The repeating unit: a (multi-head) attention sub-layer and a position-wise feed-forward sub-layer, each wrapped as $\\mathrm{LayerNorm}(x + \\mathrm{Sublayer}(x))$. Six of them make an encoder; six more (with masking and cross-attention) make the decoder.",
+        "ref": "walkthrough",
+        "source_anchor": "p.3 · §3.1"
+      },
+      {
+        "id": "parallel-training",
+        "label": "Parallel training, 28.4 BLEU",
+        "kind": "result",
+        "summary": "With no recurrence every position is computed at once, so the model trains in 3.5 days on 8 GPUs and beats the best ensembles on WMT14 En→De at a fraction of the FLOPs.",
+        "ref": "results",
+        "source_anchor": "p.8 · Table 2"
+      }
+    ],
+    "edges": [
+      {
+        "source": "sequential-bottleneck",
+        "target": "scaled-dot-product-attention",
+        "relation": "motivates",
+        "kind": "motivates",
+        "summary": "The whole design starts from wanting to remove the $t \\to t{+}1$ dependency. Attention gives every position a direct, one-step view of every other position, which is exactly the property recurrence lacked. §1 makes this argument explicitly before any architecture is shown.",
+        "source_anchor": "p.2 · §1"
+      },
+      {
+        "source": "scaled-dot-product-attention",
+        "target": "rnn-attention",
+        "relation": "generalises",
+        "kind": "generalizes",
+        "summary": "Bahdanau attention averaged encoder states for one decoder query at a time. Scaled dot-product attention is the same weighted average written as a matrix product over *all* queries at once, with a dot-product score and the $1/\\sqrt{d_k}$ scale that keeps it trainable at $d_k = 64$.",
+        "source_anchor": "p.4 · §3.2.1"
+      },
+      {
+        "source": "scaled-dot-product-attention",
+        "target": "positional-encoding",
+        "relation": "needs",
+        "kind": "depends-on",
+        "summary": "Attention is a function of a *set*: permute the inputs and the outputs permute identically. Without something position-dependent added to the embeddings the model cannot distinguish \"the cat sat\" from \"sat the cat\". The encodings are what make the attention layer usable on ordered text.",
+        "source_anchor": "p.6 · §3.5"
+      },
+      {
+        "source": "scaled-dot-product-attention",
+        "target": "multi-head-attention",
+        "relation": "is one head of",
+        "kind": "part-of",
+        "summary": "Each head is one scaled dot-product attention on projected inputs $QW_i^Q, KW_i^K, VW_i^V$. Multi-head attention is nothing more than $h$ of these side by side, concatenated and mixed by $W^O$ — so everything true of one head (softmax rows sum to 1, the $\\sqrt{d_k}$ scale) holds inside every head.",
+        "source_anchor": "p.4–5 · §3.2.2"
+      },
+      {
+        "source": "transformer-block",
+        "target": "multi-head-attention",
+        "relation": "wraps",
+        "kind": "uses",
+        "summary": "Inside a block, multi-head attention is the first sub-layer; its output goes through a residual connection and LayerNorm before the FFN. The block is what turns a single attention operation into something you can stack six deep without gradients dying.",
+        "source_anchor": "p.3 · §3.1"
+      },
+      {
+        "source": "transformer-block",
+        "target": "parallel-training",
+        "relation": "delivers",
+        "kind": "produces",
+        "summary": "Because a block has no recurrence, all $n$ positions are processed by the same matmuls at once; the sequential depth of the whole model is the number of layers, not the sequence length. That is the mechanism behind the training-cost column of Table 2.",
+        "source_anchor": "p.6–7 · §4, Table 1"
+      },
+      {
+        "source": "parallel-training",
+        "target": "sequential-bottleneck",
+        "relation": "resolves",
+        "kind": "contrasts-with",
+        "summary": "The result is the direct inverse of the problem: $O(n)$ sequential operations per layer for an RNN become $O(1)$ for self-attention (Table 1), and the maximum path length between two positions drops from $O(n)$ to $O(1)$.",
+        "source_anchor": "p.6 · Table 1"
+      }
+    ]
+  },
+  "figures": [
+    {
+      "id": "fig1",
+      "kind": "figure",
+      "label": "Figure 1",
+      "page": 3,
+      "caption": "The Transformer — model architecture.",
+      "path": "figures/fixture-fig.png",
+      "placement": "overview",
+      "why_it_matters": "Trace one token up the left (encoder) stack: embedding → +position → $N\\times$ [attention → FFN]. The right stack adds a *masked* self-attention and a cross-attention that reads the encoder output."
+    },
+    {
+      "id": "fig9",
+      "kind": "figure",
+      "label": "Figure 9",
+      "page": 15,
+      "caption": "An unplaced figure — should land in 'More figures'.",
+      "path": "figures/fixture-fig.png",
+      "placement": "concept:does-not-exist"
+    }
+  ],
+  "diagrams": [
+    {
+      "id": "attn-flow",
+      "kind": "mermaid",
+      "title": "One attention head",
+      "caption": "Data flow for a single head: three projections, one similarity matrix, one weighted sum.",
+      "placement": "concept:multi-head-attention",
+      "source": "flowchart LR\n  X[X: n × d_model] --> Q[Q = X·Wq]\n  X --> K[K = X·Wk]\n  X --> V[V = X·Wv]\n  Q --> S[\"scores = QKᵀ/√dk\"]\n  K --> S\n  S --> W[softmax rows]\n  W --> O[\"out = W·V\"]\n  V --> O"
+    },
+    {
+      "id": "qkv-matrices",
+      "kind": "svg",
+      "title": "Row 1 attends",
+      "caption": "Query row 1 against all three keys; the weights (0.40, 0.20, 0.40) from the worked example.",
+      "placement": "concept:scaled-dot-product-attention",
+      "source": "<svg viewBox=\"0 0 520 150\" xmlns=\"http://www.w3.org/2000/svg\"><g class=\"d-text\"><rect class=\"d-accent\" x=\"20\" y=\"55\" width=\"90\" height=\"40\" rx=\"6\"/><text x=\"65\" y=\"80\" text-anchor=\"middle\">q₁ = (1,0)</text><rect class=\"d-node\" x=\"220\" y=\"15\" width=\"90\" height=\"36\" rx=\"6\"/><text x=\"265\" y=\"38\" text-anchor=\"middle\">k₁ = (1,0)</text><rect class=\"d-node\" x=\"220\" y=\"57\" width=\"90\" height=\"36\" rx=\"6\"/><text x=\"265\" y=\"80\" text-anchor=\"middle\">k₂ = (0,1)</text><rect class=\"d-node\" x=\"220\" y=\"99\" width=\"90\" height=\"36\" rx=\"6\"/><text x=\"265\" y=\"122\" text-anchor=\"middle\">k₃ = (1,1)</text><path class=\"d-edge\" d=\"M110 75 L220 33\"/><path class=\"d-edge\" d=\"M110 75 L220 75\" stroke-dasharray=\"4 3\"/><path class=\"d-edge\" d=\"M110 75 L220 117\"/><text class=\"d-label\" x=\"350\" y=\"38\">w = 0.40</text><text class=\"d-label\" x=\"350\" y=\"80\">w = 0.20</text><text class=\"d-label\" x=\"350\" y=\"122\">w = 0.40</text><text class=\"d-label\" x=\"430\" y=\"80\">→ out₁ = (0.80, 0.60)</text></g></svg>"
+    },
+    {
+      "id": "softmax-temp",
+      "kind": "plot",
+      "title": "Why scale the scores",
+      "caption": "Softmax over the same three raw scores at increasing scale: unscaled dot products in high dimension saturate toward one-hot.",
+      "placement": "walkthrough:2",
+      "source": "scores = np.array([1.0, 0.0, 1.0])\nfig, ax = plt.subplots(figsize=(6, 3.2))\nfor scale, ls in [(1, '-'), (4, '--'), (16, ':')]:\n    z = scores * scale\n    p = np.exp(z) / np.exp(z).sum()\n    ax.plot([1, 2, 3], p, ls, marker='o', label=f'scale ×{scale}')\nax.set_xticks([1, 2, 3]); ax.set_xticklabels(['token 1', 'token 2', 'token 3'])\nax.set_ylabel('attention weight'); ax.set_ylim(0, 1); ax.legend()"
+    },
+    {
+      "id": "lineage-timeline",
+      "kind": "mermaid",
+      "title": "Lineage",
+      "caption": "Attention grew out of NMT; the Transformer encoder became the template for everything after.",
+      "placement": "lineage",
+      "source": "timeline\n  2014 : Bahdanau attention over RNN states\n  2016 : GNMT — deep LSTM baseline\n  2017 : Transformer — attention only\n  2018 : BERT (encoder), GPT (decoder)\n  2020 : ViT — same encoder on image patches"
+    }
+  ],
+  "verification": {
+    "depth": "fixture",
+    "fidelity_issues": [
+      {
+        "where": "results[0]",
+        "issue": "ConvS2S ensemble BLEU quoted as 26.36 — table says 26.36 for ensemble, 25.16 single; fine.",
+        "severity": "info",
+        "resolved": true
+      }
+    ],
+    "unconfirmed_history": [
+      "ViT (2020) — added from memory, not web-checked in this fixture"
+    ],
+    "example_recheck": []
+  }
+}

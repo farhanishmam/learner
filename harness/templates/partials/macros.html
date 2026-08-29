@@ -1,0 +1,115 @@
+{% macro media(items) -%}
+{% for it in items %}
+{% if it.kind == 'figure' %}
+<figure class="figure" id="{{ it.id }}">
+  {% if it.src %}<img class="from-source" src="{{ it.src }}" alt="{{ it.label or it.id }}" loading="lazy">{% endif %}
+  <figcaption><span class="badge book">{{ it.label or 'Figure' }} · p.{{ it.page }} · from the {{ source_kind }}</span> {{ it.caption | md_inline }}
+  {% if it.why_it_matters %}<div class="why">{{ it.why_it_matters | md }}</div>{% endif %}</figcaption>
+</figure>
+{% else %}
+<figure class="figure" id="{{ it.id }}">
+  {% if it.html %}<div class="diagram diagram-{{ it.dkind }}">{{ it.html | safe }}</div>
+  {% else %}<div class="callout callout-pitfall"><div class="callout-title">Diagram failed</div><pre><code>{{ it.error }}</code></pre></div>{% endif %}
+  <figcaption><span class="badge">Generated · {{ it.dkind }}</span> {% if it.title %}<strong>{{ it.title }}</strong> — {% endif %}{{ it.caption | md_inline }}</figcaption>
+</figure>
+{% endif %}
+{% endfor %}
+{%- endmacro %}
+
+{% macro qa(items, prefix) -%}
+{% for q in items %}
+<div class="qa">
+  <div class="q">{{ q.question | md }}</div>
+  <details class="reveal" data-key="{{ prefix }}-{{ loop.index }}"><summary>Show answer</summary><div class="reveal-body">{{ q.answer | md }}</div></details>
+</div>
+{% endfor %}
+{%- endmacro %}
+
+{% macro callout(kind, label, body, title=None) -%}
+<aside class="callout callout-{{ kind }}"><div class="callout-title">{{ label }}{% if title %}<span class="t">{{ title }}</span>{% endif %}</div>{{ body | md }}</aside>
+{%- endmacro %}
+
+{% macro tldr_tabs(tldr, box_id) -%}
+<div class="tabs" id="{{ box_id }}">
+  <div class="tablist" role="tablist">
+    <button class="tab" role="tab" type="button" aria-selected="true">Explain like I'm 12</button>
+    <button class="tab" role="tab" type="button" aria-selected="false">Student</button>
+    <button class="tab" role="tab" type="button" aria-selected="false">Expert</button>
+  </div>
+  <div class="tabpanel" role="tabpanel"><div class="md">{{ tldr.eli5 | md }}</div></div>
+  <div class="tabpanel" role="tabpanel" hidden><div class="md">{{ tldr.student | md }}</div></div>
+  <div class="tabpanel" role="tabpanel" hidden><div class="md">{{ tldr.expert | md }}</div></div>
+</div>
+{%- endmacro %}
+
+{% macro prereqs(items) -%}
+<div class="grid-2">
+{% for p in items %}
+<div class="card prereq"><h3>{{ p.name }}</h3>{% if p.why_needed %}<div class="why">{{ p.why_needed | md_inline }}</div>{% endif %}{{ p.refresher | md }}</div>
+{% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro glossary(terms) -%}
+<div class="glossary"><dl>
+{% for t in terms %}<dt>{{ t.term }}</dt><dd>{{ t.definition | md }}</dd>
+{% endfor %}</dl></div>
+{%- endmacro %}
+
+{% macro further(items) -%}
+<ul>
+{% for f in items %}<li>{% if f.url %}<a href="{{ f.url }}" rel="noopener">{{ f.title }}</a>{% else %}<strong>{{ f.title }}</strong>{% endif %} — {{ f.why | md_inline }}</li>
+{% endfor %}</ul>
+{%- endmacro %}
+
+{% macro verification(v, extra_lists) -%}
+{% set issues = (v.fidelity_issues or []) + (v.example_recheck or []) + (v.exercise_disagreements or []) %}
+{% set unconfirmed = v.unconfirmed_history or [] %}
+{% set missing = (v.coverage.missing if v.coverage else []) or [] %}
+{% if issues or unconfirmed or missing or extra_lists %}
+<section id="verification">
+<h2>Verification notes</h2>
+<div class="card verify-panel">
+<p>What the independent checks could not confirm. These are shown so you can judge for yourself — nothing is silently dropped.</p>
+{% if v.depth %}<p class="kbd-hint">Depth: {{ v.depth }}</p>{% endif %}
+{% if missing %}<h4>Uncovered sections</h4><ul>{% for m in missing %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+{% if unconfirmed %}<h4>Unconfirmed historical claims</h4><ul>{% for u in unconfirmed %}<li>{{ u | md_inline }}</li>{% endfor %}</ul>{% endif %}
+{% if issues %}<h4>Open issues</h4><ul>{% for i in issues %}<li><span class="badge {{ 'warn' if i.severity != 'info' else '' }}">{{ i.severity or 'warn' }}</span> <strong>{{ i.where }}</strong>: {{ i.issue | md_inline }}{% if i.resolved %} <span class="badge ok">resolved</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% for lst in extra_lists %}{% if lst.items %}<h4>{{ lst.title }}</h4><ul>{% for x in lst.items %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}{% endfor %}
+</div>
+</section>
+{% endif %}
+{%- endmacro %}
+
+{% macro concept_graph(g, lead) -%}
+{% if g %}
+<section id="concept-graph">
+  <h2>Concept map</h2>
+  {% if g.summary %}{{ g.summary | safe }}{% else %}<p>{{ lead }}</p>{% endif %}
+  <div class="cgraph" id="cgraph">
+    <div class="cgraph-toolbar">
+      <div class="cgraph-legend">{% for k in g.kinds %}<span class="cg-key" data-kind="{{ k }}">{{ k }}</span>{% endfor %}</div>
+      <div class="cgraph-tools">
+        <span class="cgraph-hint">click a node or an arrow · drag to move · ⌘/ctrl + scroll to zoom</span>
+        <button class="btn" type="button" data-cg="fit" title="Fit the whole map in view">fit</button>
+        <button class="btn" type="button" data-cg="zoom-in" title="Zoom in">+</button>
+        <button class="btn" type="button" data-cg="zoom-out" title="Zoom out">−</button>
+        <button class="btn" type="button" data-cg="labels" aria-pressed="true" title="Show or hide the relation labels on arrows">labels</button>
+      </div>
+    </div>
+    <div class="cgraph-body">
+      <svg class="cgraph-svg" role="application" aria-label="Interactive concept map: {{ g.nodes | length }} concepts, {{ g.edges | length }} relationships"></svg>
+      <aside class="cgraph-panel" aria-live="polite">
+        <div class="cgp-kind">{{ g.nodes | length }} concepts · {{ g.edges | length }} relationships</div>
+        <p class="cgp-muted">Click a concept to read what it is, or an arrow to read how two concepts connect. Drag nodes to tidy the map.</p>
+        <ol class="cgraph-index">
+        {% for n in g.nodes %}<li data-kind="{{ n.kind }}"><a href="{{ n.href or '#concept-graph' }}" data-cg-node="{{ n.id }}">{{ n.label }}</a></li>
+        {% endfor %}</ol>
+      </aside>
+    </div>
+    <script type="application/json" class="cgraph-data">{{ g | tojson }}</script>
+  </div>
+  {% if g.derived %}<p class="kbd-hint">This map was derived mechanically from the concept cards' <em>depends on</em> lists. Run the page with <code>--graphs</code> to get written relationships.</p>{% endif %}
+</section>
+{% endif %}
+{%- endmacro %}
