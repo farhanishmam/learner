@@ -2,15 +2,15 @@
 {% import "partials/macros.html" as m with context %}
 {% set p = page %}
 {% block toc %}
-{% if p.tldr %}<li><a href="#tldr">TL;DR</a></li>{% endif %}
-{% if p.prerequisites %}<li><a href="#prereq">Before you read</a></li>{% endif %}
+{% if p.tldr and show.tldr %}<li><a href="#tldr">TL;DR</a></li>{% endif %}
+{% if p.prerequisites and show.prereq %}<li><a href="#prereq">Before you read</a></li>{% endif %}
 <li><a href="#overview">Chapter overview</a></li>
 {% if graph %}<li><a href="#concept-graph">Concept map</a></li>{% endif %}
 {% for s in p.sections %}<li><a href="#sec-{{ s.id | replace('.', '-') }}">{{ s.id }} {{ s.title }}</a></li>{% endfor %}
-<li><a href="#exercises">Exercises ({{ p.exercises | length }})</a></li>
-<li><a href="#summary">Summary</a></li>
+{% if show.exercises %}<li><a href="#exercises">Exercises ({{ p.exercises | length }})</a></li>{% endif %}
+{% if show.cheatsheet or (show.glossary and p.summary.key_terms) %}<li><a href="#summary">Summary</a></li>{% endif %}
 {% if recall %}<li><a href="#recall">Active recall ({{ recall.cards | length }})</a></li>{% endif %}
-{% if p.further_reading %}<li><a href="#further-reading">Further reading</a></li>{% endif %}
+{% if p.further_reading and show.further %}<li><a href="#further-reading">Further reading</a></li>{% endif %}
 {% if leftovers %}<li><a href="#more-figures">More figures</a></li>{% endif %}
 {% if has_verification %}<li><a href="#verification">Verification notes</a></li>{% endif %}
 {% endblock %}
@@ -24,7 +24,7 @@
     {% if p.meta.authors %}<div class="wide"><dt>Book</dt><dd>{{ p.meta.book_title }} — {{ p.meta.authors | join(', ') }}</dd></div>{% endif %}
     {% if p.meta.pages %}<div><dt>Pages</dt><dd>{{ p.meta.pages }}</dd></div>{% endif %}
     {% if p.meta.study_minutes %}<div><dt>Study time</dt><dd>{{ p.meta.study_minutes }} min</dd></div>{% endif %}
-    <div><dt>Contents</dt><dd>{{ p.sections | length }} sections · {{ p.exercises | length }} exercises</dd></div>
+    <div><dt>Contents</dt><dd>{{ p.sections | length }} sections{% if show.exercises %} · {{ p.exercises | length }} exercises{% endif %}</dd></div>
     {% if p.verification and p.verification.depth %}<div><dt>Verification</dt><dd>{{ p.verification.depth }}{% if has_verification %} · <a href="#verification">notes</a>{% endif %}</dd></div>{% endif %}
   </dl>
   <div class="nav-row">
@@ -34,8 +34,8 @@
   </div>
 </header>
 
-{% if p.tldr %}<section id="tldr"><h2>TL;DR</h2>{{ m.tldr_tabs(p.tldr, 'tldr-tabs') }}</section>{% endif %}
-{% if p.prerequisites %}<section id="prereq"><h2>Before you read</h2>{{ m.prereqs(p.prerequisites) }}</section>{% endif %}
+{% if p.tldr and show.tldr %}<section id="tldr"><h2>TL;DR</h2>{{ m.tldr_tabs(p.tldr, 'tldr-tabs') }}</section>{% endif %}
+{% if p.prerequisites and show.prereq %}<section id="prereq"><h2>Before you read</h2>{{ m.prereqs(p.prerequisites) }}</section>{% endif %}
 
 <section id="overview">
   <h2>Chapter overview</h2>
@@ -61,11 +61,12 @@
   <h3>Worked example{{ 's' if s.examples | length > 1 else '' }}</h3>
   {% for ex in s.examples %}{{ m.callout('example', 'Example ' ~ loop.index if s.examples | length > 1 else 'Example', ex) }}{% endfor %}
   {% if s.pitfalls %}<h3>Pitfalls</h3>{% for pf in s.pitfalls %}{{ m.callout('pitfall', 'Pitfall', pf) }}{% endfor %}{% endif %}
-  <h3>Quick check</h3>
-  {{ m.qa(s.quick_check, 'qc-' ~ s.id) }}
+  {% if show.quickcheck %}<h3>Quick check</h3>
+  {{ m.qa(s.quick_check, 'qc-' ~ s.id) }}{% endif %}
 </section>
 {% endfor %}
 
+{% if show.exercises %}
 <section id="exercises">
   <h2>Exercises</h2>
   <p>★ warm-up · ★★ solid practice · ★★★ stretch. Hints and solutions are hidden — attempt first. Mark each done to track progress (saved in this browser only).</p>
@@ -89,17 +90,20 @@
   </article>
   {% endfor %}
 </section>
+{% endif %}
 
+{% if show.cheatsheet or (show.glossary and p.summary.key_terms) %}
 <section id="summary">
   <h2>Summary</h2>
-  <div class="cheat">{{ p.summary.cheat_sheet | md }}</div>
+  {% if show.cheatsheet %}<div class="cheat">{{ p.summary.cheat_sheet | md }}</div>{% endif %}
   {{ m.media(media.get('summary', [])) }}
-  {% if p.summary.key_terms %}<h3>Key terms</h3>{{ m.glossary(p.summary.key_terms) }}{% endif %}
-  {% if p.summary.next_chapter_bridge %}<h3>Bridge to the next chapter</h3>{{ p.summary.next_chapter_bridge | md }}{% endif %}
+  {% if p.summary.key_terms and show.glossary %}<h3>Key terms</h3>{{ m.glossary(p.summary.key_terms) }}{% endif %}
+  {% if p.summary.next_chapter_bridge and show.cheatsheet %}<h3>Bridge to the next chapter</h3>{{ p.summary.next_chapter_bridge | md }}{% endif %}
 </section>
+{% endif %}
 
 {{ m.recall_deck(recall, 'Come back to this deck a day later, then a week later. Answer each card out loud before you reveal it.') }}
-{% if p.further_reading %}<section id="further-reading"><h2>Further reading</h2>{{ m.further(p.further_reading) }}</section>{% endif %}
+{% if p.further_reading and show.further %}<section id="further-reading"><h2>Further reading</h2>{{ m.further(p.further_reading) }}</section>{% endif %}
 {% if leftovers %}<section id="more-figures"><h2>More figures from the book</h2>{{ m.media(leftovers) }}</section>{% endif %}
-{{ m.verification(p.verification or {}, []) }}
+{% if show.verification %}{{ m.verification(p.verification or {}, []) }}{% endif %}
 {% endblock %}

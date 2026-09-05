@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import adapters, pipelines
+from . import adapters, pipelines, prefs
 from . import config as cfgmod
 from .pipelines.common import load_chunks
 from .runtime import Runtime
@@ -95,11 +95,19 @@ def run_cmd(workdir: Path | str, pipeline: str | None = None, *, merge: bool = F
 
 def study(pdf: str, doc_type: str | None = None, *, chapter: str | None = None, pages: str | None = None, slug: str | None = None,
           depth: str = "standard", graphs: bool = False, recall: bool = True, adapter: str | None = None, browser: bool = False,
-          force: bool = False, resume: bool = False, concurrency: int | None = None, work: Path = Path("work"), out: Path = Path("output")) -> int:
+          force: bool = False, resume: bool = False, concurrency: int | None = None, work: Path = Path("work"), out: Path = Path("output"),
+          hide: str | list | None = None) -> int:
+    """`hide` (the upload form's toggles / `--hide a,b`): `recall` and `graphs` are pipeline flags — the agent never runs;
+    every other key is written to <workdir>/prefs.json before the run so the assembler's render already respects it."""
     from .check import check
     from .chunk import chunk
     from .ingest import ingest
 
+    hidden = prefs.parse_keys(hide)                    # ValueError on an unknown key, before anything is ingested
+    if "recall" in hidden:
+        recall = False
+    if "graphs" in hidden:
+        graphs = False
     kind = doc_type or ("book" if (chapter or pages) else "paper")
     wd = Path(ingest(Path(pdf), kind, work, slug, force))
     print(f"[study] ingested -> {wd}")
@@ -110,6 +118,10 @@ def study(pdf: str, doc_type: str | None = None, *, chapter: str | None = None, 
         from .slice import slice_chapter
         wd = Path(slice_chapter(wd, chapter, pages))
         print(f"[study] chapter -> {wd}")
+    if hide is not None:                               # an explicit choice (even "none") replaces whatever an earlier run left
+        shown_hidden = [k for k in hidden if k in prefs.SHOWN_KEYS]
+        prefs.write(wd, shown_hidden)
+        print(f"[study] prefs -> {wd / prefs.FILE}: hide {', '.join(shown_hidden) or 'nothing'}")
     chunk(wd)
     outcome = run_agents(wd, kind, depth=depth, graphs=graphs, recall=recall, adapter=adapter, concurrency=concurrency, resume=resume)
     res, run = outcome["result"], outcome["run"]

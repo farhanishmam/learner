@@ -3,7 +3,8 @@
 Turns a PDF into a clean, offline HTML study page. Three front doors: `/paper <file.pdf>`, `/book <file.pdf> --chapter N`
 (add `--graphs` for the interactive concept map, `--no-recall` to drop the practice deck), and `/upgrade <workdir>`
 (add blocks the harness grew to pages that already exist). In Claude Code they are skills; in Codex / OpenCode they are the
-emitted prompts under `.codex/` / `.opencode/`; from any shell they are `uv run harness study` / `uv run harness upgrade --run`.
+emitted prompts under `.codex/` / `.opencode/`; from any shell they are `uv run harness study` / `uv run harness upgrade --run`;
+in a browser they are the upload panel on the home page (`uv run harness serve`, which runs `harness study` for you).
 Deterministic Python does ingest / diagrams / render / check; agents do only the thinking and write `page.json`. Agents never
 write HTML. The orchestration lives in `harness/pipelines/*.py` on the runtime in `harness/runtime.py`, and runs on whichever
 harness `learner.toml` names (Claude Code headless, Codex CLI, OpenCode, Gemini CLI, the Anthropic SDK, or a mock).
@@ -16,7 +17,8 @@ uv run harness ingest  <pdf> --type paper|book [--slug s] [--force]   # -> work/
 uv run harness slice   work/book/<slug> --chapter N|"title"|--pages a-b # -> work/book/<slug>/chapters/chNN/{chapter.md,sections.json,sections/}
 uv run harness chunk    <workdir>        # split into reading chunks -> chunks/NN-*.md + chunks.json (agents read these, never the whole text)
 uv run harness diagrams <workdir>        # executes `plot` diagrams -> diagrams/*.svg, lints mermaid/svg -> diagrams.json
-uv run harness render   <workdir>        # page.json -> output/...html (+ book index, library index)
+uv run harness render   <workdir> [--hide a,b | --show a,b|all]   # page.json -> output/...html (+ book index, library index); --hide/--show
+                                                #   flip which blocks the page shows (<workdir>/prefs.json) without touching an agent
 uv run harness check    <workdir> [--browser]   # schema + content + html checks; --browser renders in Chromium, screenshots to <workdir>/check/
 uv run harness graph    <workdir> [--index|--derive|--remove]  # concept map: merge parts/concept-graph.json into page.json (+render+check);
                                                 #   --index writes the mapper's slim index; --derive = bare map from depends_on (papers); --remove
@@ -31,8 +33,10 @@ uv run python -m harness.fixtures.build         # regenerate fixture JSON from h
 
 uv run harness run     <workdir> [--pipeline paper|book|graph|recall] [--depth d] [--graphs] [--no-recall] [--adapter a] [--resume] [--merge]
                                                 # the agents, on any harness (portable replacement for the Claude Code Workflow call)
-uv run harness study   <pdf> [--type paper|book] [--chapter N|--pages a-b] [--depth d] [--graphs] [--no-recall] [--adapter a] [--browser]
+uv run harness study   <pdf> [--type paper|book] [--chapter N|--pages a-b] [--depth d] [--graphs] [--no-recall] [--hide a,b] [--adapter a] [--browser]
                                                 # ingest -> chunk -> run -> check -> report, one command
+uv run harness serve   [--port 8765] [--out output] [--work work] [--no-open]   # output/ + the upload panel at http://127.0.0.1:8765/ (localhost only);
+                                                #   POST /api/upload, POST /api/jobs -> one `harness study` subprocess at a time, GET /api/jobs/<id> to poll
 uv run harness upgrade <workdir> --run [--adapter a]   # add every missing block with agents, any harness (index -> run -> merge)
 uv run harness emit    [--harness claude|codex|opencode|all] [--check]   # regenerate .claude/agents, .codex/, .opencode/ from harness/agents/*.md
 uv run harness doctor  [--json] [--smoke]       # which harnesses are installed, which flags they really have; --smoke = one tiny real call
@@ -49,7 +53,8 @@ that holds `page.json`.
   `paper/<slug>/index.html`, `book/<slug>/index.html` + `chNN-*.html`
 - `work/` — cache, gitignored, safe to delete; `--force` re-ingests
 - `harness/` — Python package: `ingest.py`, `slice.py`, `diagrams.py`, `render.py`, `check.py`, `cli.py`,
-  `assemble.py` (parts → page.json), `recompute.py`, `status.py`, `schema/` (+ `schema/parts/` = per-agent-call output
+  `assemble.py` (parts → page.json), `recompute.py`, `status.py`, `prefs.py` (the block catalogue + `<workdir>/prefs.json`),
+  `serve.py` (the upload panel's server), `schema/` (+ `schema/parts/` = per-agent-call output
   schemas), `templates/`, `assets/` (style.css, app.js, vendor/), `fixtures/`, `prompts/content-format*.md`
 - `harness/agents/*.md` — **the** role prompts (one per role, neutral frontmatter: `capabilities: [read, grep, shell, write, web, fetch]`);
   `harness/pipelines/{paper,book,graph,recall}.py` — the orchestration (ports of the JS workflows, same DAG / batching / tiers);
@@ -100,6 +105,22 @@ that holds `page.json`.
   rendered by `harness/recall.py:prepare` + the `recall_deck` macro. The widget in `app.js` turns the rendered list into
   one-card-at-a-time practice with Leitner scheduling in `localStorage`; the list stays in the HTML so the deck prints
   and works with JS off. Cards are **retrieval**, not recognition, and never repeat the page's self-check questions.
+- **Which blocks a page shows** (`harness/prefs.py`): one catalogue of switches with plain-language blurbs — the upload
+  panel's form, its (i) tooltips and `--hide` all read it. `recall` / `graphs` are *agent* switches (pipeline flags: off =
+  the agent never runs). Every other block (`tldr`, `prereq`, `lineage`, `walkthrough`, `results`, `limitations`, `selfcheck`,
+  `quickcheck`, `exercises`, `diagrams`, `glossary`, `cheatsheet`, `further`, `verification`) is *always generated* and only
+  shown or hidden at render time from `<workdir>/prefs.json` (`{"hide": [...]}`; no file = everything on, so old pages are
+  untouched). `harness study --hide` writes the file before the run so the assembler's render respects it; `harness render
+  --hide/--show` flips it later; `check` respects it too (a hidden deck is not expected to start in the browser). The
+  pipelines never read it — skipping an agent for a hidden block would be a DAG change (both the JS and the Python).
+  Adding a switch = one `Toggle` in the catalogue + an `{% if show.<key> %}` in the template (TOC entry included, so no
+  internal link dangles).
+- **The upload panel** (`harness serve`, `harness/serve.py`, the form in `templates/site.html`, the widget in `app.js`):
+  a stdlib HTTP server for `output/` plus `/api/upload` (raw PDF → page count, title, chapters from bookmarks — nothing
+  ingested yet), `/api/jobs` (validated options → the PDF copied into `paper/` or `book/` → one `harness study` subprocess at
+  a time, log in `work/jobs/<id>/log.txt`, page URL parsed from the report) and `/api/health` (adapter, profiles, the
+  catalogue). The panel is server-rendered into the home page so it exists when the site is opened from disk; there it
+  shows how to start the server. Localhost only, no auth.
 - **Upgrading existing pages**: `harness upgrade` reports what a generated page is missing (the feature registry lives in
   `harness/upgrade.py`); `/upgrade` runs one agent per missing block and merges it. Adding a feature must never require
   re-running a pipeline — register it in `FEATURES` (detect + agent workflow + merge command + optional mechanical fallback).

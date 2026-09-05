@@ -17,6 +17,7 @@ from pathlib import Path
 import jsonschema
 from referencing import Registry, Resource
 
+from . import prefs
 from .graph import graph_issues
 from .recall import recall_issues
 from .render import output_paths, valid_placements_for
@@ -201,8 +202,10 @@ def check_html(html_path: Path, issues: list[Issue]) -> dict:
 
 
 # --------------------------------------------------------------------------- browser
-def browser_check(html_path: Path, checkdir: Path, screenshots: bool, issues: list[Issue], page: dict | None = None) -> dict | None:
+def browser_check(html_path: Path, checkdir: Path, screenshots: bool, issues: list[Issue], page: dict | None = None,
+                  show: dict[str, bool] | None = None) -> dict | None:
     page = page or {}
+    show = show or prefs.show_map(None)          # blocks prefs.json hides are not on the page, so they cannot be expected to start
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -233,11 +236,11 @@ def browser_check(html_path: Path, checkdir: Path, screenshots: bool, issues: li
                 issues.append(("error", "mermaid", x))
         for c in console:
             issues.append(("warn", "console", c[:300]))
-        if page.get("concept_graph"):
+        if page.get("concept_graph") and show.get("graphs", True):
             g = stats.get("graph") or {}
             if not g.get("nodes"):
                 issues.append(("error", "concept_graph", "the interactive graph did not lay out in the browser (see console errors)"))
-        if page.get("recall"):
+        if page.get("recall") and show.get("recall", True):
             r = stats.get("recall") or {}
             if not r.get("cards"):
                 issues.append(("error", "recall", "the practice deck did not start in the browser (see console errors)"))
@@ -290,7 +293,11 @@ def check(workdir: Path, out: Path = Path("output"), browser: bool = False, scre
         html_stats = check_html(html_path, issues)
     else:
         issues.append(("error", "html", f"not rendered yet: {html_path}"))
-    stats = browser_check(html_path, workdir / "check", screenshots, issues, page) if browser and html_path.exists() else None
+    show = prefs.show_map(workdir)
+    hidden = [k for k, on in show.items() if not on]
+    if hidden:
+        issues.append(("info", "prefs", f"hidden by {workdir / prefs.FILE}: {', '.join(hidden)} (`harness render {workdir} --show all` restores them)"))
+    stats = browser_check(html_path, workdir / "check", screenshots, issues, page, show) if browser and html_path.exists() else None
     errors = [i for i in issues if i[0] == "error"]
     warns = [i for i in issues if i[0] == "warn"]
     report = {"ok": not errors, "html": str(html_path), "errors": len(errors), "warnings": len(warns),

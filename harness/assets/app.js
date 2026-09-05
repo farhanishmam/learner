@@ -1,5 +1,5 @@
 /* Learner harness page script: theme, KaTeX, highlight.js, Mermaid, TOC scroll-spy,
-   progress bar, reveal/hide all, per-viewer state in localStorage, keyboard nav.
+   progress bar, reveal/hide all, per-viewer state in localStorage, keyboard nav, the home page's upload panel.
    Sets window.__learnerReady + window.__learnerStats when rendering is done (used by `harness check --browser`). */
 (function () {
   "use strict";
@@ -665,6 +665,235 @@
     });
   }
 
+  // ---------- upload panel (home page; live under `harness serve`) ----------
+  // The form itself is server-rendered from harness/prefs.py (so it exists even when the site is opened from disk).
+  // This makes it talk to the JSON API in harness/serve.py: upload the PDF, offer the chapters its bookmarks list,
+  // queue `harness study` with the chosen depth and blocks, then poll the job's log until the page exists.
+  var APPROX_AGENTS = { paper: { quick: 3, standard: 25, deep: 34 }, book: { quick: 5, standard: 40, deep: 57 } };
+  function setupUpload() {
+    var box = document.getElementById("upload");
+    if (!box) return;
+    var $ = function (id) { return document.getElementById(id); };
+    var drop = $("dropzone"), input = $("pdf-input"), fileRow = $("dz-file"), form = $("upload-form"), submit = $("generate-btn"),
+        hint = $("upload-hint"), err = $("upload-error"), bookFields = $("book-fields"), chapterSel = $("chapter-select"),
+        pagesIn = $("pages-input"), adapterSel = $("adapter-select"), panel = $("job-panel"), jobs = $("jobs"), jobList = $("job-list");
+    var OPTS_KEY = "learner:upload-options";
+    var upload = null, typeTouched = false, online = false, adapterName = "", current = null, timer = null, listTimer = null;
+
+    function api(path, opts) {
+      return fetch(path, opts).then(function (r) {
+        return r.text().then(function (t) {
+          var j = {};
+          try { j = t ? JSON.parse(t) : {}; } catch (e) { j = { error: (t || r.statusText).slice(0, 200) }; }
+          if (!r.ok) throw new Error(j.error || (r.status + " " + r.statusText));
+          return j;
+        });
+      });
+    }
+    function showError(msg) { err.textContent = msg || ""; err.hidden = !msg; }
+    function kind() { var r = form.querySelector("input[name=type]:checked"); return r ? r.value : "paper"; }
+    function depth() { var r = form.querySelector("input[name=depth]:checked"); return r ? r.value : "standard"; }
+    function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+    function isFinal(s) { return s === "done" || s === "failed" || s === "cancelled"; }
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    function what(j) { return j.type + (j.chapter ? " · ch. " + j.chapter : j.pages ? " · pp. " + j.pages : "") + " · " + j.depth; }
+    function mmss(sec) { sec = Math.max(0, Math.round(sec)); var m = Math.floor(sec / 60), s = sec % 60; return m + ":" + (s < 10 ? "0" : "") + s; }
+    function ago(ts) {
+      var d = Math.round(Date.now() / 1000 - ts);
+      return d < 60 ? "just now" : d < 3600 ? Math.round(d / 60) + " min ago" : d < 86400 ? Math.round(d / 3600) + " h ago" : Math.round(d / 86400) + " d ago";
+    }
+
+    // (i) icons: CSS shows the tip on hover/focus; this only keeps it inside the viewport (and makes a tap = focus on touch)
+    function placeTip(b) {
+      b.classList.remove("tip-left", "tip-right", "tip-below");
+      var r = b.getBoundingClientRect(), w = Math.min(300, window.innerWidth * 0.82);
+      if (r.left + r.width / 2 - w / 2 < 8) b.classList.add("tip-left");
+      else if (r.left + r.width / 2 + w / 2 > window.innerWidth - 8) b.classList.add("tip-right");
+      if (r.top < 130) b.classList.add("tip-below");
+    }
+    box.querySelectorAll(".info").forEach(function (b) {
+      b.addEventListener("mouseenter", function () { placeTip(b); });
+      b.addEventListener("focus", function () { placeTip(b); });
+      b.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); if (document.activeElement === b) b.blur(); else b.focus(); });
+    });
+
+    // ---- which fields / toggles apply to the chosen type
+    function applyType() {
+      var k = kind();
+      bookFields.hidden = k !== "book";
+      box.querySelectorAll(".toggle").forEach(function (t) { t.hidden = (t.dataset.for || "").split(" ").indexOf(k) < 0; });
+      refresh();
+    }
+    function refresh() {
+      var k = kind(), ready = !!upload && online, why = "";
+      if (!online) why = "Start the server to enable uploads.";
+      else if (!upload) why = "Choose a PDF to begin.";
+      else if (k === "book" && !(chapterSel.value || pagesIn.value.trim())) { ready = false; why = "Pick a chapter, or type a page range like 23-70."; }
+      submit.disabled = !ready;
+      if (ready) {
+        var n = APPROX_AGENTS[k][depth()], extra = 0;
+        box.querySelectorAll(".toggle:not([hidden]) input[name=block]").forEach(function (cb) { if (cb.checked && (cb.value === "recall" || cb.value === "graphs") && depth() !== "quick") extra++; });
+        why = "About " + (n + extra) + " agent calls on this machine" + (adapterName ? " via " + (adapterSel.value || adapterName) : "") + ". The page joins the library when it is done.";
+      }
+      hint.textContent = why;
+    }
+    form.querySelectorAll("input[name=type]").forEach(function (r) { r.addEventListener("change", function () { typeTouched = true; applyType(); }); });
+    form.querySelectorAll("input[name=depth], input[name=block]").forEach(function (r) { r.addEventListener("change", refresh); });
+    chapterSel.addEventListener("change", refresh);
+    pagesIn.addEventListener("input", refresh);
+    adapterSel.addEventListener("change", refresh);
+
+    function fillChapters(rec) {
+      chapterSel.innerHTML = "";
+      var chs = (rec && rec.chapters) || [];
+      if (!chs.length) {
+        chapterSel.appendChild(el("option", null, rec ? "No chapter bookmarks in this PDF — use a page range" : "Upload the book first")).value = "";
+        chapterSel.disabled = true;
+        return;
+      }
+      chapterSel.disabled = false;
+      chs.forEach(function (c) {
+        var o = el("option", null, (c.number ? c.number + " · " : "") + c.title + "  (p. " + c.page + ")");
+        o.value = c.chapter;
+        chapterSel.appendChild(o);
+      });
+    }
+
+    // ---- remembered choices (depth, blocks, harness) — per browser
+    function saveOpts() {
+      var blocks = {};
+      box.querySelectorAll("input[name=block]").forEach(function (cb) { blocks[cb.value] = cb.checked; });
+      lsSet(OPTS_KEY, JSON.stringify({ depth: depth(), blocks: blocks, adapter: adapterSel.value }));
+    }
+    function restoreOpts() {
+      var o = null;
+      try { o = JSON.parse(lsGet(OPTS_KEY) || "null"); } catch (e) { o = null; }
+      if (!o) return;
+      if (o.depth) { var r = form.querySelector("input[name=depth][value='" + o.depth + "']"); if (r) r.checked = true; }
+      box.querySelectorAll("input[name=block]").forEach(function (cb) { if (o.blocks && typeof o.blocks[cb.value] === "boolean") cb.checked = o.blocks[cb.value]; });
+      if (o.adapter && adapterSel.querySelector("option[value='" + o.adapter + "']")) adapterSel.value = o.adapter;
+    }
+
+    // ---- the file
+    function clearFile() {
+      upload = null; fileRow.hidden = true; drop.hidden = false; input.value = ""; fillChapters(null); showError(""); refresh();
+    }
+    function doUpload(file) {
+      showError("");
+      if (!file) return;
+      if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") { showError("Only PDF files can be studied."); return; }
+      if (!online) { showError("Start the local server first (see above)."); return; }
+      drop.classList.add("busy"); hint.textContent = "Uploading " + file.name + "…"; upload = null; submit.disabled = true;
+      api("/api/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file, headers: { "Content-Type": "application/pdf" } })
+        .then(function (rec) {
+          upload = rec;
+          $("dz-name").textContent = rec.name;
+          $("dz-meta").textContent = rec.pages + " pages · " + fmtSize(rec.size) + (rec.title ? " · " + rec.title : "")
+            + (rec.chapters.length ? " · " + rec.chapters.length + " chapters bookmarked" : "");
+          fileRow.hidden = false; drop.hidden = true;
+          fillChapters(rec);
+          if (!typeTouched) { var r = form.querySelector("input[name=type][value='" + rec.suggested_type + "']"); if (r) r.checked = true; }
+          applyType();
+        })
+        .catch(function (e) { showError("Upload failed: " + e.message); refresh(); })
+        .then(function () { drop.classList.remove("busy"); });
+    }
+    drop.addEventListener("click", function () { if (!drop.classList.contains("disabled")) input.click(); });
+    drop.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); drop.click(); } });
+    input.addEventListener("change", function () { doUpload(input.files && input.files[0]); });
+    ["dragenter", "dragover"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); if (online) drop.classList.add("over"); }); });
+    ["dragleave", "dragend"].forEach(function (ev) { drop.addEventListener(ev, function () { drop.classList.remove("over"); }); });
+    drop.addEventListener("drop", function (e) { e.preventDefault(); drop.classList.remove("over"); doUpload(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
+    window.addEventListener("dragover", function (e) { e.preventDefault(); });      // a PDF dropped elsewhere must not replace the page
+    window.addEventListener("drop", function (e) { e.preventDefault(); });
+    $("dz-clear").addEventListener("click", clearFile);
+
+    // ---- the run
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!upload || submit.disabled) return;
+      var hide = [];
+      box.querySelectorAll(".toggle:not([hidden]) input[name=block]").forEach(function (cb) { if (!cb.checked) hide.push(cb.value); });
+      var body = { upload: upload.upload, type: kind(), depth: depth(), hide: hide, adapter: adapterSel.value || null, resume: $("resume-input").checked };
+      if (body.type === "book") { if (pagesIn.value.trim()) body.pages = pagesIn.value.trim(); else body.chapter = chapterSel.value; }
+      saveOpts();
+      submit.disabled = true; hint.textContent = "Starting…"; showError("");
+      api("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .then(function (job) { watch(job); $("job-logbox").open = true; loadList(); panel.scrollIntoView({ behavior: "smooth", block: "nearest" }); refresh(); })
+        .catch(function (e) { showError(e.message); refresh(); });
+    });
+    $("job-cancel").addEventListener("click", function () {
+      if (!current) return;
+      api("/api/jobs/" + current.id + "/cancel", { method: "POST" }).then(renderJob).catch(function (e) { showError(e.message); });
+    });
+
+    function watch(job) {
+      panel.hidden = false;
+      renderJob(job);
+      if (timer) clearInterval(timer);
+      if (isFinal(job.status)) return;
+      timer = setInterval(function () {
+        api("/api/jobs/" + current.id + "?tail=150").then(function (j) {
+          renderJob(j);
+          if (isFinal(j.status)) { clearInterval(timer); timer = null; loadList(); refresh(); }
+        }).catch(function () {});
+      }, 1500);
+    }
+    function renderJob(j) {
+      current = j;
+      var st = $("job-status"); st.textContent = j.status; st.className = "badge " + j.status;
+      $("job-title").textContent = j.name + " · " + what(j);
+      var phase = j.status === "queued" ? (j.queue_position > 1 ? "waiting — " + (j.queue_position - 1) + " run(s) ahead" : "waiting for the previous run to finish")
+                : j.phase ? j.phase : (j.status === "running" ? "starting" : "");
+      var agents = j.agents_done ? " · " + j.agents_done + " agent call" + (j.agents_done === 1 ? "" : "s") + (j.agents_failed ? " (" + j.agents_failed + " failed)" : "") : "";
+      $("job-phase").textContent = phase ? phase + agents + (j.cost_usd ? " · $" + j.cost_usd.toFixed(2) : "") : "";
+      $("job-elapsed").textContent = j.started ? mmss((j.finished || Date.now() / 1000) - j.started) : "";
+      $("job-cancel").hidden = isFinal(j.status);
+      var log = $("job-log"), atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+      log.textContent = j.log || "";
+      if (atBottom) log.scrollTop = log.scrollHeight;
+      var res = $("job-result"); res.innerHTML = "";
+      if (j.page_url) { var a = el("a", "btn primary", "Open the study page →"); a.href = j.page_url; res.appendChild(a); }
+      if (j.status === "done") res.appendChild(el("span", null, j.page_url ? "Done. Reload this page to see it in the library." : "Finished, but no page was written — see the log."));
+      else if (j.status === "failed" || j.status === "cancelled") res.appendChild(el("span", "err", j.error || "The run did not finish."));
+      res.hidden = !res.childNodes.length;
+    }
+    function loadList() {
+      api("/api/jobs").then(function (r) {
+        var js = r.jobs || [];
+        jobs.hidden = !js.length; jobList.innerHTML = "";
+        js.slice(0, 8).forEach(function (j) {
+          var li = el("li");
+          li.appendChild(el("span", "badge " + j.status, j.status));
+          li.appendChild(el("span", "name", j.name));
+          li.appendChild(el("span", "what", what(j)));
+          li.appendChild(el("span", "when", ago(j.created)));
+          if (j.page_url) { var a = el("a", "open", "open page"); a.href = j.page_url; li.appendChild(a); }
+          var b = el("button", "link open", isFinal(j.status) ? "log" : "watch"); b.type = "button";
+          b.addEventListener("click", function () { api("/api/jobs/" + j.id + "?tail=150").then(function (full) { watch(full); $("job-logbox").open = true; panel.scrollIntoView({ behavior: "smooth", block: "nearest" }); }); });
+          li.appendChild(b);
+          jobList.appendChild(li);
+        });
+        var live = js.filter(function (j) { return !isFinal(j.status); });
+        if (live.length && !current) api("/api/jobs/" + live[0].id + "?tail=150").then(watch).catch(function () {});
+        if (live.length && !listTimer) listTimer = setInterval(loadList, 5000);
+        if (!live.length && listTimer) { clearInterval(listTimer); listTimer = null; }
+      }).catch(function () {});
+    }
+
+    // ---- is the server there?
+    function offline() { online = false; $("upload-offline").hidden = false; drop.classList.add("disabled"); restoreOpts(); applyType(); }
+    if (location.protocol === "file:") { offline(); return; }
+    api("/api/health").then(function (h) {
+      online = true; adapterName = h.adapter || "";
+      $("upload-offline").hidden = true; drop.classList.remove("disabled");
+      adapterSel.innerHTML = "";
+      adapterSel.appendChild(el("option", null, "default (" + adapterName + ")")).value = "";
+      (h.profiles || []).forEach(function (p) { if (p !== adapterName) adapterSel.appendChild(el("option", null, p)).value = p; });
+      restoreOpts(); applyType(); loadList();
+    }).catch(offline);
+  }
+
   function init() {
     applyHljsTheme();
     renderMath();
@@ -675,6 +904,7 @@
     setupKeys();
     setupConceptGraphs();
     setupRecall();
+    setupUpload();
     renderMermaid().then(function () {
       window.__learnerStats = stats;
       window.__learnerReady = true;

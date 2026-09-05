@@ -4,6 +4,105 @@
   <h1>Learner</h1>
   <p>Study pages generated from papers and textbook chapters — concepts explained, examples worked, claims checked.</p>
 </header>
+
+<section class="upload" id="upload" aria-labelledby="upload-title">
+  <h2 id="upload-title">New study page</h2>
+  <p class="upload-offline" id="upload-offline" hidden>Uploads need the local server. In a terminal run
+    <code>uv run harness serve</code> and open <a href="http://127.0.0.1:8765/">http://127.0.0.1:8765/</a> — this page, but live.</p>
+
+  <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload a PDF">
+    <svg class="dz-icon" viewBox="0 0 64 64" width="72" height="72" aria-hidden="true" focusable="false">
+      <path d="M20 44H16a12 12 0 0 1-1.6-23.9A16 16 0 0 1 45.5 16 12 12 0 0 1 48 44h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M32 54V28m0 0-9 9m9-9 9 9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div class="dz-title">Drop a PDF here, or click to choose</div>
+    <div class="dz-sub">A paper or a textbook. It stays on this machine.</div>
+    <input type="file" id="pdf-input" accept=".pdf,application/pdf" hidden>
+  </div>
+  <div class="dz-file" id="dz-file" hidden>
+    <span class="dz-name" id="dz-name"></span><span class="dz-meta" id="dz-meta"></span>
+    <button class="btn" type="button" id="dz-clear">Change file</button>
+  </div>
+  <p class="upload-error" id="upload-error" role="alert" hidden></p>
+
+  <form class="upload-form" id="upload-form" autocomplete="off">
+    <fieldset class="opt-group">
+      <legend>What is it? <button type="button" class="info" data-tip="A paper is one article, usually 5–30 pages, studied as a whole. A book is a textbook: you study one chapter (or a page range) at a time and the chapters collect under one title." aria-label="What is the difference between a paper and a book?">i</button></legend>
+      <div class="segmented" role="radiogroup" aria-label="Document type">
+        <label><input type="radio" name="type" value="paper" checked><span>Paper</span></label>
+        <label><input type="radio" name="type" value="book"><span>Book chapter</span></label>
+      </div>
+      <div class="book-only" id="book-fields" hidden>
+        <label class="field"><span>Chapter</span>
+          <select id="chapter-select" name="chapter"><option value="">Upload the book first</option></select></label>
+        <label class="field"><span>or pages</span>
+          <input id="pages-input" name="pages" type="text" inputmode="numeric" placeholder="e.g. 23-70" size="10"></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="opt-group">
+      <legend>How deep? <button type="button" class="info" data-tip="Depth is how many agents work on the page and how much of it is independently checked. More depth means a slower, more expensive, more trustworthy page." aria-label="What does depth mean?">i</button></legend>
+      <div class="depth-cards" role="radiogroup" aria-label="Depth">
+      {% for d in depths %}
+        <label class="depth-card">
+          <input type="radio" name="depth" value="{{ d.key }}"{% if d.key == 'standard' %} checked{% endif %}>
+          <span class="dc-body"><span class="dc-head"><span class="dc-name">{{ d.label }}</span><span class="dc-tag">{{ d.tag }}</span></span>
+          <span class="dc-blurb">{{ d.blurb }}</span></span>
+        </label>
+      {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset class="opt-group">
+      <legend>What the page includes <button type="button" class="info" data-tip="Every block is optional. The first two are written by an extra agent each; the rest are always produced and simply shown or hidden — you can flip those later from the terminal without re-running anything." aria-label="About these options">i</button></legend>
+      <div class="toggles" id="toggles">
+      {% for t in catalog %}
+        <div class="toggle" data-for="{{ t.applies_to | join(' ') }}">
+          <label class="switch">
+            <input type="checkbox" name="block" value="{{ t.key }}" data-default="{{ '1' if t.default else '0' }}"{% if t.default %} checked{% endif %}>
+            <span class="track" aria-hidden="true"><span class="knob"></span></span>
+            <span class="lbl">{{ t.label }}{% if t.note %} <small>{{ t.note }}</small>{% endif %}</span>
+          </label>
+          <button type="button" class="info" data-tip="{{ t.blurb }}" aria-label="What is {{ t.label }}?">i</button>
+        </div>
+      {% endfor %}
+      </div>
+    </fieldset>
+
+    <details class="advanced">
+      <summary>Advanced</summary>
+      <div class="advanced-body">
+        <label class="field"><span>Agent harness <button type="button" class="info" data-tip="Which AI tool runs the agents — the profiles in learner.toml. Leave it on the default unless you set another one up." aria-label="What is an agent harness?">i</button></span>
+          <select id="adapter-select" name="adapter"><option value="">default</option></select></label>
+        <label class="check"><input type="checkbox" name="resume" id="resume-input"> Resume the last run of this file
+          <button type="button" class="info" data-tip="If an earlier run of the same file stopped halfway, reuse everything it already finished instead of paying for it again." aria-label="What does resume do?">i</button></label>
+      </div>
+    </details>
+
+    <div class="upload-actions">
+      <button class="btn primary big" type="submit" id="generate-btn" disabled>Generate study page</button>
+      <span class="upload-hint" id="upload-hint">Choose a PDF to begin.</span>
+    </div>
+  </form>
+
+  <div class="job" id="job-panel" hidden>
+    <div class="job-head">
+      <span class="badge" id="job-status">queued</span>
+      <span class="job-title" id="job-title"></span>
+      <span class="job-phase" id="job-phase"></span>
+      <span class="job-elapsed" id="job-elapsed"></span>
+      <button class="btn" type="button" id="job-cancel" hidden>Stop</button>
+    </div>
+    <div class="job-result" id="job-result" hidden></div>
+    <details class="job-logbox" id="job-logbox"><summary>Log</summary><pre class="job-log" id="job-log"></pre></details>
+  </div>
+
+  <div class="jobs" id="jobs" hidden>
+    <h3>Recent runs</h3>
+    <ul class="job-list" id="job-list"></ul>
+  </div>
+</section>
+
 <h2 id="papers">Papers</h2>
 {% if papers %}
 <ul class="entries">
@@ -15,7 +114,7 @@
 </li>
 {% endfor %}
 </ul>
-{% else %}<p class="empty">No papers yet — drop a PDF into <code>paper/</code> and run <code>/paper &lt;file.pdf&gt;</code>.</p>{% endif %}
+{% else %}<p class="empty">No papers yet — upload one above, or drop a PDF into <code>paper/</code> and run <code>/paper &lt;file.pdf&gt;</code>.</p>{% endif %}
 
 <h2 id="books">Books</h2>
 {% if books %}
@@ -30,5 +129,5 @@
 </li>
 {% endfor %}
 </ul>
-{% else %}<p class="empty">No books yet — drop a PDF into <code>book/</code> and run <code>/book &lt;file.pdf&gt; --chapter N</code>.</p>{% endif %}
+{% else %}<p class="empty">No books yet — upload one above, or drop a PDF into <code>book/</code> and run <code>/book &lt;file.pdf&gt; --chapter N</code>.</p>{% endif %}
 {% endblock %}

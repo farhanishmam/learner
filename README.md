@@ -27,7 +27,7 @@
 ```
 
 Drop a PDF in `paper/` or `book/`, run one command, and get a clean, research-article-style page that works
-offline, in light and dark mode, and tells you exactly which parts an independent checker could **not** confirm.
+offline and tells you exactly which parts an independent checker could **not** confirm.
 
 <p align="center">
   <a href="#why-this-exists">Why</a> ·
@@ -114,11 +114,6 @@ Learner is built around three rules that fix that:
   </tr>
 </table>
 
-<details>
-<summary>Dark mode</summary>
-<p align="center"><img src="docs/paper-top-dark.png" alt="Dark mode" width="900"></p>
-</details>
-
 Every page is a self-contained static site: KaTeX, highlight.js and Mermaid are vendored, so `output/` opens from
 disk with no network and drops onto any static host if you want to share your library.
 
@@ -133,6 +128,18 @@ git clone https://github.com/farhanishmam/learner.git
 cd learner
 uv sync --extra browser && uv run playwright install chromium
 ```
+
+**In the browser** (the easiest way): start the local server and use the upload panel on the home page.
+
+```bash
+uv run harness serve            # opens http://127.0.0.1:8765/
+```
+
+Drop a PDF on the big upload icon, say whether it is a paper or a book chapter (chapters are listed from the PDF's
+bookmarks), pick a depth, and switch the teaching blocks on or off — every switch has an (i) that explains, in plain
+words, what that block is for. The run's log streams into the page and the finished study page is one click away.
+
+![The upload panel](docs/upload.png)
 
 **In Claude Code:** open the folder, drop a PDF into `paper/` or `book/`, and run
 
@@ -161,6 +168,7 @@ a token.
 | `--depth deep` | Standard + two verifier lenses per card (fidelity, recompute) with a tiebreaker only when they split, two blind solvers per exercise (a third where the comparer cannot tell), deeper history research, and a completeness critic that patches gaps. |
 | `--graphs` | Adds the interactive concept map (one extra agent). On a page that already exists it *only* adds the map, no re-run. |
 | `--no-recall` | Turns off the active-recall deck. It is on by default and costs one agent (the `recaller`). |
+| `--hide a,b` | Leave blocks out: `recall` / `graphs` skip their agent; every other block (`tldr`, `prereq`, `lineage`, `walkthrough`, `results`, `limitations`, `selfcheck`, `quickcheck`, `exercises`, `diagrams`, `glossary`, `cheatsheet`, `further`, `verification`) is always generated and hidden at render time. What the upload panel's switches send. Change your mind later with `harness render <workdir> --hide …` / `--show all`, no agent involved. |
 | `--chapter N` / `--chapter "title"` / `--pages a-b` | Which part of the book to process (uses PDF bookmarks; falls back to page ranges). |
 | `--slug name` | Override the output folder name. |
 | `--force` | Re-ingest and ignore an earlier run's parts. |
@@ -315,14 +323,15 @@ uv run harness chunk     <workdir>            # reading chunks -> chunks/*.md + 
 uv run harness diagrams  <workdir>            # run plot scripts, lint mermaid/svg
 uv run harness assemble  <workdir> [--no-render]   # parts/*.json -> page.json, then recompute -> diagrams -> render -> check
 uv run harness recompute <workdir> [--only id]     # rerun worked-example scripts; list numbers the script never printed
-uv run harness render    <workdir>            # page.json -> output/…html (+ book index + home page)
+uv run harness render    <workdir> [--hide a,b|--show a,b|all]   # page.json -> output/…html (+ book index + home page); flip which blocks show
 uv run harness check     <workdir> --browser  # schema + content + html + Chromium render, screenshots in <workdir>/check/
 uv run harness graph     <workdir> [--index|--derive|--remove]   # the concept map
 uv run harness recall    <workdir> [--index|--derive|--remove]   # the active-recall deck
 uv run harness upgrade   [<workdir>] [--json|--derive|--run]     # what existing pages are missing since the harness grew
 uv run harness status    <workdir> [--json]   # what a run left on disk, and whether --resume can pick it up
 uv run harness run       <workdir> [--pipeline paper|book|graph|recall] [--depth d] [--graphs] [--no-recall] [--adapter a] [--resume] [--merge]
-uv run harness study     <pdf> [--type paper|book] [--chapter N|--pages a-b] [--depth d] [--graphs] [--no-recall] [--adapter a] [--browser]
+uv run harness study     <pdf> [--type paper|book] [--chapter N|--pages a-b] [--depth d] [--graphs] [--no-recall] [--hide a,b] [--adapter a] [--browser]
+uv run harness serve     [--port 8765] [--out output] [--no-open]   # the library + upload panel at http://127.0.0.1:8765/ (localhost only)
 uv run harness emit      [--harness claude|codex|opencode|all] [--check]
 uv run harness doctor    [--json] [--smoke]
 uv run harness fixture   paper|book --browser # render the hand-written fixture pages (design iteration)
@@ -340,7 +349,8 @@ uv run harness fixture   paper|book --browser # render the hand-written fixture 
 paper/  book/            input PDFs
 output/                  the site: index.html + assets/ + paper/<slug>/ + book/<slug>/
 work/                    cache (gitignored)
-harness/                 Python: ingest · slice · chunk · diagrams · assemble · recompute · render · check · graph · recall · upgrade,
+harness/                 Python: ingest · slice · chunk · diagrams · assemble · recompute · render · check · graph · recall · upgrade
+                         · prefs (the block catalogue + <workdir>/prefs.json) · serve (the upload panel's server),
                          schema/ (+ parts/), templates/, assets/, prompts/
 harness/agents/          one prompt per role (the source; .claude/agents and .opencode/agent are generated from it)
 harness/pipelines/       paper · book · graph · recall: the orchestration, on harness/runtime.py

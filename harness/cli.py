@@ -4,7 +4,8 @@
   slice    <workdir> --chapter N|"title" | --pages a-b
   chunk    <workdir>            split source.md / section files into reading chunks -> chunks/, chunks.json
   diagrams <workdir>            execute `plot` diagrams, lint mermaid/svg
-  render   <workdir> [--out output]   page.json -> HTML (+ book index)
+  render   <workdir> [--out output] [--hide a,b | --show a,b|all]   page.json -> HTML (+ book index); --hide/--show flip which
+                                      blocks the page shows (<workdir>/prefs.json) without re-running an agent
   check    <workdir> [--browser]      schema/html checks, optional headless render + screenshots
   graph    <workdir> [--index|--derive|--remove]   concept graph: merge parts/concept-graph.json into page.json (+ render + check),
                                       write the mapper's slim index, derive a bare graph from depends_on, or remove it
@@ -21,8 +22,10 @@
   run      <workdir> [--pipeline paper|book|graph|recall] [--depth d] [--graphs] [--no-recall] [--adapter a] [--resume] [--merge]
                                       run a pipeline's agents on any harness (learner.toml picks the adapter; the portable
                                       replacement for the Claude Code Workflow call); graph/recall + --merge also merge+render+check
-  study    <pdf> [--type paper|book] [--chapter N|--pages a-b] [--depth d] [--graphs] [--no-recall] [--adapter a] [--browser]
+  study    <pdf> [--type paper|book] [--chapter N|--pages a-b] [--depth d] [--graphs] [--no-recall] [--hide a,b] [--adapter a] [--browser]
                                       ingest -> chunk -> run -> check -> report, in one command
+  serve    [--port 8765] [--out output] [--no-open]   the library in a browser with an upload panel: pick a PDF, choose paper/book,
+                                      depth and the blocks you want, watch the run, open the page (localhost only)
   emit     [--harness claude|codex|opencode|all] [--check]   generate .claude/agents, .codex/, .opencode/ from harness/agents/*.md
   doctor   [--json] [--smoke [--adapter a]]                   which harnesses are installed and which flags they really have
 """
@@ -50,6 +53,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("diagrams"); s.add_argument("workdir")
 
     s = sub.add_parser("render"); s.add_argument("workdir"); s.add_argument("--out", default="output")
+    s.add_argument("--hide", help="comma-separated blocks to hide on this page (see `harness serve`'s form, or harness/prefs.py)")
+    s.add_argument("--show", help="comma-separated blocks to show again, or 'all'")
 
     s = sub.add_parser("check"); s.add_argument("workdir"); s.add_argument("--out", default="output")
     s.add_argument("--browser", action="store_true"); s.add_argument("--no-screenshots", action="store_true")
@@ -100,6 +105,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--no-recall", action="store_true"); s.add_argument("--adapter"); s.add_argument("--browser", action="store_true")
     s.add_argument("--force", action="store_true"); s.add_argument("--resume", action="store_true"); s.add_argument("--concurrency", type=int)
     s.add_argument("--work", default="work"); s.add_argument("--out", default="output")
+    s.add_argument("--hide", help="comma-separated blocks to leave out ('recall' / 'graphs' skip the agent; the rest are hidden at render time)")
+
+    s = sub.add_parser("serve"); s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--out", default="output"); s.add_argument("--work", default="work"); s.add_argument("--no-open", action="store_true")
 
     s = sub.add_parser("emit"); s.add_argument("--harness", choices=["claude", "codex", "opencode", "all"], default="claude")
     s.add_argument("--check", action="store_true", help="fail if any generated file is out of date")
@@ -123,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if ok else 1
     elif a.cmd == "render":
         from .render import render
+        if a.hide or a.show:
+            from . import prefs
+            hidden = prefs.update(Path(a.workdir), a.hide, a.show)
+            print(f"[render] {Path(a.workdir) / prefs.FILE}: hide {', '.join(hidden) or 'nothing'}")
         print(render(Path(a.workdir), Path(a.out)))
     elif a.cmd == "check":
         from .check import check
@@ -173,7 +186,11 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "study":
         from .study import study
         return study(a.pdf, a.type, chapter=a.chapter, pages=a.pages, slug=a.slug, depth=a.depth, graphs=a.graphs, recall=not a.no_recall,
-                     adapter=a.adapter, browser=a.browser, force=a.force, resume=a.resume, concurrency=a.concurrency, work=Path(a.work), out=Path(a.out))
+                     adapter=a.adapter, browser=a.browser, force=a.force, resume=a.resume, concurrency=a.concurrency, work=Path(a.work), out=Path(a.out),
+                     hide=a.hide)
+    elif a.cmd == "serve":
+        from .serve import serve
+        return serve(host=a.host, port=a.port, out=Path(a.out), work=Path(a.work), open_browser=not a.no_open)
     elif a.cmd == "emit":
         from .emit import run
         return run(a.harness, a.check)

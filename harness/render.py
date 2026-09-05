@@ -22,6 +22,7 @@ from mdit_py_plugins.deflist import deflist_plugin
 from mdit_py_plugins.dollarmath import dollarmath_plugin
 from mdit_py_plugins.footnote import footnote_plugin
 
+from . import prefs
 from .graph import prepare as prepare_graph
 from .ingest import slugify
 from .recall import prepare as prepare_recall
@@ -141,7 +142,10 @@ def _resolve(workdir: Path, rel: str) -> Path | None:
     return None
 
 
-def build_media(page: dict, workdir: Path, outdir: Path, valid_placements: set[str], skip: set[str] | None = None) -> tuple[dict[str, list], list]:
+def build_media(page: dict, workdir: Path, outdir: Path, valid_placements: set[str], skip: set[str] | None = None,
+                diagrams: bool = True) -> tuple[dict[str, list], list]:
+    """Figures (PDF crops) and generated diagrams keyed by placement. `diagrams=False` (prefs.json hides them) leaves the
+    figures and drops every generated diagram."""
     media: dict[str, list] = {}
     leftovers: list = []
     skip = skip or set()
@@ -166,7 +170,7 @@ def build_media(page: dict, workdir: Path, outdir: Path, valid_placements: set[s
     status = {}
     if (workdir / "diagrams.json").exists():
         status = json.loads((workdir / "diagrams.json").read_text(encoding="utf-8"))
-    for d in page.get("diagrams", []) or []:
+    for d in (page.get("diagrams", []) or []) if diagrams else []:
         st = status.get(d["id"], {})
         item = {"kind": "diagram", "id": f"diagram-{d['id']}", "dkind": d["kind"], "title": d.get("title"), "caption": d.get("caption", ""), "html": None, "error": None}
         if st and not st.get("ok", False):
@@ -217,17 +221,21 @@ def render(workdir: Path, out: Path = Path("output")) -> Path:
     sync_assets(out)
     outdir, html_path = output_paths(page, out)
     outdir.mkdir(parents=True, exist_ok=True)
-    graph = prepare_graph(page, md_to_html)
-    recall = prepare_recall(page, md_to_html)
-    media, leftovers = build_media(page, workdir, outdir, valid_placements_for(page), {"concept-map"} if graph else set())
+    show = prefs.show_map(workdir)                      # <workdir>/prefs.json: which blocks this page shows (all, by default)
+    graph = prepare_graph(page, md_to_html) if show["graphs"] else None
+    recall = prepare_recall(page, md_to_html) if show["recall"] else None
+    media, leftovers = build_media(page, workdir, outdir, valid_placements_for(page), {"concept-map"} if graph else set(), diagrams=show["diagrams"])
     ctx = {
         "page": page, "media": media, "leftovers": leftovers, "assets": "../../assets", "home": "../../index.html",
         "graph": graph, "cg_refs": {n["href"]: n["id"] for n in (graph["nodes"] if graph else []) if n["href"]},
-        "recall": recall,
-        "source_file": page["meta"].get("source_file"), "has_verification": has_verification(page),
+        "recall": recall, "show": show,
+        "source_file": page["meta"].get("source_file"), "has_verification": has_verification(page) and show["verification"],
         "source_kind": "paper" if page["type"] == "paper" else "book",
         "has_toc": True, "has_reveal": True, "is_home": False,
     }
+    hidden = [k for k, on in show.items() if not on]
+    if hidden:
+        print(f"[render] hidden by {workdir / prefs.FILE}: {', '.join(hidden)}")
     if page["type"] == "paper":
         ctx.update(title=page["meta"]["title"], kind_label="paper",
                    concept_names={c["id"]: c["name"] for c in page["concepts"]},
@@ -281,7 +289,8 @@ def _update_book_index(page: dict, outdir: Path, html_path: Path, env: Environme
 
 
 def _update_site(out: Path, env: Environment) -> None:
-    """The base site: output/index.html lists every paper and book (from the card.json each render writes)."""
+    """The base site: output/index.html lists every paper and book (from the card.json each render writes) under the
+    upload panel (`harness serve` makes it live; opened from disk it explains how)."""
     papers, books = [], []
     for c in sorted((out / "paper").glob("*/card.json")) if (out / "paper").exists() else []:
         papers.append(json.loads(c.read_text(encoding="utf-8")))
@@ -291,7 +300,18 @@ def _update_site(out: Path, env: Environment) -> None:
     books.sort(key=lambda x: (x.get("title") or "").lower())
     (out / "index.html").write_text(env.get_template("site.html").render(
         title="Learner", papers=papers, books=books, assets="assets", home="index.html", source_file=None,
+        catalog=prefs.for_form(), depths=list(prefs.DEPTHS),
         has_toc=False, has_reveal=False, is_home=True), encoding="utf-8")
+
+
+def build_site(out: Path = Path("output")) -> Path:
+    """(Re)write output/index.html + assets without touching any page — what `harness serve` does on start so the upload
+    panel exists even in a library with no pages yet."""
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    sync_assets(out)
+    _update_site(out, build_env())
+    return out / "index.html"
 
 
 def _title_of(html_file: Path) -> str | None:
