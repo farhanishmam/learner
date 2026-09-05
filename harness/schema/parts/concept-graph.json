@@ -1,0 +1,130 @@
+{
+  "type": "object",
+  "required": [
+    "summary",
+    "nodes",
+    "edges",
+    "unsure"
+  ],
+  "properties": {
+    "summary": {
+      "type": "string"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "summary",
+          "ref"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "concept",
+              "mechanism",
+              "theorem",
+              "result",
+              "problem",
+              "prerequisite"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_anchor": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "relation",
+          "kind",
+          "summary"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "depends-on",
+              "uses",
+              "part-of",
+              "produces",
+              "motivates",
+              "generalizes",
+              "proves",
+              "example-of",
+              "contrasts-with",
+              "equivalent-to",
+              "other"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "source_anchor": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "unsure": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "note"
+        ],
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "edges you could not confirm in the source (empty when none)"
+    }
+  }
+}

@@ -48,7 +48,7 @@
         },
         "tag": {
           "type": "string",
-          "description": "chNN \u2014 output file prefix"
+          "description": "chNN — output file prefix"
         },
         "domain": {
           "type": "string",
@@ -196,6 +196,10 @@
           },
           "source_anchor": {
             "type": "string"
+          },
+          "example_code": {
+            "type": "string",
+            "description": "the Python script the tutor ran for the examples; `harness recompute` reruns it and flags numbers in the text it did not print"
           }
         }
       }
@@ -299,6 +303,9 @@
     },
     "concept_graph": {
       "$ref": "common.schema.json#/$defs/concept_graph"
+    },
+    "recall": {
+      "$ref": "common.schema.json#/$defs/recall"
     },
     "figures": {
       "type": "array",

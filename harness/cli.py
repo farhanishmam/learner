@@ -8,12 +8,28 @@
   check    <workdir> [--browser]      schema/html checks, optional headless render + screenshots
   graph    <workdir> [--index|--derive|--remove]   concept graph: merge parts/concept-graph.json into page.json (+ render + check),
                                       write the mapper's slim index, derive a bare graph from depends_on, or remove it
+  recall   <workdir> [--index|--derive|--remove]   active-recall deck: merge parts/recall.json into page.json (+ render + check),
+                                      write the recaller's slim index, derive a deck from the glossary, or remove it
+  upgrade  [workdir] [--derive] [--json] [--only f,f]   what existing pages are missing since the harness grew; --derive adds
+                                      what Python can add alone (the /upgrade skill adds the rest with agents)
+  assemble <workdir> [--no-render]    parts/*.json (+ run.json, crosscut.json) -> page.json, then recompute -> diagrams -> render -> check
+  recompute <workdir> [--only id]     rerun worked_example_code / example_code and list numbers in the text the script never printed
+  status   <workdir> [--json]         what a run left in parts/ and run/ — and whether `harness run --resume` can pick it up
   fixture  paper|book [--out output]  render the bundled fixture page (design iteration)
   assets   [--out output]             (re)copy shared assets to output/assets
+
+  run      <workdir> [--pipeline paper|book|graph|recall] [--depth d] [--graphs] [--no-recall] [--adapter a] [--resume] [--merge]
+                                      run a pipeline's agents on any harness (learner.toml picks the adapter; the portable
+                                      replacement for the Claude Code Workflow call); graph/recall + --merge also merge+render+check
+  study    <pdf> [--type paper|book] [--chapter N|--pages a-b] [--depth d] [--graphs] [--no-recall] [--adapter a] [--browser]
+                                      ingest -> chunk -> run -> check -> report, in one command
+  emit     [--harness claude|codex|opencode|all] [--check]   generate .claude/agents, .codex/, .opencode/ from harness/agents/*.md
+  doctor   [--json] [--smoke [--adapter a]]                   which harnesses are installed and which flags they really have
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -43,12 +59,52 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("assets"); s.add_argument("--out", default="output")
 
+    s = sub.add_parser("assemble"); s.add_argument("workdir"); s.add_argument("--out", default="output")
+    s.add_argument("--no-render", action="store_true", help="only write page.json (skip recompute/diagrams/render/check)")
+
+    s = sub.add_parser("recompute"); s.add_argument("workdir"); s.add_argument("--only", help="one concept / section id")
+
+    s = sub.add_parser("status"); s.add_argument("workdir"); s.add_argument("--json", action="store_true")
+
     s = sub.add_parser("graph"); s.add_argument("workdir"); s.add_argument("--out", default="output")
     g = s.add_mutually_exclusive_group()
     g.add_argument("--index", action="store_true", help="write <workdir>/graph-index.json for the mapper agent")
     g.add_argument("--derive", action="store_true", help="papers: build a bare graph from concepts[].depends_on")
     g.add_argument("--remove", action="store_true", help="drop concept_graph from page.json")
     s.add_argument("--no-render", action="store_true", help="only touch page.json")
+
+    s = sub.add_parser("recall"); s.add_argument("workdir"); s.add_argument("--out", default="output")
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--index", action="store_true", help="write <workdir>/recall-index.json for the recaller agent")
+    g.add_argument("--derive", action="store_true", help="build a deck from the glossary / self-check questions")
+    g.add_argument("--remove", action="store_true", help="drop recall from page.json")
+    s.add_argument("--no-render", action="store_true", help="only touch page.json")
+
+    s = sub.add_parser("upgrade"); s.add_argument("workdir", nargs="?"); s.add_argument("--out", default="output")
+    s.add_argument("--run", action="store_true", help="add every missing feature with agents via the portable runtime (index -> run -> merge)")
+    s.add_argument("--adapter", help="with --run: which learner.toml profile runs the agents")
+    s.add_argument("--work", default="work", help="where to look for pages when no workdir is given")
+    s.add_argument("--only", help="comma-separated feature names (see the report for what exists)")
+    s.add_argument("--derive", action="store_true", help="add every missing feature that has a mechanical fallback")
+    s.add_argument("--json", action="store_true", help="print the plan as JSON (what the /upgrade skill reads)")
+
+    s = sub.add_parser("run"); s.add_argument("workdir"); s.add_argument("--pipeline", choices=["paper", "book", "graph", "recall"])
+    s.add_argument("--depth", choices=["quick", "standard", "deep"], default="standard"); s.add_argument("--graphs", action="store_true")
+    s.add_argument("--no-recall", action="store_true"); s.add_argument("--adapter"); s.add_argument("--concurrency", type=int)
+    s.add_argument("--resume", action="store_true", help="replay cached results for unchanged calls from <workdir>/run/")
+    s.add_argument("--progress", choices=["text", "json", "none"], default="text"); s.add_argument("--merge", action="store_true")
+    s.add_argument("--out", default="output")
+
+    s = sub.add_parser("study"); s.add_argument("pdf"); s.add_argument("--type", choices=["paper", "book"]); s.add_argument("--chapter"); s.add_argument("--pages")
+    s.add_argument("--slug"); s.add_argument("--depth", choices=["quick", "standard", "deep"], default="standard"); s.add_argument("--graphs", action="store_true")
+    s.add_argument("--no-recall", action="store_true"); s.add_argument("--adapter"); s.add_argument("--browser", action="store_true")
+    s.add_argument("--force", action="store_true"); s.add_argument("--resume", action="store_true"); s.add_argument("--concurrency", type=int)
+    s.add_argument("--work", default="work"); s.add_argument("--out", default="output")
+
+    s = sub.add_parser("emit"); s.add_argument("--harness", choices=["claude", "codex", "opencode", "all"], default="claude")
+    s.add_argument("--check", action="store_true", help="fail if any generated file is out of date")
+
+    s = sub.add_parser("doctor"); s.add_argument("--json", action="store_true"); s.add_argument("--smoke", action="store_true"); s.add_argument("--adapter")
 
     a = p.parse_args(argv)
     if a.cmd == "ingest":
@@ -74,18 +130,31 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "fixture":
         from .render import render_fixture
         from .check import check
+        from .recompute import recompute
         wd = render_fixture(a.kind, Path(a.out))
+        recompute(wd)
         return 0 if check(wd, Path(a.out), browser=a.browser, screenshots=True) else 1
     elif a.cmd == "assets":
         from .render import sync_assets
         print(sync_assets(Path(a.out)))
-    elif a.cmd == "graph":
-        from . import graph
+    elif a.cmd == "assemble":
+        from .assemble import assemble
+        return 0 if assemble(Path(a.workdir), Path(a.out), render_after=not a.no_render) else 1
+    elif a.cmd == "recompute":
+        from .recompute import recompute
+        rep = recompute(Path(a.workdir), a.only)
+        return 0 if all(r.get("ok", True) for r in rep.values()) else 1
+    elif a.cmd == "status":
+        from .status import run
+        return run(a.workdir, a.json)
+    elif a.cmd in ("graph", "recall"):
+        from . import graph, recall
+        mod = graph if a.cmd == "graph" else recall
         wd = Path(a.workdir)
         if a.index:
-            graph.write_index(wd)
+            mod.write_index(wd)
             return 0
-        ok = graph.derive(wd) if a.derive else graph.remove(wd) if a.remove else graph.merge(wd)
+        ok = mod.derive(wd) if a.derive else mod.remove(wd) if a.remove else mod.merge(wd)
         if not ok:
             return 1
         if not a.no_render:
@@ -93,6 +162,33 @@ def main(argv: list[str] | None = None) -> int:
             from .check import check
             render(wd, Path(a.out))
             return 0 if check(wd, Path(a.out)) else 1
+    elif a.cmd == "upgrade":
+        from .upgrade import run
+        return run(a.workdir, [x.strip() for x in a.only.split(",")] if a.only else None,
+                   a.derive, a.json, Path(a.out), Path(a.work), do_run=a.run, adapter=a.adapter)
+    elif a.cmd == "run":
+        from .study import run_cmd
+        return run_cmd(Path(a.workdir), a.pipeline, merge=a.merge, out=Path(a.out), depth=a.depth, graphs=a.graphs, recall=not a.no_recall,
+                       adapter=a.adapter, concurrency=a.concurrency, resume=a.resume, progress=a.progress)
+    elif a.cmd == "study":
+        from .study import study
+        return study(a.pdf, a.type, chapter=a.chapter, pages=a.pages, slug=a.slug, depth=a.depth, graphs=a.graphs, recall=not a.no_recall,
+                     adapter=a.adapter, browser=a.browser, force=a.force, resume=a.resume, concurrency=a.concurrency, work=Path(a.work), out=Path(a.out))
+    elif a.cmd == "emit":
+        from .emit import run
+        return run(a.harness, a.check)
+    elif a.cmd == "doctor":
+        from . import config
+        from .doctor import print_report, report, smoke
+        cfg = config.load()
+        if a.smoke:
+            return smoke(cfg, a.adapter)
+        rep = report(cfg)
+        if a.json:
+            print(json.dumps(rep, indent=2))
+        else:
+            print_report(rep)
+        return 0
     return 0
 
 

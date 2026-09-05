@@ -18,6 +18,10 @@ Skills (`.claude/skills/paper`, `.claude/skills/book`) are the entry points; `.c
 
 Rejected: standalone Agent-SDK script (re-implements orchestration, loses `/paper` UX); one giant prompt (quality collapses on long docs, no verification).
 
+*Revised 2026-09-04 (gameplan.md):* the orchestration now lives in `harness/pipelines/*.py` on a small Python runtime with the same
+four primitives, so the identical DAG runs on Claude Code (headless), Codex CLI, OpenCode, the Anthropic SDK or a mock. The
+`/paper` UX is unchanged; `.claude/workflows/*.js` is frozen as the parity oracle the tests compare the port against.
+
 ### 1.2 Who writes the HTML → **the renderer, never the agents**
 Agents emit `page.json` (structure) + Markdown (prose). One JSON schema per document type (§4.3). Benefits: one place for UI, restyle every page at once, schema validation catches missing parts, tokens go to content.
 
@@ -109,6 +113,8 @@ via the toggle.
 | Extracted figures from the PDF, placed next to the concept they illustrate | ✅ | ✅ | badge: "from the paper, Fig. 2, p. 5" |
 | Claude-drawn diagrams (mermaid / svg / plot) | ✅ | ✅ | badge: "generated" |
 | Interactive concept map — click a node (what it is) or an arrow (how they connect) | ✅ | ✅ | `--graphs`; `mapper` agent + `harness graph` |
+| **Active-recall deck** — one prompt at a time, answer from memory, self-grade; Leitner spacing in `localStorage` | ✅ | ✅ | on by default (`--no-recall`); `recaller` agent + `harness recall` |
+| **Upgrading existing pages** — add a block the harness grew without re-running the pipeline | ✅ | ✅ | `harness upgrade` + `/upgrade` |
 | Results decoded: what each table claims, how to read it, what to be skeptical of | ✅ | — | |
 | Limitations + what later work fixed | ✅ | — | |
 | Analogy per subsection (mandatory) | — | ✅ | |
@@ -121,7 +127,7 @@ via the toggle.
 | "What breaks if you remove X" ablation box | ✅ | — | `deep` only |
 | Further reading with *why* | ✅ | ✅ | |
 | Progress in `localStorage` (revealed / marked-done) | ✅ | ✅ | |
-| Flashcards export (Anki CSV) | later | later | |
+| Flashcards export (Anki CSV) | later | later | the `recall` deck is the export source |
 
 ---
 
@@ -407,6 +413,8 @@ return agent(assemblePrompt({ spine, concepts, lineage, walkthrough, results }),
 | `solver` | problem → solution, blind | sees only the problem; executes code when it can |
 | `verifier` | refute mode | "default to *problem found* when uncertain"; recompute; check coverage; resolve sources |
 | `assembler` | merge → `page.json` | dedupe glossary; order by dependencies; keep every flag visible |
+| `mapper` | cards → concept graph | edges carry the explanation; never invent a link the cards do not support |
+| `recaller` | cards → recall deck | retrieval not recognition; one fact per card; answer ≤ 60 words; never repeat the self-check |
 
 ### 6.4 Agent counts (measured by dry-run, 8 concepts / 9 sections / 8 exercises)
 
@@ -414,10 +422,14 @@ return agent(assemblePrompt({ spine, concepts, lineage, walkthrough, results }),
 |---|---|---|
 | quick | 3 | 5 |
 | standard | **25** (was 37) | **40** (was 81) |
-| deep | **42** (was 54) | **77** (was 164) |
+| deep | **34** (was 54, then 42) | **57** (was 164, then 77) |
 
-`--graphs` adds exactly one agent (the `mapper`, via `graph-pipeline`) in standard / deep; in quick the single writer produces the graph itself.
-Adding a map to an existing page costs that one agent plus `harness graph` (deterministic).
+Pinned by `tests/test_parity.py` against the mock runtime. The 2026-09-04 drop at `deep` comes from verification becoming two
+lenses (fidelity, recompute) per card / section with a tiebreaker only on a split (3 → ~2 verifiers), and from two blind
+solvers per exercise with a third only where the comparer says `unclear` (3 → ~2). `--graphs` and the recall deck each
+add exactly one agent (`mapper`, `recaller`) **after assembly**, through the same index → agent → merge path `/upgrade`
+uses; the pipelines no longer spawn them (the quick writer still produces both inline). So a standard paper run is 25 + 1
+(+1 with `--graphs`), a standard chapter 40 + 1 (+1).
 
 ### 6.5 Optimisations (§1.14) — where the savings come from
 
@@ -429,7 +441,17 @@ Adding a map to an existing page costs that one agent plus `harness graph` (dete
 | **Slim prompts** — the assembler is given parts-file *paths* + the verification flag table, not every card inline | ~50k chars of inline JSON | ~3k chars | Agents already write `parts/*.json`; the assembler reads what it needs. Flags stay inline because they originate in the run, not in a file. Trade-off: if an agent fails to write its parts file the assembler must report it rather than invent content — it is instructed to do exactly that. |
 | **Effort tiering** — `high` on explainers/tutors/solvers/exercise-writer/assembler, `medium` on verifiers/diagrammers, `low` on noters | uniform | tiered | Effort is spent where reasoning quality changes the page. |
 
-Untouched on purpose: one explainer per concept, one tutor per subsection, one verifier per card/section, one blind solver per exercise (×3 in deep), historian web-checking, the revise-and-recheck loop.
+| **Deterministic assembly** (2026-09-04) — `harness assemble` stitches `parts/*.json` into `page.json`; the assembler agent authors only `parts/crosscut.json` (glossary, self-check, cheat sheet, further reading, lineage timeline) and copies the run's facts into `parts/run.json` | one agent re-read ~350 KB of parts and re-emitted a ~400 KB page.json, then looped render/check up to 4× | the agent writes ~10 KB; Python copies the rest byte for byte | Nothing an agent wrote is retyped, so cards cannot drift in the copy; a missing part is a flag, not a hole; fixes go to the part at fault and assemble reruns. |
+| **Mechanical recompute** — cards carry `worked_example_code` / `example_code`; `harness recompute` reruns it and lists every computed-looking number the script never printed | every verifier (×3 in deep) re-derived every number by hand | the script runs for free; the verifier reads the report and spends its effort on fidelity | The numbers are checked *more* often (every assemble, every check), and the check is repeatable. |
+| **Lenses + tiebreaker instead of 3 votes** (deep) — fidelity and recompute verifiers in parallel; a third only when they split | 3 identical verifiers per card / section | 2, occasionally 3 | The 2-of-3 rule only ever needed the third vote on a split; the lenses catch different failure modes (perspective-diverse verify). Same for blind solvers: 2, a third only on `unclear`. |
+| **Early diagrams** — one diagrammer per batch of 4 cards, launched the moment that batch is verified | a barrier on the slowest card before any diagram | no barrier | Wall-clock only; same agent count. |
+| **Word budget** — cards ≤ 1,200 words, sections ≤ 2,000 (`check` warns above 1,600 / 2,600) | measured cards ran 2,400–3,500 words | bounded | Every verifier, diagrammer and the recaller re-reads what the explainer wrote; a shorter card is also a better card (the prompt already asked for 4–8 minutes). |
+| **Per-role format files** — `content-format.md` (core) + one file per block; each role reads only what it produces | every agent read the whole 12 KB format | ~5 KB + the role's block | Same rules, read by the roles that need them. |
+| **Deck and map after assembly** — `recall-pipeline` / `graph-pipeline` run on the finished page (the `/upgrade` path) | two index builders (JS inline vs Python) that had drifted; the deck written before `self_check` existed | one code path | The recaller now sees the real `self_check` and glossary; one implementation to maintain. |
+| **Tier moves** — the comparer, the post-revision recheck on `mid` | frontier | mid | Comparing two answers against a named result, or confirming a fix against a named issue list, is not where reasoning quality changes the page. |
+
+Untouched on purpose: one explainer per concept, one tutor per subsection, one verifier per card/section (two lenses in deep), one blind solver per exercise (two in deep), historian web-checking, the revise-and-recheck loop.
+Also fixed while measuring: a verifier that returned nothing used to count as a pass (now a flag); an explainer / tutor that returns nothing is retried once and the missing unit is flagged on the page; the `noter` and `mapper` roles could not write the files their prompts named.
 
 ---
 
@@ -443,7 +465,7 @@ Untouched on purpose: one explainer per concept, one tutor per subsection, one v
 **Paper**
 - Every concept card has a worked example with concrete inputs and all intermediate steps, reproduced by the verifier.
 - Every lineage entry has `confidence` + `source`; `unconfirmed` entries carry the "verify" badge.
-- 5–8 self-check questions, answers hidden.
+- 5–8 self-check questions, answers hidden; a recall deck of 10–25 cards, every concept card covered by at least one, no card repeating a self-check question.
 - Verifier: 0 unresolved contradictions with the source.
 
 **Book**
@@ -501,7 +523,7 @@ Remaining before M0: drop one sample paper PDF and one sample book PDF (ideally 
 
 ---
 
-## 11. Implementation status (2026-08-26)
+## 11. Implementation status (2026-08-26, updated 2026-09-04)
 
 | Milestone | Status | Notes |
 |---|---|---|
@@ -512,10 +534,28 @@ Remaining before M0: drop one sample paper PDF and one sample book PDF (ideally 
 | M4 `/book` skill + quick mode | ✅ (code) | same shape with slice; render/check exercised with fixture content in a real chapter workdir |
 | M5 standard mode | ✅ (code) | ten agents in `.claude/agents/` (incl. `noter`); both pipelines: Notes → spine → per-concept/section explain → verify → revise → batched diagrams; historian WebSearch; blind solver + batched compare; assembler renders + checks. **Optimised (§6.5): 81 → 40 agents for a book chapter, 37 → 25 for a paper**, verified by dry-run against a mock agent runtime |
 | M6 deep mode | ✅ (code) | 3-vote verification, deeper history research, completeness critic + patch round |
-| M7 polish | ⬜ | `--inline` single-file export, Anki export, batch runner not started; progress persistence, home page, book index, prev/next **are** done |
+| M7 polish | 🟡 | **Active recall** (`recall` block, `recaller` agent, `harness recall`, spaced practice widget) and the **upgrade path** (`harness upgrade` + `/upgrade`: add a newly-built block to a page that already exists, one agent per block) are done. `--inline` single-file export, Anki/CSV export of the deck and the batch runner are not started; progress persistence, home page, book index, prev/next **are** done |
 
-**Not yet exercised with real agents.** A quick-mode end-to-end run on the sample paper was launched but the
+| Portability (gameplan P0–P5) | ✅ code | `harness/runtime.py` + `adapters/{claude,command,api,mock}.py` + `pipelines/*.py` (ports of the JS), `learner.toml`, `harness emit/doctor/study/run`, `upgrade --run`. **Parity tests green** (48): agent counts 3/25/42 and 5/40/77 reproduced under the mock, tiers per call, every prompt byte-for-byte vs the JS via Node, schema parts identical. Claude adapter verified end to end by `doctor --smoke`; Codex / OpenCode / Gemini profiles and the `api` adapter written but not yet exercised (not installed here). Golden real-run parity (P3 exit) still to do. |
+
+The *Attention Is All You Need* page has since been upgraded in place with a mapper-written concept map (10 nodes,
+14 edges) and a recaller-written deck (20 cards) — `check --browser` clean at 0 errors, 0 warnings — which is the
+`/upgrade` path exercised on a real page.
+
+**The full pipelines are still not exercised with real agents.** A quick-mode end-to-end run on the sample paper was launched but the
 subagent was terminated by the account's session limit before writing `page.json`. The first real runs are therefore
 still to do: `/paper attention-is-all-you-need.pdf --depth quick`, then `standard`, then
 `/book mathematics-for-machine-learning.pdf --chapter 2`. Expect prompt tuning after the first run (that is normal);
 the harness surfaces every schema/diagram/render failure so the assembler can fix it in-loop.
+
+**2026-09-04 — workflow evaluation, optimisations landed.** The one real `deep` run on disk (the learning-mechanics paper) was
+killed by usage limits after ~55 agents, 30 of them verifiers; its assembler would have had to re-emit a 397 KB page.json by
+hand. Every item of that evaluation is now in: deterministic `harness assemble` (+ `parts/crosscut.json` / `parts/run.json`),
+`harness recompute` with `worked_example_code` / `example_code`, `harness status`, lenses + tiebreaker at `deep`, one retry for
+a dead explainer / tutor, dead-verifier = flag, missing concepts flagged, early diagram batches, deck and map after assembly (one
+code path with `/upgrade`), the tutor no longer handed notes it re-reads anyway, per-role format files, word budgets with `check`
+warnings, `write` capability for every role that writes a parts file, mid-tier comparer and recheck, per-phase output-token
+logging in the JS. Counts: paper 3 / 25 / 34, book 5 / 40 / 57 (§6.4), pinned by the tests; JS and Python pipelines stay
+byte-for-byte on every prompt. Not done, deliberately: no real end-to-end run was launched (it costs a full pipeline), so the
+first `standard` run after this change should be watched for prompt tuning — `harness assemble` and `recompute` are unit-tested
+on both fixtures and on the interrupted run's parts.

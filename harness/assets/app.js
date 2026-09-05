@@ -27,7 +27,7 @@
   window.__learnerSetTheme = setTheme;
 
   // ---------- KaTeX ----------
-  var stats = { katexErrors: 0, mermaidErrors: 0, katex: 0, mermaid: 0, graph: null };
+  var stats = { katexErrors: 0, mermaidErrors: 0, katex: 0, mermaid: 0, graph: null, recall: null };
   function renderMath(root) {
     if (typeof katex === "undefined") return;
     var nodes = (root || document).querySelectorAll(".katex-src");
@@ -471,6 +471,200 @@
     });
   }
 
+
+  // ---------- active recall (spaced practice deck) ----------
+  // The deck is the server-rendered <ol class="recall-list"> (so it prints and works without JS). This turns it into
+  // one-card-at-a-time retrieval practice: prompt first, answer only after you commit, then you grade yourself.
+  // Scheduling is Leitner boxes in localStorage — per browser, never sent anywhere.
+  var RECALL_DAYS = [0, 1, 3, 7, 21];      // box -> days before the card comes back
+  var RECALL_RESTING = 3;                  // from this box on, a card is resting (a week or more away)
+  var RECALL_RETRY = 2;                    // how often one card may come back inside a single session
+  var DAY_MS = 86400000;
+
+  function RecallDeck(box) {
+    var stage = box.querySelector(".recall-stage"), list = box.querySelector(".recall-list");
+    var fill = box.querySelector(".recall-fill"), counts = box.querySelector(".recall-counts");
+    if (!stage || !list) return null;
+    var cards = Array.prototype.slice.call(list.querySelectorAll(".recall-card")).map(function (li) {
+      var hint = li.querySelector(":scope > details.reveal.hint"), ans = li.querySelector(":scope > details.reveal:not(.hint)");
+      return {
+        id: li.id.replace(/^rc-/, ""), kind: li.getAttribute("data-kind") || "why",
+        kindLabel: (li.querySelector(".rc-kind") || {}).textContent || "",
+        prompt: li.querySelector(".rc-prompt"), where: li.querySelector(".rc-where"),
+        hint: hint ? hint.querySelector(".reveal-body") : null,          // an answer may itself contain a :::hidden reveal
+        answer: ans ? ans.querySelector(".reveal-body") : null
+      };
+    }).filter(function (c) { return c.id && c.prompt && c.answer; });
+    if (!cards.length) return null;
+
+    var KEY = PAGE_KEY + ":recall", prog = {};
+    try { prog = JSON.parse(lsGet(KEY) || "{}") || {}; } catch (e) { prog = {}; }
+    var order = cards.slice().sort(function (a, b) { return hash(a.id) - hash(b.id); });   // stable interleave, not source order
+    var queue = [], at = 0, shown = false, tries = {}, right = 0, seen = 0, practising = false;
+
+    function hash(s) { var h = 2166136261, i; for (i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; } return h; }
+    function save() { lsSet(KEY, JSON.stringify(prog)); }
+    function buckets() {
+      var now = Date.now(), due = [], fresh = [], resting = [], next = Infinity;
+      order.forEach(function (c) {
+        var p = prog[c.id];
+        if (!p) fresh.push(c);
+        else if ((p.d || 0) <= now) due.push(c);
+        else { resting.push(c); next = Math.min(next, p.d); }
+      });
+      due.sort(function (a, b) { return (prog[a.id].d || 0) - (prog[b.id].d || 0); });
+      return { due: due, fresh: fresh, resting: resting, next: next };
+    }
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    function btn(cls, text, onClick) { var b = el("button", "btn " + cls, text); b.type = "button"; b.addEventListener("click", onClick); return b; }
+    function updateMeter() {
+      var rest = 0;
+      cards.forEach(function (c) { if (prog[c.id] && prog[c.id].b >= RECALL_RESTING) rest++; });
+      if (fill) fill.style.width = Math.round(100 * rest / cards.length) + "%";
+      if (counts) {
+        var b = buckets();
+        counts.textContent = cards.length + " cards · " + b.due.length + " due · " + b.fresh.length + " new · " + rest + " resting";
+        if (!b.due.length && !b.fresh.length && b.next < Infinity) counts.textContent += " · next in " + days(b.next);
+      }
+      return rest;
+    }
+    function days(ts) { var d = Math.max(0, Math.round((ts - Date.now()) / DAY_MS)); return d <= 0 ? "under a day" : d === 1 ? "1 day" : d + " days"; }
+
+    // ---- panels
+    function ready() {
+      practising = false;
+      box.setAttribute("data-state", "ready");
+      var b = buckets(), rest = updateMeter();
+      stage.textContent = "";
+      var figs = el("div", "rs-figures");
+      [["due", b.due.length, "due now"], ["new", b.fresh.length, "never seen"], ["rest", rest, "resting"]].forEach(function (f) {
+        var d = el("div", "rs-fig " + f[0]); d.appendChild(el("b", null, String(f[1]))); d.appendChild(document.createTextNode(f[2])); figs.appendChild(d);
+      });
+      stage.appendChild(el("p", "rs-lead", b.due.length + b.fresh.length
+        ? "Answer each card out loud before you reveal it. The effort of retrieving is what builds the memory — recognising the answer does not."
+        : "Nothing is due. Every card is resting" + (b.next < Infinity ? "; the next one comes back in " + days(b.next) + "." : ".")));
+      stage.appendChild(figs);
+      var act = el("div", "rs-actions");
+      act.appendChild(btn("primary", b.due.length + b.fresh.length ? "Start practice" : "Practise anyway", function () { start(true); }));
+      act.appendChild(el("span", "spacer"));
+      act.appendChild(el("span", "rs-keys", "space reveals · 1 missed · 2 hard · 3 got it"));
+      stage.appendChild(act);
+    }
+    function start(all) {
+      var b = buckets();
+      queue = b.due.concat(b.fresh);
+      if (!queue.length || all === "everything") queue = order.slice();
+      at = 0; tries = {}; right = 0; seen = 0; practising = true;
+      box.setAttribute("data-state", "practising");
+      showCard();
+    }
+    function showCard() {
+      if (at >= queue.length) return finish();
+      var c = queue[at];
+      shown = false;
+      stage.textContent = "";
+      stage.setAttribute("data-kind", c.kind);
+      var top = el("div", "rs-top");
+      top.appendChild(el("span", "rs-kind", c.kindLabel || c.kind));
+      top.appendChild(el("span", "rs-count", (at + 1) + " / " + queue.length));
+      stage.appendChild(top);
+      var prompt = c.prompt.cloneNode(true); prompt.className = "rs-prompt";
+      stage.appendChild(prompt);
+      var act = el("div", "rs-actions");
+      act.appendChild(btn("primary", "Show answer", reveal));
+      if (c.hint) act.appendChild(btn("", "Hint", function (e) {
+        var h = c.hint.cloneNode(true); h.className = "rs-hint";
+        stage.insertBefore(h, act); e.target.disabled = true;
+      }));
+      act.appendChild(el("span", "spacer"));
+      act.appendChild(btn("", "End session", finish));
+      stage.appendChild(act);
+      stage.focus();                                       // grading with the mouse must not kill the 1/2/3 keys
+    }
+    function reveal() {
+      if (shown) return;
+      shown = true;
+      var c = queue[at], act = stage.querySelector(".rs-actions");
+      var ans = el("div", "rs-answer");
+      ans.appendChild(el("div", "rs-lbl", "Answer"));
+      ans.appendChild(c.answer.cloneNode(true));
+      if (c.where) {
+        var w = el("div", "rs-where"); w.appendChild(document.createTextNode("Taught in: "));
+        w.appendChild(c.where.cloneNode(true)); ans.appendChild(w);
+      }
+      stage.insertBefore(ans, act);
+      act.textContent = "";
+      act.appendChild(btn("grade-again", "1 · Missed", function () { grade(0); }));
+      act.appendChild(btn("grade-hard", "2 · Hard", function () { grade(1); }));
+      act.appendChild(btn("grade-good", "3 · Got it", function () { grade(2); }));
+      act.appendChild(el("span", "spacer"));
+      act.appendChild(btn("", "End session", finish));
+      stage.focus();
+    }
+    function grade(g) {
+      var c = queue[at], p = prog[c.id] || { b: 0, n: 0, w: 0 }, now = Date.now();
+      tries[c.id] = (tries[c.id] || 0) + 1;
+      if (tries[c.id] === 1) { seen++; if (g === 2) right++; }
+      p.n = (p.n || 0) + 1;
+      if (g === 0) { p.b = 0; p.w = (p.w || 0) + 1; p.d = now; }
+      else if (g === 1) { p.b = Math.max(1, p.b || 1); p.d = now + DAY_MS; }
+      else { p.b = Math.min(RECALL_DAYS.length - 1, (p.b || 0) + 1); p.d = now + RECALL_DAYS[p.b] * DAY_MS; }
+      prog[c.id] = p; save(); updateMeter();
+      if (g < 2 && tries[c.id] <= RECALL_RETRY) queue.push(c);      // missed or hard: it comes back before you leave
+      at++;
+      showCard();
+    }
+    function finish() {
+      practising = false;
+      box.setAttribute("data-state", "done");
+      var rest = updateMeter(), missed = order.filter(function (c) { return tries[c.id] && prog[c.id] && prog[c.id].b === 0; });
+      stage.textContent = "";
+      stage.removeAttribute("data-kind");
+      stage.appendChild(el("p", "rs-lead", seen
+        ? "You attempted " + seen + " card" + (seen === 1 ? "" : "s") + " and got " + right + " right on the first try. What you missed is scheduled to come back first."
+        : "Nothing graded this time."));
+      var figs = el("div", "rs-figures");
+      [["due", seen, "attempted"], ["rest", right, "first-try right"], ["new", missed.length, "coming back"]].forEach(function (f) {
+        var d = el("div", "rs-fig " + f[0]); d.appendChild(el("b", null, String(f[1]))); d.appendChild(document.createTextNode(f[2])); figs.appendChild(d);
+      });
+      stage.appendChild(figs);
+      var act = el("div", "rs-actions");
+      if (missed.length) act.appendChild(btn("primary", "Practise what you missed", function () { queue = missed.slice(); at = 0; tries = {}; right = 0; seen = 0; practising = true; box.setAttribute("data-state", "practising"); showCard(); }));
+      act.appendChild(btn("", "Practise the whole deck", function () { start("everything"); }));
+      act.appendChild(el("span", "spacer"));
+      act.appendChild(btn("", "Done", ready));
+      stage.appendChild(act);
+    }
+
+    // ---- chrome
+    var browse = box.querySelector("[data-recall='browse']"), reset = box.querySelector("[data-recall='reset']");
+    function setBrowse(on) { if (browse) browse.setAttribute("aria-pressed", on ? "true" : "false"); list.hidden = !on; }
+    setBrowse(false);
+    stage.hidden = false;
+    if (browse) browse.addEventListener("click", function () { setBrowse(browse.getAttribute("aria-pressed") !== "true"); });
+    box.querySelectorAll("[data-recall='start']").forEach(function (b) { b.addEventListener("click", function () { start(true); }); });
+    if (reset) reset.addEventListener("click", function () {
+      if (reset.getAttribute("data-armed") !== "1") { reset.setAttribute("data-armed", "1"); reset.textContent = "Reset — sure?"; return; }
+      prog = {}; save(); reset.removeAttribute("data-armed"); reset.textContent = "Reset"; ready();
+    });
+    box.addEventListener("keydown", function (e) {
+      if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      if (!practising) return;
+      if (e.key === " " || e.key === "Enter") { if (!shown) { e.preventDefault(); reveal(); } }
+      else if (shown && (e.key === "1" || e.key === "2" || e.key === "3")) { e.preventDefault(); grade(+e.key - 1); }
+      else if (!shown && e.key.toLowerCase() === "h") { var h = stage.querySelector(".rs-actions .btn:not(.primary)"); if (h && h.textContent === "Hint") h.click(); }
+    });
+    ready();
+    return { cards: cards.length };
+  }
+
+  function setupRecall() {
+    document.querySelectorAll(".recall").forEach(function (box) {
+      try { var d = RecallDeck(box); if (d) stats.recall = { cards: d.cards }; }
+      catch (e) { stats.recall = { cards: 0, error: String((e && e.message) || e) }; if (window.console) console.error("recall deck:", e); }
+    });
+  }
+
   function init() {
     applyHljsTheme();
     renderMath();
@@ -480,6 +674,7 @@
     setupSpy();
     setupKeys();
     setupConceptGraphs();
+    setupRecall();
     renderMermaid().then(function () {
       window.__learnerStats = stats;
       window.__learnerReady = true;

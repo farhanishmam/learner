@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "required": [
+    "final_answer",
+    "working"
+  ],
+  "properties": {
+    "final_answer": {
+      "type": "string"
+    },
+    "working": {
+      "type": "string"
+    },
+    "ambiguity": {
+      "type": "string"
+    }
+  }
+}

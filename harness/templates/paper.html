@@ -15,6 +15,7 @@
 <li><a href="#self-check">Self-check</a></li>
 {% if p.glossary %}<li><a href="#glossary">Glossary</a></li>{% endif %}
 {% if p.cheat_sheet %}<li><a href="#cheat-sheet">Cheat sheet</a></li>{% endif %}
+{% if recall %}<li><a href="#recall">Active recall ({{ recall.cards | length }})</a></li>{% endif %}
 {% if p.further_reading %}<li><a href="#further-reading">Further reading</a></li>{% endif %}
 {% if leftovers %}<li><a href="#more-figures">More figures</a></li>{% endif %}
 {% if has_verification %}<li><a href="#verification">Verification notes</a></li>{% endif %}
@@ -144,6 +145,7 @@
 
 {% if p.glossary %}<section id="glossary"><h2>Glossary</h2>{{ m.glossary(p.glossary) }}</section>{% endif %}
 {% if p.cheat_sheet %}<section id="cheat-sheet"><h2>Cheat sheet</h2><div class="cheat">{{ p.cheat_sheet | md }}</div></section>{% endif %}
+{{ m.recall_deck(recall, 'Come back to this deck a day later, then a week later. Answer each card out loud before you reveal it.') }}
 {% if p.further_reading %}<section id="further-reading"><h2>Further reading</h2>{{ m.further(p.further_reading) }}</section>{% endif %}
 {% if leftovers %}<section id="more-figures"><h2>More figures from the paper</h2>{{ m.media(leftovers) }}</section>{% endif %}
 {{ m.verification(p.verification or {}, []) }}

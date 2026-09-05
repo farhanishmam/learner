@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "required": [
+    "agree",
+    "who_is_right",
+    "notes"
+  ],
+  "properties": {
+    "agree": {
+      "type": "boolean"
+    },
+    "who_is_right": {
+      "type": "string",
+      "enum": [
+        "both",
+        "reference",
+        "solver",
+        "neither",
+        "unclear"
+      ]
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "required": [
+    "results",
+    "limitations"
+  ],
+  "properties": {
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "claim",
+          "evidence"
+        ],
+        "properties": {
+          "claim": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "how_to_read": {
+            "type": "string"
+          },
+          "caveats": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "issue"
+        ],
+        "properties": {
+          "issue": {
+            "type": "string"
+          },
+          "later_work": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

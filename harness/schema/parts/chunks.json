@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "required": [
+    "chunks"
+  ],
+  "properties": {
+    "chunks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "file",
+          "pages"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "string"
+          },
+          "chars": {
+            "type": "integer"
+          },
+          "figures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "section_id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,90 @@
+"""learner.toml — which agent harness runs the thinking half, and how the pipelines' abstract tiers map onto it.
+
+The pipelines never name a model. They ask for a *tier* (`fast` for mechanical work such as note-taking, `mid` for
+diagramming, `frontier` for everything that changes what a page says) and an *effort* (`low` / `medium` / `high`).
+A profile in `learner.toml` resolves both for one harness. `""` means "leave it to the harness's default" — for the
+Claude Code profile that reproduces what the frozen workflows did (a call without `model:` inherits the session's).
+
+    [adapter]
+    name = "claude"            # which [profiles.<name>] runs the agents; LEARNER_ADAPTER=... or --adapter overrides
+    concurrency = 6            # concurrent agent processes (Claude Code's own runtime allowed 16)
+    timeout_s = 3600           # per agent call
+
+    [profiles.<name>]
+    kind = "claude" | "command" | "api" | "mock"     # which adapter class (harness/adapters/)
+    fast = "..."  mid = "..."  frontier = "..."      # model per tier ("" = the harness's default)
+    effort = { low = "...", medium = "...", high = "..." }   # harness values ({} = no knob: effort is emulated/recorded)
+    ...                                               # anything else is adapter-specific (see the adapter's docstring)
+"""
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_PATH = ROOT / "learner.toml"
+TIERS = ("fast", "mid", "frontier")
+EFFORTS = ("low", "medium", "high")
+
+# What you get with no learner.toml at all: Claude Code with the tiering the frozen workflows used, and the mock.
+BUILTIN_PROFILES: dict[str, dict] = {
+    "claude": {"kind": "claude", "fast": "haiku", "mid": "sonnet", "frontier": "",
+               "effort": {"low": "low", "medium": "medium", "high": "high"}},
+    "mock": {"kind": "mock"},
+}
+
+
+@dataclass(frozen=True)
+class Profile:
+    name: str
+    kind: str
+    models: dict[str, str] = field(default_factory=dict)      # tier -> model id ("" = harness default)
+    effort: dict[str, str] = field(default_factory=dict)      # low/medium/high -> harness value
+    options: dict = field(default_factory=dict)               # adapter-specific
+
+    def model_for(self, tier: str | None) -> str:
+        return self.models.get(tier, "") if tier else ""
+
+    def effort_for(self, effort: str | None) -> str:
+        return self.effort.get(effort, "") if effort else ""
+
+    @property
+    def has_effort_knob(self) -> bool:
+        return any(self.effort.values())
+
+
+@dataclass(frozen=True)
+class Config:
+    adapter: str
+    concurrency: int
+    timeout_s: int
+    profiles: dict[str, Profile]
+    path: Path | None
+
+    def profile(self, name: str | None = None) -> Profile:
+        name = name or self.adapter
+        if name not in self.profiles:
+            raise KeyError(f"no profile '{name}' in {self.path or 'the built-in defaults'} "
+                           f"(have: {', '.join(sorted(self.profiles))})")
+        return self.profiles[name]
+
+
+def _profile(name: str, raw: dict) -> Profile:
+    raw = dict(raw)
+    kind = str(raw.pop("kind", name))
+    models = {t: str(raw.pop(t, "")) for t in TIERS}
+    effort = {str(k): str(v) for k, v in dict(raw.pop("effort", {})).items()}
+    return Profile(name=name, kind=kind, models=models, effort=effort, options=raw)
+
+
+def load(path: Path | str | None = None) -> Config:
+    p = Path(path) if path else DEFAULT_PATH
+    data = tomllib.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    a = data.get("adapter", {})
+    merged = {**BUILTIN_PROFILES, **data.get("profiles", {})}
+    profiles = {n: _profile(n, r) for n, r in merged.items()}
+    return Config(adapter=os.environ.get("LEARNER_ADAPTER") or str(a.get("name", "claude")),
+                  concurrency=int(a.get("concurrency", 6)), timeout_s=int(a.get("timeout_s", 3600)),
+                  profiles=profiles, path=p if p.exists() else None)

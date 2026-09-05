@@ -24,6 +24,7 @@ from mdit_py_plugins.footnote import footnote_plugin
 
 from .graph import prepare as prepare_graph
 from .ingest import slugify
+from .recall import prepare as prepare_recall
 
 HERE = Path(__file__).resolve().parent
 CALLOUTS = {
@@ -217,10 +218,12 @@ def render(workdir: Path, out: Path = Path("output")) -> Path:
     outdir, html_path = output_paths(page, out)
     outdir.mkdir(parents=True, exist_ok=True)
     graph = prepare_graph(page, md_to_html)
+    recall = prepare_recall(page, md_to_html)
     media, leftovers = build_media(page, workdir, outdir, valid_placements_for(page), {"concept-map"} if graph else set())
     ctx = {
         "page": page, "media": media, "leftovers": leftovers, "assets": "../../assets", "home": "../../index.html",
         "graph": graph, "cg_refs": {n["href"]: n["id"] for n in (graph["nodes"] if graph else []) if n["href"]},
+        "recall": recall,
         "source_file": page["meta"].get("source_file"), "has_verification": has_verification(page),
         "source_kind": "paper" if page["type"] == "paper" else "book",
         "has_toc": True, "has_reveal": True, "is_home": False,

@@ -290,6 +290,71 @@
       }
     ]
   },
+  "recall": {
+    "intro": "Eight prompts across both sections. Say the answer before you reveal it; a card you get wrong comes straight back, a card you get right goes quiet for a week.",
+    "cards": [
+      {
+        "id": "system-def",
+        "kind": "definition",
+        "prompt": "What makes a system of equations *linear*?",
+        "answer": "Every unknown appears to the first power only, multiplied by a constant coefficient and summed — no products of unknowns, no powers, no transcendental functions.",
+        "ref": "section:2.1",
+        "source_anchor": "pp. 19–20"
+      },
+      {
+        "id": "solution-shapes",
+        "kind": "compare",
+        "prompt": "A real linear system has how many solutions, and what are the geometric pictures in $\\mathbb{R}^2$?",
+        "answer": "Exactly one of: none (parallel lines), exactly one (crossing lines), or infinitely many (coincident lines). Never two.",
+        "ref": "section:2.1"
+      },
+      {
+        "id": "matrix-form",
+        "kind": "cloze",
+        "prompt": "The compact form of a linear system is ___ , where the coefficients live in ___ and the unknowns in ___ .",
+        "answer": "$A\\mathbf{x} = \\mathbf{b}$; $A$; $\\mathbf{x}$.",
+        "ref": "section:2.1"
+      },
+      {
+        "id": "product-rule",
+        "kind": "formula",
+        "prompt": "State the entry formula for $AB$ and the shape rule it requires.",
+        "answer": "$(AB)_{ij} = \\sum_{l=1}^{n} A_{il} B_{lj}$, defined when $A$ is $m\\times n$ and $B$ is $n\\times p$; the result is $m\\times p$.",
+        "hint": "Row of the left matrix against column of the right one.",
+        "ref": "section:2.2",
+        "source_anchor": "pp. 23–24"
+      },
+      {
+        "id": "product-noncommute",
+        "kind": "predict",
+        "prompt": "Predict: for square $A$ and $B$, is $AB = BA$? Give the general answer and one way to see it.",
+        "answer": "No. Matrix multiplication is not commutative — take $A$ a rotation and $B$ a projection and the two orders send a vector to different places.",
+        "ref": "section:2.2"
+      },
+      {
+        "id": "inverse-def",
+        "kind": "definition",
+        "prompt": "Define the inverse of a square matrix, and say when it exists.",
+        "answer": "$A^{-1}$ is the matrix with $AA^{-1} = A^{-1}A = I$. It exists exactly when $A\\mathbf{x} = \\mathbf{b}$ has a unique solution for every $\\mathbf{b}$ (equivalently, when elimination produces $n$ pivots).",
+        "ref": "section:2.2",
+        "source_anchor": "pp. 24–25"
+      },
+      {
+        "id": "elimination-invariant",
+        "kind": "why",
+        "prompt": "Why do elementary row operations leave the solution set unchanged?",
+        "answer": "Each one is reversible: swapping rows, scaling a row by a non-zero constant, and adding a multiple of one row to another can all be undone, so no solution is created or lost.",
+        "ref": "section:2.1"
+      },
+      {
+        "id": "compute-inverse",
+        "kind": "compute",
+        "prompt": "How do you compute $A^{-1}$ by elimination, in one sentence?",
+        "answer": "Row-reduce the augmented matrix $[A \\mid I]$ until the left block is $I$; the right block is then $A^{-1}$.",
+        "ref": "section:2.2"
+      }
+    ]
+  },
   "figures": [
     {
       "id": "fig2-3",

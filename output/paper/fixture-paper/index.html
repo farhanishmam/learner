@@ -28,7 +28,7 @@
 <li><a href="#concept-graph">Concept map</a></li><li><a href="#lineage">Lineage</a></li><li><a href="#concepts">Concepts (3)</a>
   <ul class="toc sub"><li><a href="#concept-scaled-dot-product-attention">Scaled dot-product attention</a></li><li><a href="#concept-multi-head-attention">Multi-head attention</a></li><li><a href="#concept-positional-encoding">Sinusoidal positional encoding</a></li></ul></li>
 <li><a href="#walkthrough">Walkthrough</a></li><li><a href="#results">Results decoded</a></li><li><a href="#limitations">Limitations</a></li><li><a href="#self-check">Self-check</a></li>
-<li><a href="#glossary">Glossary</a></li><li><a href="#cheat-sheet">Cheat sheet</a></li><li><a href="#further-reading">Further reading</a></li><li><a href="#more-figures">More figures</a></li><li><a href="#verification">Verification notes</a></li>  </ul>
+<li><a href="#glossary">Glossary</a></li><li><a href="#cheat-sheet">Cheat sheet</a></li><li><a href="#recall">Active recall (12)</a></li><li><a href="#further-reading">Further reading</a></li><li><a href="#more-figures">More figures</a></li><li><a href="#verification">Verification notes</a></li>  </ul>
   <p class="kbd-hint"><kbd>j</kbd> / <kbd>k</kbd> next / previous section</p>
 </aside>
 <main class="article">
@@ -181,7 +181,7 @@ def attention(Q, K, V):            # Q: [n, d_k]  K: [m, d_k]  V: [m, d_v]
 <p><strong>Step 2 — scale</strong> by <span class="katex-src" data-display="0">\sqrt{d_k} = \sqrt 2 \approx 1.414</span>:</p>
 <div class="katex-src" data-display="1">\begin{pmatrix} 0.707 &amp; 0 &amp; 0.707 \\ 0 &amp; 0.707 &amp; 0.707 \\ 0.707 &amp; 0.707 &amp; 1.414 \end{pmatrix}</div>
 <p><strong>Step 3 — softmax each row.</strong> Row 1: <span class="katex-src" data-display="0">e^{0.707}=2.03,\ e^{0}=1,\ e^{0.707}=2.03</span>, sum <span class="katex-src" data-display="0">=5.06</span> → weights <span class="katex-src" data-display="0">(0.401, 0.198, 0.401)</span>. Row 2 by symmetry <span class="katex-src" data-display="0">(0.198, 0.401, 0.401)</span>. Row 3: <span class="katex-src" data-display="0">e^{0.707}=2.03,\ 2.03,\ e^{1.414}=4.11</span>, sum <span class="katex-src" data-display="0">=8.17</span> → <span class="katex-src" data-display="0">(0.248, 0.248, 0.503)</span>.</p>
-<p><strong>Step 4 — weighted values.</strong> Row 1 output <span class="katex-src" data-display="0">= 0.401\,(1,0) + 0.198\,(0,1) + 0.401\,(1,1) = (0.802,\ 0.599)</span>. Row 3 output <span class="katex-src" data-display="0">= 0.248\,(1,0)+0.248\,(0,1)+0.503\,(1,1) = (0.751,\ 0.751)</span>.</p>
+<p><strong>Step 4 — weighted values.</strong> Row 1 output <span class="katex-src" data-display="0">= 0.401\,(1,0) + 0.198\,(0,1) + 0.401\,(1,1) = (0.802,\ 0.599)</span>. Row 3 output <span class="katex-src" data-display="0">= 0.248\,(1,0)+0.248\,(0,1)+0.503\,(1,1) = (0.752,\ 0.752)</span>.</p>
 <p>Notice token 3 (which &quot;contains&quot; both features) attends mostly to itself but still blends in the others — that blending is the whole point.</p>
 
 <h4>Common misconceptions</h4><aside class="callout callout-pitfall"><div class="callout-title">Pitfall</div><p>Attention weights are <strong>not</strong> probabilities that a token is &quot;important&quot; in general — they are relative to one specific query. The same key gets different weights from different queries.</p>
@@ -325,7 +325,7 @@ print(out.shape)   # torch.Size([3, 4])
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-08-29T15:18:22.934339</dc:date>
+    <dc:date>2026-09-04T23:06:31.459962</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -363,16 +363,16 @@ z
      <g id="line2d_1">
       <path d="M 59.322088 188.406828 
 L 59.322088 10.998828 
-" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p87e5d59fed)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_2">
       <defs>
-       <path id="mc1dd62cb47" d="M 0 0 
+       <path id="m4c1ced53b2" d="M 0 0 
 L 0 3.5 
 " style="stroke: #7a7f87; stroke-width: 0.8"/>
       </defs>
       <g>
-       <use xlink:href="#mc1dd62cb47" x="59.322088" y="188.406828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m4c1ced53b2" x="59.322088" y="188.406828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_1">
@@ -509,11 +509,11 @@ z
      <g id="line2d_3">
       <path d="M 211.503906 188.406828 
 L 211.503906 10.998828 
-" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p87e5d59fed)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_4">
       <g>
-       <use xlink:href="#mc1dd62cb47" x="211.503906" y="188.406828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m4c1ced53b2" x="211.503906" y="188.406828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_2">
@@ -559,11 +559,11 @@ z
      <g id="line2d_5">
       <path d="M 363.685724 188.406828 
 L 363.685724 10.998828 
-" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p87e5d59fed)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_6">
       <g>
-       <use xlink:href="#mc1dd62cb47" x="363.685724" y="188.406828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m4c1ced53b2" x="363.685724" y="188.406828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_3">
@@ -619,16 +619,16 @@ z
      <g id="line2d_7">
       <path d="M 44.103906 188.406828 
 L 378.903906 188.406828 
-" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p87e5d59fed)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_8">
       <defs>
-       <path id="m4672f33259" d="M 0 0 
+       <path id="m428a290eea" d="M 0 0 
 L -3.5 0 
 " style="stroke: #7a7f87; stroke-width: 0.8"/>
       </defs>
       <g>
-       <use xlink:href="#m4672f33259" x="44.103906" y="188.406828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m428a290eea" x="44.103906" y="188.406828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_4">
@@ -674,11 +674,11 @@ z
      <g id="line2d_9">
       <path d="M 44.103906 152.925228 
 L 378.903906 152.925228 
-" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p87e5d59fed)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_10">
       <g>
-       <use xlink:href="#m4672f33259" x="44.103906" y="152.925228" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m428a290eea" x="44.103906" y="152.925228" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_5">
@@ -694,11 +694,11 @@ L 378.903906 152.925228
      <g id="line2d_11">
       <path d="M 44.103906 117.443628 
 L 378.903906 117.443628 
-" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p87e5d59fed)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_12">
       <g>
-       <use xlink:href="#m4672f33259" x="44.103906" y="117.443628" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m428a290eea" x="44.103906" y="117.443628" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_6">
@@ -735,11 +735,11 @@ z
      <g id="line2d_13">
       <path d="M 44.103906 81.962028 
 L 378.903906 81.962028 
-" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p87e5d59fed)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_14">
       <g>
-       <use xlink:href="#m4672f33259" x="44.103906" y="81.962028" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m428a290eea" x="44.103906" y="81.962028" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_7">
@@ -787,11 +787,11 @@ z
      <g id="line2d_15">
       <path d="M 44.103906 46.480428 
 L 378.903906 46.480428 
-" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p87e5d59fed)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_16">
       <g>
-       <use xlink:href="#m4672f33259" x="44.103906" y="46.480428" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m428a290eea" x="44.103906" y="46.480428" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_8">
@@ -848,11 +848,11 @@ z
      <g id="line2d_17">
       <path d="M 44.103906 10.998828 
 L 378.903906 10.998828 
-" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#p87e5d59fed)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_18">
       <g>
-       <use xlink:href="#m4672f33259" x="44.103906" y="10.998828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m428a290eea" x="44.103906" y="10.998828" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_9">
@@ -1007,9 +1007,9 @@ z
     <path d="M 59.322088 113.484095 
 L 211.503906 160.844295 
 L 363.685724 113.484095 
-" clip-path="url(#p87dee24c21)" style="fill: none; stroke: #2f6fdf; stroke-width: 1.5; stroke-linecap: square"/>
+" clip-path="url(#p87e5d59fed)" style="fill: none; stroke: #2f6fdf; stroke-width: 1.5; stroke-linecap: square"/>
     <defs>
-     <path id="m26ba3c6dd1" d="M 0 3 
+     <path id="me4f76d24c0" d="M 0 3 
 C 0.795609 3 1.55874 2.683901 2.12132 2.12132 
 C 2.683901 1.55874 3 0.795609 3 0 
 C 3 -0.795609 2.683901 -1.55874 2.12132 -2.12132 
@@ -1021,19 +1021,19 @@ C -1.55874 2.683901 -0.795609 3 0 3
 z
 " style="stroke: #2f6fdf"/>
     </defs>
-    <g clip-path="url(#p87dee24c21)">
-     <use xlink:href="#m26ba3c6dd1" x="59.322088" y="113.484095" style="fill: #2f6fdf; stroke: #2f6fdf"/>
-     <use xlink:href="#m26ba3c6dd1" x="211.503906" y="160.844295" style="fill: #2f6fdf; stroke: #2f6fdf"/>
-     <use xlink:href="#m26ba3c6dd1" x="363.685724" y="113.484095" style="fill: #2f6fdf; stroke: #2f6fdf"/>
+    <g clip-path="url(#p87e5d59fed)">
+     <use xlink:href="#me4f76d24c0" x="59.322088" y="113.484095" style="fill: #2f6fdf; stroke: #2f6fdf"/>
+     <use xlink:href="#me4f76d24c0" x="211.503906" y="160.844295" style="fill: #2f6fdf; stroke: #2f6fdf"/>
+     <use xlink:href="#me4f76d24c0" x="363.685724" y="113.484095" style="fill: #2f6fdf; stroke: #2f6fdf"/>
     </g>
    </g>
    <g id="line2d_20">
     <path d="M 59.322088 100.507792 
 L 211.503906 186.796901 
 L 363.685724 100.507792 
-" clip-path="url(#p87dee24c21)" style="fill: none; stroke-dasharray: 5.55,2.4; stroke-dashoffset: 0; stroke: #d9480f; stroke-width: 1.5"/>
+" clip-path="url(#p87e5d59fed)" style="fill: none; stroke-dasharray: 5.55,2.4; stroke-dashoffset: 0; stroke: #d9480f; stroke-width: 1.5"/>
     <defs>
-     <path id="m469045a195" d="M 0 3 
+     <path id="m2c6db24981" d="M 0 3 
 C 0.795609 3 1.55874 2.683901 2.12132 2.12132 
 C 2.683901 1.55874 3 0.795609 3 0 
 C 3 -0.795609 2.683901 -1.55874 2.12132 -2.12132 
@@ -1045,19 +1045,19 @@ C -1.55874 2.683901 -0.795609 3 0 3
 z
 " style="stroke: #d9480f"/>
     </defs>
-    <g clip-path="url(#p87dee24c21)">
-     <use xlink:href="#m469045a195" x="59.322088" y="100.507792" style="fill: #d9480f; stroke: #d9480f"/>
-     <use xlink:href="#m469045a195" x="211.503906" y="186.796901" style="fill: #d9480f; stroke: #d9480f"/>
-     <use xlink:href="#m469045a195" x="363.685724" y="100.507792" style="fill: #d9480f; stroke: #d9480f"/>
+    <g clip-path="url(#p87e5d59fed)">
+     <use xlink:href="#m2c6db24981" x="59.322088" y="100.507792" style="fill: #d9480f; stroke: #d9480f"/>
+     <use xlink:href="#m2c6db24981" x="211.503906" y="186.796901" style="fill: #d9480f; stroke: #d9480f"/>
+     <use xlink:href="#m2c6db24981" x="363.685724" y="100.507792" style="fill: #d9480f; stroke: #d9480f"/>
     </g>
    </g>
    <g id="line2d_21">
     <path d="M 59.322088 99.702833 
 L 211.503906 188.406818 
 L 363.685724 99.702833 
-" clip-path="url(#p87dee24c21)" style="fill: none; stroke-dasharray: 1.5,2.475; stroke-dashoffset: 0; stroke: #0f9d8a; stroke-width: 1.5"/>
+" clip-path="url(#p87e5d59fed)" style="fill: none; stroke-dasharray: 1.5,2.475; stroke-dashoffset: 0; stroke: #0f9d8a; stroke-width: 1.5"/>
     <defs>
-     <path id="ma3cde847fe" d="M 0 3 
+     <path id="m1467da875d" d="M 0 3 
 C 0.795609 3 1.55874 2.683901 2.12132 2.12132 
 C 2.683901 1.55874 3 0.795609 3 0 
 C 3 -0.795609 2.683901 -1.55874 2.12132 -2.12132 
@@ -1069,10 +1069,10 @@ C -1.55874 2.683901 -0.795609 3 0 3
 z
 " style="stroke: #0f9d8a"/>
     </defs>
-    <g clip-path="url(#p87dee24c21)">
-     <use xlink:href="#ma3cde847fe" x="59.322088" y="99.702833" style="fill: #0f9d8a; stroke: #0f9d8a"/>
-     <use xlink:href="#ma3cde847fe" x="211.503906" y="188.406818" style="fill: #0f9d8a; stroke: #0f9d8a"/>
-     <use xlink:href="#ma3cde847fe" x="363.685724" y="99.702833" style="fill: #0f9d8a; stroke: #0f9d8a"/>
+    <g clip-path="url(#p87e5d59fed)">
+     <use xlink:href="#m1467da875d" x="59.322088" y="99.702833" style="fill: #0f9d8a; stroke: #0f9d8a"/>
+     <use xlink:href="#m1467da875d" x="211.503906" y="188.406818" style="fill: #0f9d8a; stroke: #0f9d8a"/>
+     <use xlink:href="#m1467da875d" x="363.685724" y="99.702833" style="fill: #0f9d8a; stroke: #0f9d8a"/>
     </g>
    </g>
    <g id="patch_3">
@@ -1092,7 +1092,7 @@ L 301.853906 24.097266
 L 311.853906 24.097266 
 " style="fill: none; stroke: #2f6fdf; stroke-width: 1.5; stroke-linecap: square"/>
      <g>
-      <use xlink:href="#m26ba3c6dd1" x="301.853906" y="24.097266" style="fill: #2f6fdf; stroke: #2f6fdf"/>
+      <use xlink:href="#me4f76d24c0" x="301.853906" y="24.097266" style="fill: #2f6fdf; stroke: #2f6fdf"/>
      </g>
     </g>
     <g id="text_11">
@@ -1190,7 +1190,7 @@ L 301.853906 39.098047
 L 311.853906 39.098047 
 " style="fill: none; stroke-dasharray: 5.55,2.4; stroke-dashoffset: 0; stroke: #d9480f; stroke-width: 1.5"/>
      <g>
-      <use xlink:href="#m469045a195" x="301.853906" y="39.098047" style="fill: #d9480f; stroke: #d9480f"/>
+      <use xlink:href="#m2c6db24981" x="301.853906" y="39.098047" style="fill: #d9480f; stroke: #d9480f"/>
      </g>
     </g>
     <g id="text_12">
@@ -1212,7 +1212,7 @@ L 301.853906 54.098828
 L 311.853906 54.098828 
 " style="fill: none; stroke-dasharray: 1.5,2.475; stroke-dashoffset: 0; stroke: #0f9d8a; stroke-width: 1.5"/>
      <g>
-      <use xlink:href="#ma3cde847fe" x="301.853906" y="54.098828" style="fill: #0f9d8a; stroke: #0f9d8a"/>
+      <use xlink:href="#m1467da875d" x="301.853906" y="54.098828" style="fill: #0f9d8a; stroke: #0f9d8a"/>
      </g>
     </g>
     <g id="text_13">
@@ -1233,7 +1233,7 @@ L 311.853906 54.098828
   </g>
  </g>
  <defs>
-  <clipPath id="p87dee24c21">
+  <clipPath id="p87e5d59fed">
    <rect x="44.103906" y="10.998828" width="334.8" height="177.408"/>
   </clipPath>
  </defs>
@@ -1304,7 +1304,123 @@ L 311.853906 54.098828
 <li><strong>Decoder</strong>: masked self-attn + cross-attn over encoder output.</li>
 <li><strong>Why it wins</strong>: <span class="katex-src" data-display="0">O(1)</span> path length, full parallelism over the sequence.</li>
 </ul>
-</div></section><section id="further-reading"><h2>Further reading</h2><ul>
+</div></section><section id="recall">
+  <h2>Active recall</h2>
+<p>Twelve retrieval prompts covering every card on this page. Answer out loud, then reveal. Come back tomorrow and again in a week — the schedule below does the bookkeeping.</p>
+  <div class="recall" id="recall-deck" data-cards="12">
+    <div class="recall-bar">
+      <div class="recall-meter" role="img" aria-label="How much of this deck you have got right often enough to stop drilling"><span class="recall-fill"></span></div>
+      <div class="recall-counts">12 cards · <span class="recall-note">answer from memory first — that attempt is what makes it stick</span></div>
+      <div class="recall-tools">
+        <button class="btn" type="button" data-recall="browse" aria-pressed="true" title="Show or hide the whole deck as a list">Browse deck</button>
+        <button class="btn" type="button" data-recall="reset" title="Forget this deck's progress in this browser">Reset</button>
+      </div>
+    </div>
+    <div class="recall-stage" tabindex="-1" hidden></div>
+    <ol class="recall-list">
+      <li class="recall-card" id="rc-attn-formula" data-kind="formula">
+        <div class="rc-head"><span class="rc-kind">state</span>
+<a class="rc-where" href="#concept-scaled-dot-product-attention">Scaled dot-product attention</a><span class="source-anchor">p.4 · eq. 1</span></div>
+        <div class="rc-prompt"><p>Write the scaled dot-product attention equation, and give the shape of each of the three inputs.</p>
+</div>
+<details class="reveal hint" data-key="rh-attn-formula"><summary>Show hint</summary><div class="reveal-body"><p>Two matrix products and one softmax, in that order.</p>
+</div></details>        <details class="reveal" data-key="ra-attn-formula"><summary>Show answer</summary><div class="reveal-body"><p><span class="katex-src" data-display="0">\mathrm{Attention}(Q,K,V) = \mathrm{softmax}(QK^\top/\sqrt{d_k})V</span>, with <span class="katex-src" data-display="0">Q \in \mathbb{R}^{n\times d_k}</span>, <span class="katex-src" data-display="0">K \in \mathbb{R}^{m\times d_k}</span>, <span class="katex-src" data-display="0">V \in \mathbb{R}^{m\times d_v}</span>. Softmax is row-wise.</p>
+</div></details>
+      </li>
+      <li class="recall-card" id="rc-attn-why-scale" data-kind="why">
+        <div class="rc-head"><span class="rc-kind">why</span>
+<a class="rc-where" href="#concept-scaled-dot-product-attention">Scaled dot-product attention</a><span class="source-anchor">p.4 · footnote 4</span></div>
+        <div class="rc-prompt"><p>Why divide the scores by <span class="katex-src" data-display="0">\sqrt{d_k}</span> rather than by <span class="katex-src" data-display="0">d_k</span>?</p>
+</div>
+        <details class="reveal" data-key="ra-attn-why-scale"><summary>Show answer</summary><div class="reveal-body"><p>The dot product of two <span class="katex-src" data-display="0">d_k</span>-dimensional unit-variance vectors has variance <span class="katex-src" data-display="0">d_k</span>, so standard deviation <span class="katex-src" data-display="0">\sqrt{d_k}</span>. Dividing by <span class="katex-src" data-display="0">\sqrt{d_k}</span> makes the scores unit-scale at any width; dividing by <span class="katex-src" data-display="0">d_k</span> would flatten them toward uniform attention.</p>
+</div></details>
+      </li>
+      <li class="recall-card" id="rc-attn-shapes" data-kind="compute">
+        <div class="rc-head"><span class="rc-kind">compute</span>
+<a class="rc-where" href="#concept-scaled-dot-product-attention">Scaled dot-product attention</a></div>
+        <div class="rc-prompt"><p><span class="katex-src" data-display="0">Q</span> is <span class="katex-src" data-display="0">5\times 64</span>, <span class="katex-src" data-display="0">K</span> is <span class="katex-src" data-display="0">7\times 64</span>, <span class="katex-src" data-display="0">V</span> is <span class="katex-src" data-display="0">7\times 32</span>. What shape are the attention weights, and what shape is the output?</p>
+</div>
+        <details class="reveal" data-key="ra-attn-shapes"><summary>Show answer</summary><div class="reveal-body"><p>Weights <span class="katex-src" data-display="0">5\times 7</span>, output <span class="katex-src" data-display="0">5\times 32</span>.</p>
+</div></details>
+      </li>
+      <li class="recall-card" id="rc-attn-softmax-role" data-kind="why">
+        <div class="rc-head"><span class="rc-kind">why</span>
+<a class="rc-where" href="#concept-scaled-dot-product-attention">Scaled dot-product attention</a></div>
+        <div class="rc-prompt"><p>What breaks if you drop the softmax and use the raw scores as weights?</p>
+</div>
+        <details class="reveal" data-key="ra-attn-softmax-role"><summary>Show answer</summary><div class="reveal-body"><p>The weights stop summing to one, so the output is no longer an average of values: its scale drifts with sequence length and score magnitude, and the residual stream blows up.</p>
+</div></details>
+      </li>
+      <li class="recall-card" id="rc-mha-shape-budget" data-kind="compute">
+        <div class="rc-head"><span class="rc-kind">compute</span>
+<a class="rc-where" href="#concept-multi-head-attention">Multi-head attention</a><span class="source-anchor">p.5 · §3.2.2</span></div>
+        <div class="rc-prompt"><p>With <span class="katex-src" data-display="0">d_{\text{model}} = 512</span> and <span class="katex-src" data-display="0">h = 8</span> heads, what is <span class="katex-src" data-display="0">d_k</span>, and how does the total cost compare with one full-width head?</p>
+</div>
+        <details class="reveal" data-key="ra-mha-shape-budget"><summary>Show answer</summary><div class="reveal-body"><p><span class="katex-src" data-display="0">d_k = d_v = 512/8 = 64</span>. Total cost is about the same as one head of width 512, because the per-head width shrinks by exactly the factor the head count grows.</p>
+</div></details>
+      </li>
+      <li class="recall-card" id="rc-mha-why" data-kind="why">
+        <div class="rc-head"><span class="rc-kind">why</span>
+<a class="rc-where" href="#concept-multi-head-attention">Multi-head attention</a></div>
+        <div class="rc-prompt"><p>One head already attends everywhere. What does a second head buy you?</p>
+</div>
+        <details class="reveal" data-key="ra-mha-why"><summary>Show answer</summary><div class="reveal-body"><p>One head must blend every relationship into a single distribution, and averaging blurs them. Separate heads keep separate relationships (syntax, coreference) apart until <span class="katex-src" data-display="0">W^O</span> mixes them.</p>
+</div></details>
+      </li>
+      <li class="recall-card" id="rc-mha-concat" data-kind="cloze">
+        <div class="rc-head"><span class="rc-kind">fill in</span>
+<a class="rc-where" href="#concept-multi-head-attention">Multi-head attention</a></div>
+        <div class="rc-prompt"><p>Head outputs are ___ , not averaged, and then projected by ___ .</p>
+</div>
+        <details class="reveal" data-key="ra-mha-concat"><summary>Show answer</summary><div class="reveal-body"><p>Concatenated; <span class="katex-src" data-display="0">W^O</span>.</p>
+</div></details>
+      </li>
+      <li class="recall-card" id="rc-pe-need" data-kind="why">
+        <div class="rc-head"><span class="rc-kind">why</span>
+<a class="rc-where" href="#concept-positional-encoding">Sinusoidal positional encoding</a><span class="source-anchor">p.6 · §3.5</span></div>
+        <div class="rc-prompt"><p>Why does a stack of attention layers need positional encodings at all?</p>
+</div>
+        <details class="reveal" data-key="ra-pe-need"><summary>Show answer</summary><div class="reveal-body"><p>Self-attention is permutation-equivariant: permute the input rows and the output rows permute identically. Nothing in <span class="katex-src" data-display="0">QK^\top</span> knows the order, so order has to be added to the embeddings.</p>
+</div></details>
+      </li>
+      <li class="recall-card" id="rc-pe-formula" data-kind="formula">
+        <div class="rc-head"><span class="rc-kind">state</span>
+<a class="rc-where" href="#concept-positional-encoding">Sinusoidal positional encoding</a></div>
+        <div class="rc-prompt"><p>State the sinusoidal positional encoding for even and odd dimensions.</p>
+</div>
+<details class="reveal hint" data-key="rh-pe-formula"><summary>Show hint</summary><div class="reveal-body"><p>Sine on even indices; the wavelength grows geometrically with <span class="katex-src" data-display="0">i</span>.</p>
+</div></details>        <details class="reveal" data-key="ra-pe-formula"><summary>Show answer</summary><div class="reveal-body"><p><span class="katex-src" data-display="0">PE_{(pos,2i)} = \sin(pos/10000^{2i/d_{\text{model}}})</span> and <span class="katex-src" data-display="0">PE_{(pos,2i+1)} = \cos(pos/10000^{2i/d_{\text{model}}})</span>.</p>
+</div></details>
+      </li>
+      <li class="recall-card" id="rc-pe-predict" data-kind="predict">
+        <div class="rc-head"><span class="rc-kind">predict</span>
+<a class="rc-where" href="#concept-positional-encoding">Sinusoidal positional encoding</a></div>
+        <div class="rc-prompt"><p>Predict: you delete the positional encodings and re-train. What happens to translation quality, and why?</p>
+</div>
+        <details class="reveal" data-key="ra-pe-predict"><summary>Show answer</summary><div class="reveal-body"><p>It collapses on anything order-dependent — the encoder now sees a bag of tokens, so &quot;the cat sat&quot; and &quot;sat the cat&quot; produce the same set of outputs.</p>
+</div></details>
+      </li>
+      <li class="recall-card" id="rc-block-order" data-kind="compare">
+        <div class="rc-head"><span class="rc-kind">compare</span>
+<a class="rc-where" href="#walkthrough">Walkthrough</a></div>
+        <div class="rc-prompt"><p>In what order does one encoder layer apply attention, the FFN, the residual additions and LayerNorm?</p>
+</div>
+        <details class="reveal" data-key="ra-block-order"><summary>Show answer</summary><div class="reveal-body"><p><span class="katex-src" data-display="0">x \leftarrow \mathrm{LayerNorm}(x + \mathrm{Attention}(x))</span>, then <span class="katex-src" data-display="0">x \leftarrow \mathrm{LayerNorm}(x + \mathrm{FFN}(x))</span>. Each sub-layer is wrapped by its own residual and norm.</p>
+</div></details>
+      </li>
+      <li class="recall-card" id="rc-result-bleu" data-kind="compute">
+        <div class="rc-head"><span class="rc-kind">compute</span>
+<a class="rc-where" href="#results">Results</a><span class="source-anchor">p.8 · Table 2</span></div>
+        <div class="rc-prompt"><p>What BLEU did the big Transformer reach on WMT14 En→De, and what was the headline comparison?</p>
+</div>
+        <details class="reveal" data-key="ra-result-bleu"><summary>Show answer</summary><div class="reveal-body"><p>28.4 BLEU, about 2 points above the previous best ensemble, at a small fraction of the training FLOPs.</p>
+</div></details>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section id="further-reading"><h2>Further reading</h2><ul>
 <li><a href="https://nlp.seas.harvard.edu/annotated-transformer/" rel="noopener">The Annotated Transformer</a> — line-by-line PyTorch implementation of this exact paper</li>
 <li><a href="https://jalammar.github.io/illustrated-transformer/" rel="noopener">The Illustrated Transformer</a> — the pictures you wish were in the paper</li>
 </ul></section><section id="more-figures"><h2>More figures from the paper</h2><figure class="figure" id="fig9">

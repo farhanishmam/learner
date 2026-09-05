@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "required": [
+    "verdicts"
+  ],
+  "properties": {
+    "verdicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "exercise_id",
+          "agree",
+          "who_is_right",
+          "notes"
+        ],
+        "properties": {
+          "exercise_id": {
+            "type": "string"
+          },
+          "agree": {
+            "type": "boolean"
+          },
+          "who_is_right": {
+            "type": "string",
+            "enum": [
+              "both",
+              "reference",
+              "solver",
+              "neither",
+              "unclear"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

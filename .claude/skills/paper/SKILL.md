@@ -1,7 +1,7 @@
 ---
 name: paper
-description: Turn a paper PDF into a learning page — TL;DR at three levels, concept cards with fully worked examples, web-checked historical lineage, figures from the PDF plus generated diagrams, self-check questions. Use when the user runs /paper or asks to study, explain, or break down a paper PDF.
-argument-hint: <paper.pdf> [--depth quick|standard|deep] [--slug name] [--graphs]
+description: Turn a paper PDF into a learning page — TL;DR at three levels, concept cards with fully worked examples, web-checked historical lineage, figures from the PDF plus generated diagrams, self-check questions, an active-recall deck. Use when the user runs /paper or asks to study, explain, or break down a paper PDF.
+argument-hint: <paper.pdf> [--depth quick|standard|deep] [--slug name] [--graphs] [--no-recall] [--force]
 disable-model-invocation: true
 allowed-tools: Bash(uv run *), Bash(ls *), Bash(open *), Read, Glob, Grep, Workflow
 ---
@@ -12,71 +12,71 @@ Arguments: `$ARGUMENTS`
 ## 1. Parse arguments
 - First token = the PDF. A bare filename means `paper/<name>`; `ls paper/` if it does not exist and pick the
   closest match, or stop and say what is available.
-- `--depth` default `standard` (`quick` = one agent, no verification; `deep` = 3-vote verification, deeper history research).
-- `--slug` optional override for the output folder name.
-- `--graphs` adds the **interactive concept map** (a pane near the top: nodes = the ideas, arrows = the relationships;
-  click a node for what it is, an arrow for how the two connect). Costs one extra agent (the `mapper`).
-  **If the page already exists** (`work/paper/<slug>/page.json` is present) and `--force` was not given, `--graphs`
-  means *only add the map to the existing page* — go to step 3b instead of re-running the whole pipeline.
+- `--depth` default `standard` (`quick` = one writer, no verification; `deep` = two verifier lenses per card with a
+  tiebreaker when they split, deeper history research, a completeness critic).
+- `--slug` optional override for the output folder name. `--force` re-ingests and ignores an earlier run's parts.
+- `--no-recall` turns off the **active-recall deck** at the end of the page (on by default, one `recaller` agent).
+- `--graphs` adds the **interactive concept map** (one `mapper` agent).
+  **If the page already exists** (`work/paper/<slug>/page.json` is present) and `--force` was not given, the flags
+  mean *only add the missing block(s)* — that is `/upgrade <workdir> [--only graphs,recall]`; do that instead of re-running.
 
 ## 2. Ingest (deterministic)
 ```
 uv run harness ingest "<pdf>" --type paper [--slug <slug>] [--force]
-```
-The last printed line is the workdir (`work/paper/<slug>`). Use `--force` only if the user asked to re-ingest.
-Glance at `<workdir>/meta.json` (title, page count, figure count) and report them in one line.
-
-Then split it into reading chunks so no agent has to hold the whole paper in context:
-```
 uv run harness chunk <workdir>
 ```
-It prints one line per chunk (section, pages, size). Read `<workdir>/chunks.json` and keep its `chunks` array —
-you pass it to the workflow.
+The last line of `ingest` is the workdir (`work/paper/<slug>`). Glance at `<workdir>/meta.json` (title, page count,
+figure count) and report them in one line. Read `<workdir>/chunks.json` and keep its `chunks` array for the workflow.
+
+**Interrupted earlier?** If `<workdir>/parts/` already exists, run `uv run harness status <workdir>` and show the user
+what is on disk. A Workflow run can only resume inside the Claude Code session that started it; if that session is
+gone, the portable runtime is the way to reuse the finished calls:
+`uv run harness run <workdir> --depth <depth> [--graphs] [--no-recall] --resume` (it replays every cached call from
+`<workdir>/run/` and runs the rest — same agents, same prompts), then continue at step 4. Otherwise carry on with step 3.
 
 ## 3. Run the agents
-Call the Workflow tool:
-`Workflow({ name: "paper-pipeline", args: { workdir: "<workdir>", depth: "<depth>", chunks: <the chunks array from chunks.json>, graphs: <true if --graphs> } })`.
-It runs in the background — wait for its completion notification before continuing. Do not re-run it if it is
-still running. Phase 1 is always **Notes**: one small `noter` agent per chunk writes structured notes
-(`<workdir>/notes/NN.json`); every later agent works from those notes and opens only the chunk files it needs.
-In `quick` depth a single writer then builds the page from the notes; in `standard`/`deep` the reader builds a spine,
-one explainer per concept writes cards, verifiers recompute, the historian web-checks lineage, and the assembler
-writes `<workdir>/page.json` and runs `harness diagrams` → `render` → `check` itself.
+`Workflow({ name: "paper-pipeline", args: { workdir: "<workdir>", depth: "<depth>", chunks: <the chunks array>, graphs: <true if --graphs>, recall: <false only if --no-recall> } })`
+It runs in the background — wait for its completion notification; do not re-run it while it is running.
+Phases: **Notes** (batched `noter`s) → **Interpret** (`reader` builds the spine) → **Explain** (one `explainer` per
+concept, one retry if it returns nothing) → **Verify** (standard: one verifier; deep: fidelity + recompute lenses, a
+tiebreaker only when they split) → **Diagram** (one `diagrammer` per 4 cards, as soon as those cards are verified) →
+**Research** (historian, walkthrough, results, alongside) → **Assemble**: the `assembler` writes only the cross-cutting
+content (`parts/crosscut.json`) and the run's facts (`parts/run.json`), then `uv run harness assemble <workdir>`
+stitches every parts file into `page.json` deterministically, reruns each card's `worked_example_code`, executes
+diagrams, renders and checks. In `quick` depth a single writer builds the page from the notes.
+The summary it returns includes `output_tokens` per phase and `missing` (concepts no card was written for; they are
+flagged on the page).
 
-With `graphs: true` the Diagram phase also runs the `graph-pipeline` sub-workflow (one `mapper` agent → `<workdir>/parts/concept-graph.json`)
-and the assembler copies it into `page.concept_graph`; the renderer only shows the pane when that block exists.
-
-## 3b. `--graphs` on a page that already exists (no full re-run)
+## 3b. Add the deck and the map (standard / deep)
+The pipeline does not write these; they are added to the finished page through the same path `/upgrade` uses, one agent each:
 ```
-uv run harness graph <workdir> --index        # writes <workdir>/graph-index.json (ids, names, one-liners, gists)
+uv run harness upgrade <workdir> --json
 ```
-`Workflow({ name: "graph-pipeline", args: { workdir: "<workdir>" } })` — background; wait for it. (Do not read the index
-yourself: the mapper reads `graph-index.json`.)
-Then merge + render + check deterministically:
-```
-uv run harness graph <workdir>                # parts/concept-graph.json -> page.concept_graph, then render + check
-```
-If the workflow reports `ok: false` (the mapper wrote nothing), fall back to `uv run harness graph <workdir> --derive`
-(a bare map from the cards' `depends_on`, clearly labelled as derived on the page) and say so in the report.
-Continue with step 4.
+For `recall` (unless `--no-recall`) and `graphs` (only with `--graphs`) that the plan lists under `missing`, run the
+`index_cmd`, then `Workflow({ name: "<workflow>", args: { workdir: "<workdir>" } })` (launch both together; the agent
+reads the index file itself — do not read it), wait, then the `merge_cmd` (merge → render → check). If a workflow
+reports `ok: false`, fall back to `uv run harness upgrade <workdir> --only <feature> --derive` where the plan says
+`can_derive`, and say so in the report.
 
 ## 4. Browser check (deterministic)
 ```
 uv run harness check <workdir> --browser
 ```
-This renders the page in headless Chromium: KaTeX/Mermaid errors and console errors become issues;
-screenshots land in `<workdir>/check/`. Read `light-top.png` once to confirm the page looks right.
+KaTeX/Mermaid errors and console errors become issues; screenshots land in `<workdir>/check/`. Read `light-top.png`
+once to confirm the page looks right.
 
 ## 5. One repair round, if needed
-If `check` reports errors (not warnings): spawn one `assembler` agent with the error list from
-`<workdir>/check.json`, asking it to fix `page.json` and re-run diagrams → render → check. Then repeat step 4 once.
-If errors remain, report them — do not loop further.
+If `check` reports errors (not warnings): spawn one `assembler` agent with the error list from `<workdir>/check.json`.
+It edits the **parts file at fault** and re-runs `uv run harness assemble <workdir>` (never `page.json` directly —
+assemble overwrites it; for a quick-mode page with no `parts/` it edits `page.json` and runs diagrams → render → check).
+Then repeat step 4 once. If errors remain, report them — do not loop further.
 
 ## 6. Report
 Give the user, in this order:
 1. Output path: `output/paper/<slug>/index.html` (and `open output/index.html` for the library).
-2. What was produced: chunks read, number of concepts, figures placed, diagrams, self-check questions, depth; with `--graphs`
-   the concept map's node / edge counts (from the workflow summary or `harness graph` output) and whether it was derived.
-3. What was verified and what was flagged: unconfirmed lineage entries, open verifier issues, check warnings —
-   verbatim from the workflow summary and `check.json`. Never describe a flagged page as fully verified.
-4. Cost note: how many agents ran (from the workflow summary).
+2. What was produced: chunks read, concepts (and any `missing`), figures placed, diagrams, self-check questions,
+   recall cards, depth; with `--graphs` the concept map's node / edge counts and whether it was derived.
+3. What was verified and what was flagged: unconfirmed lineage entries, open verifier issues, cards whose
+   `worked_example_code` did not reproduce a number, `check` warnings (including "card is long") — verbatim from the
+   workflow summary and `check.json`. Never describe a flagged page as fully verified.
+4. Cost: how many agents ran and the `output_tokens` the workflow reported.

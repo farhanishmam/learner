@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "required": [
+    "page_json",
+    "html",
+    "errors",
+    "warnings",
+    "open_flags"
+  ],
+  "properties": {
+    "page_json": {
+      "type": "string"
+    },
+    "html": {
+      "type": "string"
+    },
+    "errors": {
+      "type": "integer"
+    },
+    "warnings": {
+      "type": "integer"
+    },
+    "open_flags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

@@ -1,7 +1,8 @@
 # Learner Harness — Portability Gameplan (v1)
 
-**Question answered:** *Does the learner work with other harnesses (Codex, OpenCode)?* — **No, not today.**
-The deterministic half is already portable; the thinking half is welded to Claude Code.
+**Question answered:** *Does the learner work with other harnesses (Codex, OpenCode)?* — **Not when this was written; it does
+now, by construction (§9 says exactly what is verified and what is not).** The deterministic half was always portable; the
+thinking half has been moved onto a Python runtime with adapters.
 
 **Goal of this document:** make the learner run under *any* agent harness — Claude Code, Codex CLI, OpenCode,
 Gemini CLI, Cursor, Aider, or no harness at all (direct API) — **without changing what a page contains and without
@@ -365,3 +366,28 @@ P0–P3 is the real work (the port). P4 onward is one file at a time.
 - The optimisation rules of `plan.md` §6.5 — batching, tiering, slim prompts, parts-file paths — which the parity
   tests exist specifically to enforce.
 - The `/paper` and `/book` user experience inside Claude Code.
+
+
+---
+
+## 9. Status (2026-09-04)
+
+| # | Milestone | Status | Evidence |
+|---|---|---|---|
+| P0 | Probe | ✅ | `harness doctor`: Claude Code 2.1.251 — all 11 flags the profile uses verified in `--help`; `--json-schema` returns `structured_output`, prompt accepted on stdin, works from inside a Claude Code session (`CLAUDECODE` stripped). Codex / OpenCode / Gemini: **not installed on this machine**, so their profiles are unverified — `doctor` reports every flag as `unchecked` until they are. |
+| P1 | Neutral roles | ✅ | `harness/agents/*.md` (frontmatter `capabilities:`), `harness/schema/parts/*.json` extracted verbatim from the JS (test re-extracts with Node), `harness emit` regenerates `.claude/agents/*.md` with the same tool sets (`tests/test_emit.py`). Role text unchanged. |
+| P2 | Runtime + mock | ✅ | `harness/runtime.py`, `adapters/mock.py`, `pipelines/{paper,book,graph,recall}.py`. **§4.1 + §4.2 green:** paper 3 / 25 / 42, book 5 / 40 / 77 agents (the §6.4 numbers, reproduced with the real Attention-paper chunking and one blind-solver disagreement), noter batches ≤26k/≤4, one diagrammer per 4, one comparer per round, 3 votes only in `deep`, 1:1 roles intact, every call's (tier, effort) equal to the JS's (model, effort). Plus **byte-for-byte prompt parity**: every prompt builder evaluated in Node from the frozen JS vs the Python port on identical inputs (`tests/test_prompt_parity.py`). |
+| P3 | Claude adapter | 🟡 code ✅, golden run ⏳ | `adapters/claude.py`; `harness doctor --smoke` runs a bare call and a role call (noter reads a file through a pre-approved tool under `dontAsk`) end to end. The **golden page parity run (§4.3, a real `standard` run of the sample paper)** has not been done — it costs a full pipeline run — so the skills still call the frozen JS and `harness run` is the documented alternative. Switching the skills is a one-line change once §4.3 is green. |
+| P4 | Second harness | 🟡 config ✅, smoke ⏳ | `adapters/command.py` (argv template) + `[profiles.codex]`, `[profiles.opencode]`, `[profiles.gemini]`; `.codex/prompts/`, `.opencode/{command,agent}/` emitted. **Unverified**: the flags were written from the CLIs' documented interfaces and `doctor` gates each one against the installed `--help`; run `harness doctor --smoke --adapter codex` on a machine that has Codex before a full run. |
+| P5 | No-harness path | 🟡 code ✅, run ⏳ | `adapters/api.py` (SDK tool loop, `StructuredOutput` tool, thinking-budget effort) + `harness/tools.py`; `harness study` is the one-command entry point. Needs `uv sync --extra api` + `ANTHROPIC_API_KEY`; not exercised here (no key in this environment, by design). The server-side `web_search` tool type is configurable and off by default — verify it against the current API docs before enabling. |
+| P6 | Docs + CI | 🟡 | `AGENTS.md` is the instruction file (`CLAUDE.md` = pointer), README matrix, `harness emit --check` for freshness, `uv run --group dev pytest`. The measured per-harness cost table (§4 item "measured journals") awaits real runs; `run/summary.json` already produces it per run. |
+
+**2026-09-04, later:** the frozen-oracle phase is over — the JS workflows and the Python pipelines now evolve together (the
+workflow-optimisation pass landed in both: deterministic `harness assemble`, `harness recompute`, lenses + tiebreaker at `deep`,
+deck / map after assembly, per-role format files, `write` for every parts-writing role; see `plan.md` §6.5 and §11). The parity
+tests keep them byte-for-byte; the skills still call the JS until the golden run (P3) is done.
+
+Deviations from §1–§3, all deliberate: role files carry no `tier:` / `effort:` (the pipeline sets them per call, exactly as the
+JS did — a role-level default would have changed behaviour); the chunk-index agent is only spawned when `chunks.json` is
+absent (Python reads the file itself); the note prompt cites `harness/agents/<role>.md` instead of `.claude/agents/<role>.md`;
+the skills were not regenerated by `emit` (they are hand-written Claude Code UX and still call the frozen JS — see P3).

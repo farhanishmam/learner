@@ -1,0 +1,87 @@
+# Learner — which agent harness runs the thinking half, and how the pipelines' abstract tiers map onto it.
+# The deterministic half (ingest / slice / chunk / diagrams / render / check) never reads this file.
+# Format: harness/config.py.  Per-kind options: harness/adapters/{claude,command,api}.py.  What is installed: `uv run harness doctor`.
+
+[adapter]
+name = "claude"            # claude | codex | opencode | gemini | api | mock   (LEARNER_ADAPTER=... or --adapter overrides)
+concurrency = 6            # concurrent agent processes (Claude Code's own Workflow runtime allowed 16)
+timeout_s = 3600           # per agent call; the assembler's diagrams -> render -> check loop is the longest
+
+# ------------------------------------------------------------------ Claude Code, headless (verified against 2.1.251)
+[profiles.claude]
+kind = "claude"
+fast = "haiku"             # noters and the chunk-index fallback (plan.md §6.5)
+mid = "sonnet"             # diagrammers
+frontier = ""              # "" = the CLI's default model — exactly what a Workflow agent() without `model:` inherited
+effort = { low = "low", medium = "medium", high = "high" }
+permission_mode = "dontAsk"     # unattended: anything not pre-approved below is denied instead of prompting
+allowed_tools = ["Bash(uv run *)", "Bash(MPLBACKEND=Agg uv run *)", "Bash(python3 *)", "Bash(python *)",
+                 "Bash(ls *)", "Bash(cat *)", "Bash(mkdir *)", "Bash(head *)", "Bash(tail *)", "Bash(wc *)"]
+extra_args = ["--no-session-persistence"]
+# max_budget_usd = 3.0          # optional per-call spend cap (--max-budget-usd)
+
+# ------------------------------------------------------------------ Codex CLI — NOT verified here (not installed); `harness doctor` checks each flag
+[profiles.codex]
+kind = "command"
+binary = "codex"
+argv = ["exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "{model_args}", "{effort_args}", "{schema_args}", "-o", "{out_file}"]
+stdin = true                                       # prompt on stdin (codex exec reads it when no prompt argument is given)
+model_args  = ["-m", "{model}"]
+effort_args = ["-c", "model_reasoning_effort={effort}"]
+schema_args = ["--output-schema", "{schema_file}"]  # used only if `codex exec --help` mentions it (structured = "auto")
+structured = "auto"
+system_prompt = "prepend"                          # no system-prompt flag: the role prompt leads the message; AGENTS.md still applies
+output = "file"
+help_args = ["exec", "--help"]
+fast = ""                                          # e.g. "gpt-5-mini"; "" = the CLI's configured default model
+mid = ""
+frontier = ""
+effort = { low = "low", medium = "medium", high = "high" }
+
+# ------------------------------------------------------------------ OpenCode — NOT verified here (not installed)
+[profiles.opencode]
+kind = "command"
+binary = "opencode"
+argv = ["run", "{model_args}", "{agent_args}", "{prompt}"]
+model_args = ["-m", "{model}"]                     # provider/model, e.g. "anthropic/claude-sonnet-5"
+agent_args = ["--agent", "{role}"]                 # the per-role agents `harness emit --harness opencode` writes to .opencode/agent/
+structured = "emulate"
+system_prompt = "agent"
+output = "stdout"
+help_args = ["run", "--help"]
+fast = ""
+mid = ""
+frontier = ""
+effort = {}                                        # no effort knob -> recorded as effort_emulated in the run journal
+
+# ------------------------------------------------------------------ Gemini CLI — NOT verified here (not installed)
+[profiles.gemini]
+kind = "command"
+binary = "gemini"
+argv = ["-p", "{prompt}", "{model_args}", "--yolo"]
+model_args = ["-m", "{model}"]
+structured = "emulate"
+system_prompt = "prepend"
+output = "stdout"
+help_args = ["--help"]
+fast = ""
+mid = ""
+frontier = ""
+effort = {}
+
+# ------------------------------------------------------------------ No harness: the Anthropic SDK + local tools (uv sync --extra api; ANTHROPIC_API_KEY in the env)
+[profiles.api]
+kind = "api"
+fast = "claude-haiku-4-5-20251001"
+mid = "claude-sonnet-5"
+frontier = "claude-opus-5"
+thinking = { low = 0, medium = 4096, high = 16384 }   # effort -> extended-thinking budget (recorded as emulated)
+max_tokens = 8192
+max_iterations = 80
+web_search = false                                     # true: adds the server-side web_search tool for the historian (verify the tool type first)
+web_search_tool_type = "web_search_20250305"
+shell_allow = ["uv run", "MPLBACKEND=Agg uv run", "python3", "python", "ls", "cat", "mkdir", "head", "tail", "wc"]
+
+# ------------------------------------------------------------------ Parity tests and dry runs: schema-valid canned answers, no model calls
+[profiles.mock]
+kind = "mock"

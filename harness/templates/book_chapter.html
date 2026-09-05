@@ -9,6 +9,7 @@
 {% for s in p.sections %}<li><a href="#sec-{{ s.id | replace('.', '-') }}">{{ s.id }} {{ s.title }}</a></li>{% endfor %}
 <li><a href="#exercises">Exercises ({{ p.exercises | length }})</a></li>
 <li><a href="#summary">Summary</a></li>
+{% if recall %}<li><a href="#recall">Active recall ({{ recall.cards | length }})</a></li>{% endif %}
 {% if p.further_reading %}<li><a href="#further-reading">Further reading</a></li>{% endif %}
 {% if leftovers %}<li><a href="#more-figures">More figures</a></li>{% endif %}
 {% if has_verification %}<li><a href="#verification">Verification notes</a></li>{% endif %}
@@ -97,6 +98,7 @@
   {% if p.summary.next_chapter_bridge %}<h3>Bridge to the next chapter</h3>{{ p.summary.next_chapter_bridge | md }}{% endif %}
 </section>
 
+{{ m.recall_deck(recall, 'Come back to this deck a day later, then a week later. Answer each card out loud before you reveal it.') }}
 {% if p.further_reading %}<section id="further-reading"><h2>Further reading</h2>{{ m.further(p.further_reading) }}</section>{% endif %}
 {% if leftovers %}<section id="more-figures"><h2>More figures from the book</h2>{{ m.media(leftovers) }}</section>{% endif %}
 {{ m.verification(p.verification or {}, []) }}

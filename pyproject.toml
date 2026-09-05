@@ -15,6 +15,10 @@ dependencies = [
 
 [project.optional-dependencies]
 browser = ["playwright>=1.45"]
+api = ["anthropic>=0.40"]          # the no-harness adapter (harness/adapters/api.py); MIT licence
+
+[dependency-groups]
+dev = ["pytest>=8"]               # `uv run --group dev pytest`; MIT licence
 
 [project.scripts]
 harness = "harness.cli:main"

@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "one_liner",
+    "intuition",
+    "formal",
+    "worked_example",
+    "misconceptions",
+    "source_anchor"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "one_liner": {
+      "type": "string"
+    },
+    "intuition": {
+      "type": "string"
+    },
+    "formal": {
+      "type": "string"
+    },
+    "worked_example": {
+      "type": "string"
+    },
+    "misconceptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "depends_on": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "source_anchor": {
+      "type": "string"
+    },
+    "ablation": {
+      "type": "string"
+    },
+    "worked_example_code": {
+      "type": "string"
+    }
+  }
+}

@@ -1,5 +1,7 @@
 # harness cache (regenerable)
 work/
+# knowledge graph (regenerable: `graphify update .`)
+graphify-out/
 # python
 .venv/
 __pycache__/

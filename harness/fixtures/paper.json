@@ -92,7 +92,8 @@
       "one_liner": "A weighted average of values, where weights come from query–key similarity.",
       "intuition": "Each token asks a question (its **query**), every token advertises what it contains (its **key**), and offers content (its **value**). Similar query/key → high weight → that token's value dominates the answer. Dividing by $\\sqrt{d_k}$ keeps dot products from growing with dimension, which would push softmax into a regime with vanishing gradients.\n\n:::intuition\nAttention is a *soft dictionary lookup*: instead of returning one value for an exact key match, it returns a blend of all values weighted by how well each key matches.\n:::",
       "formal": "$$\\mathrm{Attention}(Q, K, V) = \\mathrm{softmax}\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}}\\right) V$$\n\nwith $Q \\in \\mathbb{R}^{n\\times d_k}$, $K \\in \\mathbb{R}^{m\\times d_k}$, $V \\in \\mathbb{R}^{m\\times d_v}$. The softmax is applied row-wise, so each of the $n$ query rows gets its own distribution over the $m$ keys.\n\n```python\nimport torch\ndef attention(Q, K, V):            # Q: [n, d_k]  K: [m, d_k]  V: [m, d_v]\n    scores = Q @ K.T / K.shape[-1] ** 0.5   # [n, m]\n    weights = scores.softmax(dim=-1)        # rows sum to 1\n    return weights @ V                      # [n, d_v]\n```",
-      "worked_example": "Take three tokens with $d_k = d_v = 2$ and identity projections so we can see the numbers.\n\n$$Q = K = V = \\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\\\ 1 & 1 \\end{pmatrix}$$\n\n**Step 1 — scores** $QK^\\top$ (row $i$ = how much token $i$ matches each token):\n\n$$QK^\\top = \\begin{pmatrix} 1 & 0 & 1 \\\\ 0 & 1 & 1 \\\\ 1 & 1 & 2 \\end{pmatrix}$$\n\n**Step 2 — scale** by $\\sqrt{d_k} = \\sqrt 2 \\approx 1.414$:\n\n$$\\begin{pmatrix} 0.707 & 0 & 0.707 \\\\ 0 & 0.707 & 0.707 \\\\ 0.707 & 0.707 & 1.414 \\end{pmatrix}$$\n\n**Step 3 — softmax each row.** Row 1: $e^{0.707}=2.03,\\ e^{0}=1,\\ e^{0.707}=2.03$, sum $=5.06$ → weights $(0.401, 0.198, 0.401)$. Row 2 by symmetry $(0.198, 0.401, 0.401)$. Row 3: $e^{0.707}=2.03,\\ 2.03,\\ e^{1.414}=4.11$, sum $=8.17$ → $(0.248, 0.248, 0.503)$.\n\n**Step 4 — weighted values.** Row 1 output $= 0.401\\,(1,0) + 0.198\\,(0,1) + 0.401\\,(1,1) = (0.802,\\ 0.599)$. Row 3 output $= 0.248\\,(1,0)+0.248\\,(0,1)+0.503\\,(1,1) = (0.751,\\ 0.751)$.\n\nNotice token 3 (which \"contains\" both features) attends mostly to itself but still blends in the others — that blending is the whole point.",
+      "worked_example": "Take three tokens with $d_k = d_v = 2$ and identity projections so we can see the numbers.\n\n$$Q = K = V = \\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\\\ 1 & 1 \\end{pmatrix}$$\n\n**Step 1 — scores** $QK^\\top$ (row $i$ = how much token $i$ matches each token):\n\n$$QK^\\top = \\begin{pmatrix} 1 & 0 & 1 \\\\ 0 & 1 & 1 \\\\ 1 & 1 & 2 \\end{pmatrix}$$\n\n**Step 2 — scale** by $\\sqrt{d_k} = \\sqrt 2 \\approx 1.414$:\n\n$$\\begin{pmatrix} 0.707 & 0 & 0.707 \\\\ 0 & 0.707 & 0.707 \\\\ 0.707 & 0.707 & 1.414 \\end{pmatrix}$$\n\n**Step 3 — softmax each row.** Row 1: $e^{0.707}=2.03,\\ e^{0}=1,\\ e^{0.707}=2.03$, sum $=5.06$ → weights $(0.401, 0.198, 0.401)$. Row 2 by symmetry $(0.198, 0.401, 0.401)$. Row 3: $e^{0.707}=2.03,\\ 2.03,\\ e^{1.414}=4.11$, sum $=8.17$ → $(0.248, 0.248, 0.503)$.\n\n**Step 4 — weighted values.** Row 1 output $= 0.401\\,(1,0) + 0.198\\,(0,1) + 0.401\\,(1,1) = (0.802,\\ 0.599)$. Row 3 output $= 0.248\\,(1,0)+0.248\\,(0,1)+0.503\\,(1,1) = (0.752,\\ 0.752)$.\n\nNotice token 3 (which \"contains\" both features) attends mostly to itself but still blends in the others — that blending is the whole point.",
+      "worked_example_code": "import numpy as np\nnp.set_printoptions(precision=3, suppress=True)\nQ = K = V = np.array([[1., 0.], [0., 1.], [1., 1.]])\nS = Q @ K.T\nprint('scores', S)\nscaled = S / np.sqrt(2)\nprint('sqrt(d_k) =', round(float(np.sqrt(2)), 3))\nprint('scaled', np.round(scaled, 3))\nE = np.exp(scaled)\nprint('exp', np.round(E, 2))\nprint('row sums', np.round(E.sum(1), 2))\nW = E / E.sum(1, keepdims=True)\nprint('weights', np.round(W, 3))\nprint('out', np.round(W @ V, 3))\n",
       "misconceptions": [
         "Attention weights are **not** probabilities that a token is \"important\" in general — they are relative to one specific query. The same key gets different weights from different queries.",
         "The $\\sqrt{d_k}$ is not cosmetic: without it, for $d_k = 512$ the scores have variance $\\approx 512$ and softmax saturates to near one-hot, killing gradients."
@@ -319,6 +320,102 @@
         "kind": "contrasts-with",
         "summary": "The result is the direct inverse of the problem: $O(n)$ sequential operations per layer for an RNN become $O(1)$ for self-attention (Table 1), and the maximum path length between two positions drops from $O(n)$ to $O(1)$.",
         "source_anchor": "p.6 · Table 1"
+      }
+    ]
+  },
+  "recall": {
+    "intro": "Twelve retrieval prompts covering every card on this page. Answer out loud, then reveal. Come back tomorrow and again in a week — the schedule below does the bookkeeping.",
+    "cards": [
+      {
+        "id": "attn-formula",
+        "kind": "formula",
+        "prompt": "Write the scaled dot-product attention equation, and give the shape of each of the three inputs.",
+        "answer": "$\\mathrm{Attention}(Q,K,V) = \\mathrm{softmax}(QK^\\top/\\sqrt{d_k})V$, with $Q \\in \\mathbb{R}^{n\\times d_k}$, $K \\in \\mathbb{R}^{m\\times d_k}$, $V \\in \\mathbb{R}^{m\\times d_v}$. Softmax is row-wise.",
+        "hint": "Two matrix products and one softmax, in that order.",
+        "ref": "concept:scaled-dot-product-attention",
+        "source_anchor": "p.4 · eq. 1"
+      },
+      {
+        "id": "attn-why-scale",
+        "kind": "why",
+        "prompt": "Why divide the scores by $\\sqrt{d_k}$ rather than by $d_k$?",
+        "answer": "The dot product of two $d_k$-dimensional unit-variance vectors has variance $d_k$, so standard deviation $\\sqrt{d_k}$. Dividing by $\\sqrt{d_k}$ makes the scores unit-scale at any width; dividing by $d_k$ would flatten them toward uniform attention.",
+        "ref": "concept:scaled-dot-product-attention",
+        "source_anchor": "p.4 · footnote 4"
+      },
+      {
+        "id": "attn-shapes",
+        "kind": "compute",
+        "prompt": "$Q$ is $5\\times 64$, $K$ is $7\\times 64$, $V$ is $7\\times 32$. What shape are the attention weights, and what shape is the output?",
+        "answer": "Weights $5\\times 7$, output $5\\times 32$.",
+        "ref": "concept:scaled-dot-product-attention"
+      },
+      {
+        "id": "attn-softmax-role",
+        "kind": "why",
+        "prompt": "What breaks if you drop the softmax and use the raw scores as weights?",
+        "answer": "The weights stop summing to one, so the output is no longer an average of values: its scale drifts with sequence length and score magnitude, and the residual stream blows up.",
+        "ref": "concept:scaled-dot-product-attention"
+      },
+      {
+        "id": "mha-shape-budget",
+        "kind": "compute",
+        "prompt": "With $d_{\\text{model}} = 512$ and $h = 8$ heads, what is $d_k$, and how does the total cost compare with one full-width head?",
+        "answer": "$d_k = d_v = 512/8 = 64$. Total cost is about the same as one head of width 512, because the per-head width shrinks by exactly the factor the head count grows.",
+        "ref": "concept:multi-head-attention",
+        "source_anchor": "p.5 · §3.2.2"
+      },
+      {
+        "id": "mha-why",
+        "kind": "why",
+        "prompt": "One head already attends everywhere. What does a second head buy you?",
+        "answer": "One head must blend every relationship into a single distribution, and averaging blurs them. Separate heads keep separate relationships (syntax, coreference) apart until $W^O$ mixes them.",
+        "ref": "concept:multi-head-attention"
+      },
+      {
+        "id": "mha-concat",
+        "kind": "cloze",
+        "prompt": "Head outputs are ___ , not averaged, and then projected by ___ .",
+        "answer": "Concatenated; $W^O$.",
+        "ref": "concept:multi-head-attention"
+      },
+      {
+        "id": "pe-need",
+        "kind": "why",
+        "prompt": "Why does a stack of attention layers need positional encodings at all?",
+        "answer": "Self-attention is permutation-equivariant: permute the input rows and the output rows permute identically. Nothing in $QK^\\top$ knows the order, so order has to be added to the embeddings.",
+        "ref": "concept:positional-encoding",
+        "source_anchor": "p.6 · §3.5"
+      },
+      {
+        "id": "pe-formula",
+        "kind": "formula",
+        "prompt": "State the sinusoidal positional encoding for even and odd dimensions.",
+        "answer": "$PE_{(pos,2i)} = \\sin(pos/10000^{2i/d_{\\text{model}}})$ and $PE_{(pos,2i+1)} = \\cos(pos/10000^{2i/d_{\\text{model}}})$.",
+        "hint": "Sine on even indices; the wavelength grows geometrically with $i$.",
+        "ref": "concept:positional-encoding"
+      },
+      {
+        "id": "pe-predict",
+        "kind": "predict",
+        "prompt": "Predict: you delete the positional encodings and re-train. What happens to translation quality, and why?",
+        "answer": "It collapses on anything order-dependent — the encoder now sees a bag of tokens, so \"the cat sat\" and \"sat the cat\" produce the same set of outputs.",
+        "ref": "concept:positional-encoding"
+      },
+      {
+        "id": "block-order",
+        "kind": "compare",
+        "prompt": "In what order does one encoder layer apply attention, the FFN, the residual additions and LayerNorm?",
+        "answer": "$x \\leftarrow \\mathrm{LayerNorm}(x + \\mathrm{Attention}(x))$, then $x \\leftarrow \\mathrm{LayerNorm}(x + \\mathrm{FFN}(x))$. Each sub-layer is wrapped by its own residual and norm.",
+        "ref": "walkthrough"
+      },
+      {
+        "id": "result-bleu",
+        "kind": "compute",
+        "prompt": "What BLEU did the big Transformer reach on WMT14 En→De, and what was the headline comparison?",
+        "answer": "28.4 BLEU, about 2 points above the previous best ensemble, at a small fraction of the training FLOPs.",
+        "ref": "results",
+        "source_anchor": "p.8 · Table 2"
       }
     ]
   },

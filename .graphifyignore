@@ -1,0 +1,22 @@
+# graphify scope for this repo: source + docs only.
+#
+# The graph is knowledge about the harness, not about the content the harness
+# processes. Without this file a plain `graphify update .` re-detects 45 extra
+# files (both PDFs, 25 screenshots, all of output/) and the scope is silently lost.
+
+# Input content the harness ingests — not knowledge about the code.
+# The mathematics-for-machine-learning textbook alone is most of the repo's words.
+book/*.pdf
+paper/*.pdf
+
+# Generated study pages and their extracted figures — output, not source.
+output/
+
+# README / docs screenshots — one vision subagent each, no structural signal.
+docs/*.png
+
+# Vendored KaTeX / highlight.js / Mermaid bundles — thousands of junk AST nodes.
+harness/assets/vendor/
+
+# graphify's own outputs.
+graphify-out/

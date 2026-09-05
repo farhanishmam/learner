@@ -18,6 +18,7 @@ import jsonschema
 from referencing import Registry, Resource
 
 from .graph import graph_issues
+from .recall import recall_issues
 from .render import output_paths, valid_placements_for
 
 HERE = Path(__file__).resolve().parent
@@ -38,6 +39,35 @@ def _has_numbers(text: str) -> bool:
     return bool(re.search(r"\d", text or ""))
 
 
+def _words(*texts) -> int:
+    return sum(len(str(t or "").split()) for t in texts)
+
+
+# reading budgets (words). A card should take 4-8 minutes; the JS/Python prompts ask for <= CARD_TARGET and check warns above CARD_MAX.
+CARD_TARGET, CARD_MAX = 1200, 1600
+SECTION_TARGET, SECTION_MAX = 2000, 2600
+
+
+def check_recompute(page: dict, workdir: Path, issues: list[Issue]) -> None:
+    """What `harness recompute` found about the examples' own scripts (worked_example_code / example_code)."""
+    rc = workdir / "recompute.json"
+    data = json.loads(rc.read_text(encoding="utf-8")) if rc.exists() else None
+    units = [("concept", c["id"], c.get("worked_example_code")) for c in page.get("concepts", []) or []] + \
+            [("section", s["id"], s.get("example_code")) for s in page.get("sections", []) or []]
+    for kind, uid, code in units:
+        where = f"{kind}:{uid}"
+        if not code:
+            continue
+        st = (data or {}).get(uid)
+        if not st or not st.get("ran"):
+            issues.append(("warn", where, "has worked-example code that was not re-run — `harness recompute <workdir>`"))
+        elif not st.get("ok"):
+            issues.append(("error", where, f"worked-example code fails when re-run: {str(st.get('error') or '')[:200]}"))
+        elif st.get("unmatched"):
+            u = st["unmatched"]
+            issues.append(("warn", where, f"{len(u)} number(s) in the example were not printed by its script: {', '.join(map(str, u[:8]))}"))
+
+
 def check_paper(page: dict, issues: list[Issue]) -> None:
     concepts = page.get("concepts", [])
     ids = {c["id"] for c in concepts}
@@ -49,6 +79,9 @@ def check_paper(page: dict, issues: list[Issue]) -> None:
             issues.append(("warn", f"concept:{c['id']}", f"worked example is short ({len(w)} chars); show every intermediate step"))
         if not _has_numbers(w):
             issues.append(("warn", f"concept:{c['id']}", "worked example has no concrete numbers"))
+        n = _words(c.get("intuition"), c.get("formal"), w)
+        if n > CARD_MAX:
+            issues.append(("warn", f"concept:{c['id']}", f"card is long ({n} words; target <= {CARD_TARGET}, about 6 minutes) — cut what does not help a learner do the thing"))
         for d in c.get("depends_on", []) or []:
             if d not in ids:
                 issues.append(("error", f"concept:{c['id']}", f"depends_on references unknown concept id {d!r}"))
@@ -80,6 +113,9 @@ def check_book(page: dict, workdir: Path, issues: list[Issue]) -> None:
             issues.append(("warn", f"section:{s['id']}", "no substantial worked example (>=200 chars)"))
         if not s.get("pitfalls"):
             issues.append(("info", f"section:{s['id']}", "no pitfalls listed"))
+        n = _words(s.get("core_idea"), s.get("analogy"), s.get("breakdown"), s.get("formal"), *(s.get("examples") or []))
+        if n > SECTION_MAX:
+            issues.append(("warn", f"section:{s['id']}", f"section block is long ({n} words; target <= {SECTION_TARGET}) — cut what does not help a learner do the thing"))
     ex = page.get("exercises", [])
     if len(ex) < 6:
         issues.append(("warn", "exercises", f"only {len(ex)} exercises; expected 6-12"))
@@ -201,6 +237,10 @@ def browser_check(html_path: Path, checkdir: Path, screenshots: bool, issues: li
             g = stats.get("graph") or {}
             if not g.get("nodes"):
                 issues.append(("error", "concept_graph", "the interactive graph did not lay out in the browser (see console errors)"))
+        if page.get("recall"):
+            r = stats.get("recall") or {}
+            if not r.get("cards"):
+                issues.append(("error", "recall", "the practice deck did not start in the browser (see console errors)"))
         if screenshots:
             pg.screenshot(path=str(checkdir / "light-top.png"))
             pg.screenshot(path=str(checkdir / "light-full.png"), full_page=True)
@@ -228,10 +268,15 @@ def check(workdir: Path, out: Path = Path("output"), browser: bool = False, scre
     else:
         check_book(page, workdir, issues)
     check_media(page, issues)
+    check_recompute(page, workdir, issues)
     if page.get("concept_graph"):
         issues.extend(graph_issues(page))
     else:
         issues.append(("info", "concept_graph", "no concept graph (run with --graphs, or `harness graph <workdir> --derive` for papers)"))
+    if page.get("recall"):
+        issues.extend(recall_issues(page))
+    else:
+        issues.append(("info", "recall", "no active-recall deck (add one with `/upgrade`, or `harness recall <workdir> --derive`)"))
     dj = workdir / "diagrams.json"
     if dj.exists():
         for did, st in json.loads(dj.read_text(encoding="utf-8")).items():

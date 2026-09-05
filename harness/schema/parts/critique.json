@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "required": [
+    "gaps"
+  ],
+  "properties": {
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "where",
+          "gap",
+          "fix"
+        ],
+        "properties": {
+          "where": {
+            "type": "string"
+          },
+          "gap": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

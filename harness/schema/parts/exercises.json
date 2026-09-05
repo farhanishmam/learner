@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "required": [
+    "items"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "minItems": 4,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "difficulty",
+          "origin",
+          "section_ids",
+          "problem",
+          "hint",
+          "solution"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "difficulty": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "book"
+            ]
+          },
+          "section_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "solution": {
+            "type": "string"
+          },
+          "verifier_notes": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

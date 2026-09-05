@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "required": [
+    "intro",
+    "cards"
+  ],
+  "properties": {
+    "intro": {
+      "type": "string"
+    },
+    "cards": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "prompt",
+          "answer",
+          "ref"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "definition",
+              "formula",
+              "why",
+              "compute",
+              "compare",
+              "predict",
+              "cloze"
+            ]
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_anchor": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

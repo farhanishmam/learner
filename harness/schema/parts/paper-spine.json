@@ -1,0 +1,206 @@
+{
+  "type": "object",
+  "required": [
+    "meta",
+    "tldr",
+    "big_picture",
+    "concepts",
+    "prior_work_summary"
+  ],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": [
+        "title",
+        "domain",
+        "one_liner"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "year": {
+          "type": "string"
+        },
+        "venue": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string",
+          "enum": [
+            "math",
+            "ai",
+            "mixed"
+          ]
+        },
+        "one_liner": {
+          "type": "string"
+        },
+        "reading_minutes": {
+          "type": "integer"
+        }
+      }
+    },
+    "tldr": {
+      "type": "object",
+      "required": [
+        "eli5",
+        "student",
+        "expert"
+      ],
+      "properties": {
+        "eli5": {
+          "type": "string"
+        },
+        "student": {
+          "type": "string"
+        },
+        "expert": {
+          "type": "string"
+        }
+      }
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "refresher"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "why_needed": {
+            "type": "string"
+          },
+          "refresher": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "big_picture": {
+      "type": "object",
+      "required": [
+        "problem",
+        "core_idea"
+      ],
+      "properties": {
+        "problem": {
+          "type": "string"
+        },
+        "why_it_mattered": {
+          "type": "string"
+        },
+        "core_idea": {
+          "type": "string"
+        },
+        "analogy": {
+          "type": "string"
+        }
+      }
+    },
+    "concepts": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "one_liner",
+          "source_anchor",
+          "where_to_read"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "one_liner": {
+            "type": "string"
+          },
+          "source_anchor": {
+            "type": "string"
+          },
+          "where_to_read": {
+            "type": "string",
+            "description": "chunk file(s) + page numbers the explainer must read, e.g. chunks/04-model-architecture.md pp.3-5"
+          },
+          "figure_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "key_equations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "latex"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "latex": {
+            "type": "string"
+          },
+          "where": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "experiments_summary": {
+      "type": "string"
+    },
+    "prior_work_summary": {
+      "type": "string",
+      "description": "what the paper itself says about prior work, keeping its [N] reference numbers"
+    },
+    "figure_placements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "placement"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "placement": {
+            "type": "string"
+          },
+          "why_it_matters": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

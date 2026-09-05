@@ -1,0 +1,96 @@
+{
+  "type": "object",
+  "required": [
+    "before",
+    "after",
+    "unconfirmed"
+  ],
+  "properties": {
+    "before": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "relation",
+          "confidence",
+          "source"
+        ],
+        "properties": {
+          "year": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "authors": {
+            "type": "string"
+          },
+          "what_it_did": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "med",
+              "low"
+            ]
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "after": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "relation",
+          "confidence",
+          "source"
+        ],
+        "properties": {
+          "year": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "authors": {
+            "type": "string"
+          },
+          "what_it_did": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "med",
+              "low"
+            ]
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "unconfirmed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

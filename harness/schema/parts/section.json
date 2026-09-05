@@ -1,0 +1,75 @@
+{
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "core_idea",
+    "analogy",
+    "breakdown",
+    "examples",
+    "pitfalls",
+    "quick_check",
+    "source_anchor"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "core_idea": {
+      "type": "string"
+    },
+    "analogy": {
+      "type": "string"
+    },
+    "breakdown": {
+      "type": "string"
+    },
+    "formal": {
+      "type": "string"
+    },
+    "examples": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "pitfalls": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "quick_check": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "question",
+          "answer"
+        ],
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "source_anchor": {
+      "type": "string"
+    },
+    "left_out": {
+      "type": "string"
+    },
+    "example_code": {
+      "type": "string"
+    }
+  }
+}

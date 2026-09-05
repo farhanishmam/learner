@@ -1,7 +1,7 @@
 export const meta = {
   name: 'graph-pipeline',
   description: 'Concept graph for an existing study page: one mapper agent writes parts/concept-graph.json (nodes = ideas, edges = explained relationships); `harness graph <workdir>` merges + renders it.',
-  whenToUse: 'Called by /paper and /book when --graphs is given (as a sub-workflow during a full run, or standalone to add the graph to a page that already exists). args: { workdir, index?: <graph-index.json contents — omit and the mapper reads <workdir>/graph-index.json itself> }',
+  whenToUse: 'Called by /paper and /book (after assembly, when --graphs is given) and by /upgrade — always on a page that already exists. args: { workdir, index?: <graph-index.json contents — omit and the mapper reads <workdir>/graph-index.json itself> }',
   phases: [{ title: 'Map', detail: 'one mapper agent, working from the slim card/section index' }],
 }
 
@@ -27,13 +27,14 @@ const GRAPH = { type: 'object', required: ['summary', 'nodes', 'edges', 'unsure'
   unsure: { type: 'array', items: UNSURE, description: 'edges you could not confirm in the source (empty when none)' } } }
 
 // ----------------------------------------------------------------------------- prompt
+const FORMAT_GRAPH = 'harness/prompts/content-format-graph.md'
 const isBook = index ? index.type === 'book_chapter' : /\/chapters\//.test(workdir)
 const where = isBook
   ? `Section blocks: ${workdir}/parts/section-*.json (Glob), or the "sections" array of ${workdir}/page.json if there is no parts/ directory.`
   : `Concept cards: ${workdir}/parts/concept-*.json (Glob), or the "concepts" array of ${workdir}/page.json if there is no parts/ directory.`
 const prompt = `You are the mapper (see .claude/agents/mapper.md) for a ${isBook ? 'BOOK CHAPTER' : 'PAPER'} study page.
 Workdir: ${workdir}
-- Read the "Concept graph" section of ${FORMAT} first; its rules are binding.
+- Read ${FORMAT_GRAPH} first (and ${FORMAT} for the markdown rules); its rules are binding.
 - ${where} Open a file only when the index below is not enough to justify an edge — never read the whole page.json.
 ${index ? `Index of cards/sections (ids, names, one-liners, a slice of each intuition, dependencies):\n${JSON.stringify(index)}` : `Index of cards/sections: Read ${workdir}/graph-index.json (written by \`uv run harness graph ${workdir} --index\`). If it does not exist, Glob the parts files and build your own index of ids, names and one-liners first.`}
 Build the concept graph: one node per ${isBook ? 'section (ref "section:<id>")' : 'concept card (ref "concept:<id>")'} plus at most 3-4 extra nodes (problem / prerequisite / result),

@@ -1,0 +1,145 @@
+{
+  "type": "object",
+  "required": [
+    "notes"
+  ],
+  "properties": {
+    "notes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "chunk_id",
+          "title",
+          "pages",
+          "summary",
+          "key_points",
+          "definitions",
+          "equations",
+          "claims",
+          "figures",
+          "terms",
+          "questions_a_learner_would_ask"
+        ],
+        "properties": {
+          "chunk_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "key_points": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "definitions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "term",
+                "definition"
+              ],
+              "properties": {
+                "term": {
+                  "type": "string"
+                },
+                "definition": {
+                  "type": "string"
+                },
+                "page": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "equations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "latex",
+                "page"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "latex": {
+                  "type": "string"
+                },
+                "page": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "claim",
+                "evidence"
+              ],
+              "properties": {
+                "claim": {
+                  "type": "string"
+                },
+                "evidence": {
+                  "type": "string"
+                },
+                "page": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "figures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "what_it_shows"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "what_it_shows": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "questions_a_learner_would_ask": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

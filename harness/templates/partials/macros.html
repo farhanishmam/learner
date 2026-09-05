@@ -113,3 +113,36 @@
 </section>
 {% endif %}
 {%- endmacro %}
+
+{% macro recall_deck(r, lead) -%}
+{% if r %}
+<section id="recall">
+  <h2>Active recall</h2>
+  {% if r.intro %}{{ r.intro | safe }}{% else %}<p>{{ lead }}</p>{% endif %}
+  <div class="recall" id="recall-deck" data-cards="{{ r.cards | length }}">
+    <div class="recall-bar">
+      <div class="recall-meter" role="img" aria-label="How much of this deck you have got right often enough to stop drilling"><span class="recall-fill"></span></div>
+      <div class="recall-counts">{{ r.cards | length }} cards · <span class="recall-note">answer from memory first — that attempt is what makes it stick</span></div>
+      <div class="recall-tools">
+        <button class="btn" type="button" data-recall="browse" aria-pressed="true" title="Show or hide the whole deck as a list">Browse deck</button>
+        <button class="btn" type="button" data-recall="reset" title="Forget this deck's progress in this browser">Reset</button>
+      </div>
+    </div>
+    <div class="recall-stage" tabindex="-1" hidden></div>
+    <ol class="recall-list">
+    {% for c in r.cards %}
+      <li class="recall-card" id="rc-{{ c.id }}" data-kind="{{ c.kind }}">
+        <div class="rc-head"><span class="rc-kind">{{ c.kind_label }}</span>
+          {% if c.where and c.href %}<a class="rc-where" href="{{ c.href }}">{{ c.where }}</a>{% elif c.where %}<span class="rc-where">{{ c.where }}</span>{% endif %}
+          {% if c.source_anchor %}<span class="source-anchor">{{ c.source_anchor }}</span>{% endif %}</div>
+        <div class="rc-prompt">{{ c.prompt | safe }}</div>
+        {% if c.hint %}<details class="reveal hint" data-key="rh-{{ c.id }}"><summary>Show hint</summary><div class="reveal-body">{{ c.hint | safe }}</div></details>{% endif %}
+        <details class="reveal" data-key="ra-{{ c.id }}"><summary>Show answer</summary><div class="reveal-body">{{ c.answer | safe }}</div></details>
+      </li>
+    {% endfor %}
+    </ol>
+  </div>
+  {% if r.derived %}<p class="kbd-hint">This deck was assembled mechanically from the glossary and the questions already on the page. Re-run the page with the <code>recaller</code> agent (<code>/upgrade</code>) for prompts written to be answered from memory.</p>{% endif %}
+</section>
+{% endif %}
+{%- endmacro %}
