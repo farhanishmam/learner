@@ -1,10 +1,12 @@
 # Learner harness
 
-Turns a PDF into a clean, offline HTML study page. Three front doors: `/paper <file.pdf>`, `/book <file.pdf> --chapter N`
-(add `--graphs` for the interactive concept map, `--no-recall` to drop the practice deck), and `/upgrade <workdir>`
-(add blocks the harness grew to pages that already exist). In Claude Code they are skills; in Codex / OpenCode they are the
-emitted prompts under `.codex/` / `.opencode/`; from any shell they are `uv run harness study` / `uv run harness upgrade --run`;
-in a browser they are the upload panel on the home page (`uv run harness serve`, which runs `harness study` for you).
+Turns a PDF (or an EPUB / Markdown file) into a clean, offline HTML study page. Three front doors: `/paper <file>`,
+`/book <file> --chapter N` (add `--graphs` for the interactive concept map, `--no-recall` to drop the practice deck,
+`--inline` for a single-file copy), and `/upgrade <workdir>` (add blocks the harness grew to pages that already exist).
+In Claude Code they are skills; in Codex / OpenCode they are the emitted prompts under `.codex/` / `.opencode/`; from any
+shell they are `uv run harness study` / `uv run harness upgrade --run` (and `uv run harness batch <folder>` for many
+documents); in a browser they are the upload panel on the home page (`uv run harness serve`, which runs `harness study`
+for you).
 Deterministic Python does ingest / diagrams / render / check; agents do only the thinking and write `page.json`. Agents never
 write HTML. The orchestration lives in `harness/pipelines/*.py` on the runtime in `harness/runtime.py`, and runs on whichever
 harness `learner.toml` names (Claude Code headless, Codex CLI, OpenCode, Gemini CLI, the Anthropic SDK, or a mock).
@@ -13,17 +15,20 @@ Full design: `plan.md`; portability design: `gameplan.md`. This file is read by 
 ## Commands (always via uv)
 
 ```
-uv run harness ingest  <pdf> --type paper|book [--slug s] [--force]   # -> work/<type>/<slug>/{source.md,toc.json,figures.json,figures/}
+uv run harness ingest  <file> --type paper|book [--slug s] [--force]  # PDF, EPUB (MOBI/FB2/XPS) or Markdown -> work/<type>/<slug>/{source.md,toc.json,figures.json,figures/}
 uv run harness slice   work/book/<slug> --chapter N|"title"|--pages a-b # -> work/book/<slug>/chapters/chNN/{chapter.md,sections.json,sections/}
 uv run harness chunk    <workdir>        # split into reading chunks -> chunks/NN-*.md + chunks.json (agents read these, never the whole text)
 uv run harness diagrams <workdir>        # executes `plot` diagrams -> diagrams/*.svg, lints mermaid/svg -> diagrams.json
-uv run harness render   <workdir> [--hide a,b | --show a,b|all]   # page.json -> output/...html (+ book index, library index); --hide/--show
-                                                #   flip which blocks the page shows (<workdir>/prefs.json) without touching an agent
+uv run harness render   <workdir> [--hide a,b | --show a,b|all] [--inline]   # page.json -> output/...html (+ book index, library index, the deck's
+                                                #   Anki / CSV files); --hide/--show flip which blocks the page shows (<workdir>/prefs.json)
+                                                #   without touching an agent; --inline also writes the single-file export
+uv run harness export   <workdir> [--to file.html]   # one self-contained HTML file (styles, scripts, fonts, figures, deck downloads embedded) -> output/export/
 uv run harness check    <workdir> [--browser]   # schema + content + html checks; --browser renders in Chromium, screenshots to <workdir>/check/
 uv run harness graph    <workdir> [--index|--derive|--remove]  # concept map: merge parts/concept-graph.json into page.json (+render+check);
                                                 #   --index writes the mapper's slim index; --derive = bare map from depends_on (papers); --remove
-uv run harness recall   <workdir> [--index|--derive|--remove]  # active-recall deck: merge parts/recall.json (+render+check);
-                                                #   --index writes the recaller's slim index; --derive = deck from glossary + existing questions
+uv run harness recall   <workdir> [--index|--derive|--remove|--export anki|csv [--to f]]  # active-recall deck: merge parts/recall.json (+render+check);
+                                                #   --index writes the recaller's slim index; --derive = deck from glossary + existing questions;
+                                                #   --export = the deck as an Anki text import or CSV (render writes both next to the page anyway)
 uv run harness upgrade  [<workdir>] [--derive] [--json] [--only f,f]  # what existing pages are missing since the harness grew (the /upgrade skill's input)
 uv run harness assemble <workdir> [--no-render]  # parts/*.json (+ run.json, crosscut.json) -> page.json, then recompute -> diagrams -> render -> check
 uv run harness recompute <workdir> [--only id]   # rerun worked_example_code / example_code; list numbers in the text the script never printed -> recompute.json
@@ -33,10 +38,14 @@ uv run python -m harness.fixtures.build         # regenerate fixture JSON from h
 
 uv run harness run     <workdir> [--pipeline paper|book|graph|recall] [--depth d] [--graphs] [--no-recall] [--adapter a] [--resume] [--merge]
                                                 # the agents, on any harness (portable replacement for the Claude Code Workflow call)
-uv run harness study   <pdf> [--type paper|book] [--chapter N|--pages a-b] [--depth d] [--graphs] [--no-recall] [--hide a,b] [--adapter a] [--browser]
-                                                # ingest -> chunk -> run -> check -> report, one command
+uv run harness study   <file> [--type paper|book] [--chapter N|--pages a-b] [--depth d] [--graphs] [--no-recall] [--hide a,b] [--adapter a] [--browser] [--inline]
+                                                # ingest -> chunk -> run -> check -> report, one command (any supported input)
+uv run harness batch   <folder|files...> [--type paper|book] [--chapters all|N,M] [study options] [--parallel N] [--via study|claude] [--dry-run]
+                                                # `harness study` once per document (every chapter of a book by default), pages that exist are skipped
+                                                #   unless --force; logs + batch.json in work/batch/<stamp>/, a table at the end; --via claude = `claude -p "/paper …"`
 uv run harness serve   [--port 8765] [--out output] [--work work] [--no-open]   # output/ + the upload panel at http://127.0.0.1:8765/ (localhost only);
-                                                #   POST /api/upload, POST /api/jobs -> one `harness study` subprocess at a time, GET /api/jobs/<id> to poll
+                                                #   POST /api/upload, POST /api/jobs -> one `harness study` subprocess at a time, GET /api/jobs/<id> to poll;
+                                                #   POST /api/ask -> highlight-and-ask on every page (one call on the configured adapter, harness/ask.py)
 uv run harness upgrade <workdir> --run [--adapter a]   # add every missing block with agents, any harness (index -> run -> merge)
 uv run harness emit    [--harness claude|codex|opencode|all] [--check]   # regenerate .claude/agents, .codex/, .opencode/ from harness/agents/*.md
 uv run harness doctor  [--json] [--smoke]       # which harnesses are installed, which flags they really have; --smoke = one tiny real call
@@ -48,15 +57,19 @@ that holds `page.json`.
 
 ## Layout
 
-- `paper/`, `book/` — input PDFs (drop files here)
+- `paper/`, `book/` — input documents (drop PDFs, EPUBs or Markdown files here)
 - `output/` — the base site: `index.html` (home: all papers + books, built from each page's `card.json`), `assets/`,
-  `paper/<slug>/index.html`, `book/<slug>/index.html` + `chNN-*.html`
+  `paper/<slug>/index.html` (+ `recall.csv`, `recall-anki.txt`), `book/<slug>/index.html` + `chNN-*.html` (+ their deck
+  files), `export/` (single-file exports, written only by `harness export`)
 - `work/` — cache, gitignored, safe to delete; `--force` re-ingests
-- `harness/` — Python package: `ingest.py`, `slice.py`, `diagrams.py`, `render.py`, `check.py`, `cli.py`,
-  `assemble.py` (parts → page.json), `recompute.py`, `status.py`, `prefs.py` (the block catalogue + `<workdir>/prefs.json`),
-  `serve.py` (the upload panel's server), `schema/` (+ `schema/parts/` = per-agent-call output
-  schemas), `templates/`, `assets/` (style.css, app.js, vendor/), `fixtures/`, `prompts/content-format*.md`
-- `harness/agents/*.md` — **the** role prompts (one per role, neutral frontmatter: `capabilities: [read, grep, shell, write, web, fetch]`);
+- `harness/` — Python package: `ingest.py`, `inputs.py` (EPUB / Markdown → the same work layout), `slice.py`, `diagrams.py`,
+  `render.py`, `export.py` (single file), `check.py`, `cli.py`, `assemble.py` (parts → page.json), `recompute.py`, `status.py`,
+  `prefs.py` (the block catalogue + `<workdir>/prefs.json`), `serve.py` (the upload panel's server), `ask.py` (highlight-and-ask),
+  `batch.py` (many documents),
+  `schema/` (+ `schema/parts/` = per-agent-call output schemas), `templates/`, `assets/` (style.css, app.js, vendor/),
+  `fixtures/`, `prompts/content-format*.md`
+- `harness/agents/*.md` — **the** role prompts (one per role, neutral frontmatter: `capabilities: [read, grep, shell, write, web, fetch]`;
+  `asker.md` is the tool-less role behind highlight-and-ask);
   `harness/pipelines/{paper,book,graph,recall}.py` — the orchestration (ports of the JS workflows, same DAG / batching / tiers);
   `harness/runtime.py` — `agent() / pipeline() / parallel() / phase()` + validation, one repair turn, journal, `--resume`;
   `harness/adapters/` — `claude.py` (headless `claude -p`), `command.py` (any CLI via an argv template), `api.py` (Anthropic SDK +
@@ -121,6 +134,41 @@ that holds `page.json`.
   a time, log in `work/jobs/<id>/log.txt`, page URL parsed from the report) and `/api/health` (adapter, profiles, the
   catalogue). The panel is server-rendered into the home page so it exists when the site is opened from disk; there it
   shows how to start the server. Localhost only, no auth.
+- **Highlight-and-ask** (`harness/ask.py`, `POST /api/ask`, the widget in `app.js`, the `asker` role): on any article page served
+  by `harness serve`, selecting a word or a passage shows an "Ask about …" button; the question opens a panel docked to the
+  corner and the answer comes from **one tool-less call on the adapter `learner.toml` names** (same `--adapter` /
+  `LEARNER_ADAPTER` rules as everything else; `[ask]` sets the tier / effort / timeout, default `mid` / `low`). The prompt
+  is grounded deterministically, no agent reads anything: the browser sends the highlighted text, the paragraph around it
+  (rendered maths turned back into `$…$`), the nearest heading and the id of the enclosing block; the server maps the page
+  URL back to its workdir (`find_workdir`), pulls that concept card / section / exercise (problem + hint only, never the
+  solution) and the glossary entry out of `page.json`, and adds the last six turns of the chat. The answer is Markdown,
+  rendered with the page's own dialect but raw HTML escaped (`build_md(allow_html=False)`), finished in the browser by
+  KaTeX / highlight.js. Nothing is written to the page: the transcript lives in `localStorage` per page; every question is
+  journaled to `work/ask/journal.jsonl` with model, tokens and cost. Opened from disk (or the single-file export) the
+  panel explains how to start the server, like the upload panel. `harness/agents/asker.md` has `capabilities: []` —
+  `harness emit` still generates it for every harness (OpenCode selects roles by agent file).
+- **Inputs** (`harness/inputs.py`): `ingest` takes any supported file. A PDF is the reference path. An e-book (EPUB, MOBI,
+  FB2, XPS) is laid out by PyMuPDF on A4 at 11 pt and then goes down the PDF path unchanged (nav → bookmarks, headings
+  matched from them, figures cropped from the layout); its page numbers are the layout's (`meta.json`: `"pages": "reflowed"`).
+  A Markdown / text file is converted directly: headings keep their levels (the shallowest becomes level 1 under the
+  `# title`), code fences and `$math$` pass through verbatim, images next to the file are copied into `figures/`, and a
+  synthetic `[[page N]]` starts at every heading and every ~3,500 characters (`"pages": "synthetic"`), so `slice`, `chunk`
+  and source anchors work unchanged. Nothing downstream reads the input file again. `inputs.describe()` is what the upload
+  panel and the batch runner call before ingesting (title, page count, chapters).
+- **Single-file export** (`harness/export.py`): `harness export <workdir>` renders the page a second time with
+  `inline=True` — `render.page_context()` is shared with the site render — and embeds `style.css`, the vendored JS, KaTeX's
+  woff2 fonts, the figures and the deck downloads as data: URIs; site navigation is left out (`{% if inline %}` in the
+  templates). A first render decides which libraries the page uses so a page without Mermaid does not carry 3.4 MB of it.
+  The file is audited with `check_html` and, in the tests, rendered headlessly. `render --inline` and `study --inline` call it.
+- **Deck export** (`recall.py`): `render` writes `recall.csv` and `recall-anki.txt` beside every page that shows a deck
+  and the deck's bar links them (`download=` names carry the slug). The Anki file is a tab-separated text import with
+  file headers (`#separator`, `#html`, `#guid column`, `#tags column`, `#deck`, `#notetype:Basic`): guid `<slug>::<card id>`
+  so a re-import updates the same notes, maths rewritten from KaTeX spans to MathJax `\( \)` / `\[ \]`, the hint folded on
+  the front, "Taught in" on the back. CSV keeps the Markdown as written. `harness recall <workdir> --export anki|csv`.
+- **Batch** (`harness/batch.py`): `harness batch` plans one item per paper and one per chapter (chapters from
+  `inputs.describe`), skips items whose `page.json` exists unless `--force`, and runs `harness study` per item as a
+  subprocess exactly as the upload panel does (same env, one at a time unless `--parallel`), reading the same report lines
+  back. `--via claude` builds `claude -p "/paper …"` with the tool approvals of learner.toml's claude profile.
 - **Upgrading existing pages**: `harness upgrade` reports what a generated page is missing (the feature registry lives in
   `harness/upgrade.py`); `/upgrade` runs one agent per missing block and merges it. Adding a feature must never require
   re-running a pipeline — register it in `FEATURES` (detect + agent workflow + merge command + optional mechanical fallback).

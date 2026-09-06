@@ -1,17 +1,19 @@
 ---
 name: paper
-description: Turn a paper PDF into a learning page — TL;DR at three levels, concept cards with fully worked examples, web-checked historical lineage, figures from the PDF plus generated diagrams, self-check questions, an active-recall deck. Use when the user runs /paper or asks to study, explain, or break down a paper PDF.
-argument-hint: <paper.pdf> [--depth quick|standard|deep] [--slug name] [--graphs] [--no-recall] [--force]
+description: Turn a paper (PDF, EPUB or Markdown) into a learning page — TL;DR at three levels, concept cards with fully worked examples, web-checked historical lineage, figures from the source plus generated diagrams, self-check questions, an active-recall deck. Use when the user runs /paper or asks to study, explain, or break down a paper.
+argument-hint: <paper.pdf|.epub|.md> [--depth quick|standard|deep] [--slug name] [--graphs] [--no-recall] [--inline] [--force]
 disable-model-invocation: true
 allowed-tools: Bash(uv run *), Bash(ls *), Bash(open *), Read, Glob, Grep, Workflow
 ---
-# /paper — paper PDF → study page
+# /paper — paper (PDF, EPUB or Markdown) → study page
 
 Arguments: `$ARGUMENTS`
 
 ## 1. Parse arguments
-- First token = the PDF. A bare filename means `paper/<name>`; `ls paper/` if it does not exist and pick the
-  closest match, or stop and say what is available.
+- First token = the document: a PDF, an EPUB (or MOBI / FB2 / XPS) or a Markdown / text file. A bare filename means
+  `paper/<name>`; `ls paper/` if it does not exist and pick the closest match, or stop and say what is available.
+- `--inline` means: after the check, also write the page as one self-contained file (`uv run harness export <workdir>`)
+  and report its path.
 - `--depth` default `standard` (`quick` = one writer, no verification; `deep` = two verifier lenses per card with a
   tiebreaker when they split, deeper history research, a completeness critic).
 - `--slug` optional override for the output folder name. `--force` re-ingests and ignores an earlier run's parts.
@@ -26,7 +28,9 @@ uv run harness ingest "<pdf>" --type paper [--slug <slug>] [--force]
 uv run harness chunk <workdir>
 ```
 The last line of `ingest` is the workdir (`work/paper/<slug>`). Glance at `<workdir>/meta.json` (title, page count,
-figure count) and report them in one line. Read `<workdir>/chunks.json` and keep its `chunks` array for the workflow.
+figure count; for an EPUB or Markdown file `pages` says `reflowed` / `synthetic` — mention it, the page numbers are the
+layout's, not an edition's) and report them in one line. Read `<workdir>/chunks.json` and keep its `chunks` array for
+the workflow.
 
 **Interrupted earlier?** If `<workdir>/parts/` already exists, run `uv run harness status <workdir>` and show the user
 what is on disk. A Workflow run can only resume inside the Claude Code session that started it; if that session is
@@ -72,8 +76,10 @@ assemble overwrites it; for a quick-mode page with no `parts/` it edits `page.js
 Then repeat step 4 once. If errors remain, report them — do not loop further.
 
 ## 6. Report
+With `--inline`, first run `uv run harness export <workdir>` (one self-contained HTML file under `output/export/`).
 Give the user, in this order:
-1. Output path: `output/paper/<slug>/index.html` (and `open output/index.html` for the library).
+1. Output path: `output/paper/<slug>/index.html` (and `open output/index.html` for the library); the export's path
+   when `--inline` was given. The deck's Anki / CSV files sit beside the page (`recall-anki.txt`, `recall.csv`).
 2. What was produced: chunks read, concepts (and any `missing`), figures placed, diagrams, self-check questions,
    recall cards, depth; with `--graphs` the concept map's node / edge counts and whether it was derived.
 3. What was verified and what was flagged: unconfirmed lineage entries, open verifier issues, cards whose

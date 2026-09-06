@@ -1,6 +1,8 @@
 """PDF -> work/<type>/<slug>/{source.md, toc.json, figures.json, figures/*.png, meta.json}
 
-Deterministic extraction so agents read cached markdown instead of the PDF.
+Deterministic extraction so agents read cached markdown instead of the PDF. E-books (EPUB, MOBI, FB2, XPS) take the
+same path after PyMuPDF lays them out on fixed pages; Markdown / text files are converted by harness/inputs.py — see
+that module for what "page" means for each.
 
 source.md conventions (agents rely on these):
   [[page N]]                      page marker on its own line (1-based, physical page)
@@ -381,8 +383,13 @@ def chapter_level(toc: list[list]) -> int:
 
 # --------------------------------------------------------------------------- main
 def ingest(pdf: Path, doc_type: str, workroot: Path, slug: str | None = None, force: bool = False) -> Path:
+    """Any supported input (PDF, e-book, Markdown) -> the work directory. `pdf` keeps its name for the callers."""
+    from .inputs import ingest_markdown, kind_of, open_document
     pdf = Path(pdf)
-    doc = pymupdf.open(pdf)
+    source_kind = kind_of(pdf)
+    if source_kind == "markdown":
+        return ingest_markdown(pdf, doc_type, workroot, slug, force)
+    doc = open_document(pdf)
     slug = slug or slugify(pdf.stem)
     workdir = workroot / doc_type / slug
     if workdir.exists() and not force and (workdir / "source.md").exists():
@@ -464,6 +471,8 @@ def ingest(pdf: Path, doc_type: str, workroot: Path, slug: str | None = None, fo
         "slug": slug,
         "title": title,
         "source_file": str(pdf),
+        "source_kind": source_kind,
+        "pages": "print" if source_kind == "pdf" else "reflowed",     # an e-book's pages are the fixed layout's, not an edition's
         "page_count": doc.page_count,
         "pdf_metadata": {k: v for k, v in (doc.metadata or {}).items() if v},
         "body_font_size": body,
@@ -475,6 +484,6 @@ def ingest(pdf: Path, doc_type: str, workroot: Path, slug: str | None = None, fo
     (workdir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     (workdir / "parts").mkdir(exist_ok=True)
     (workdir / "diagrams").mkdir(exist_ok=True)
-    print(f"[ingest] {pdf.name}: {doc.page_count} pages, {len(toc)} bookmarks, "
+    print(f"[ingest] {pdf.name}: {doc.page_count} pages{' (reflowed)' if source_kind != 'pdf' else ''}, {len(toc)} bookmarks, "
           f"{meta['figure_count']} figures cropped, {meta['table_count']} tables -> {workdir}")
     return workdir

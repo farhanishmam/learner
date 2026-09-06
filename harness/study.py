@@ -96,9 +96,10 @@ def run_cmd(workdir: Path | str, pipeline: str | None = None, *, merge: bool = F
 def study(pdf: str, doc_type: str | None = None, *, chapter: str | None = None, pages: str | None = None, slug: str | None = None,
           depth: str = "standard", graphs: bool = False, recall: bool = True, adapter: str | None = None, browser: bool = False,
           force: bool = False, resume: bool = False, concurrency: int | None = None, work: Path = Path("work"), out: Path = Path("output"),
-          hide: str | list | None = None) -> int:
+          hide: str | list | None = None, inline: bool = False) -> int:
     """`hide` (the upload form's toggles / `--hide a,b`): `recall` and `graphs` are pipeline flags — the agent never runs;
-    every other key is written to <workdir>/prefs.json before the run so the assembler's render already respects it."""
+    every other key is written to <workdir>/prefs.json before the run so the assembler's render already respects it.
+    `inline` writes the single-file export (`harness export`) once the page exists. `pdf` may be any supported input."""
     from .check import check
     from .chunk import chunk
     from .ingest import ingest
@@ -128,12 +129,18 @@ def study(pdf: str, doc_type: str | None = None, *, chapter: str | None = None, 
     page = wd / "page.json"
     blocks_ok = add_blocks(wd, depth=depth, graphs=graphs, recall=recall, adapter=adapter, out=out) if page.exists() else True
     ok = (check(wd, out, browser=browser) if page.exists() else False) and blocks_ok
+    exported = None
+    if inline and page.exists():
+        from .export import export
+        exported = export(wd, out)
 
     print("\n== learner report ==")
     if page.exists():
         from .render import output_paths
         _, html = output_paths(json.loads(page.read_text(encoding="utf-8")), out)
         print(f"page:     {html}   (library: {out}/index.html)")
+        if exported:
+            print(f"export:   {exported}   (one self-contained file)")
     else:
         print(f"page:     NOT written — {res.get('open_flags')}")
     produced = {k: res.get(k) for k in ("depth", "chunks", "concepts", "sections", "exercises", "diagrams", "recall", "concept_graph") if k in res}

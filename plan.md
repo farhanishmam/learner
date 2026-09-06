@@ -38,7 +38,10 @@ Agents emit `page.json` (structure) + Markdown (prose). One JSON schema per docu
 ### 1.5 Stack → **Python via `uv`; vendored client-side JS**
 `pymupdf`, `jinja2`, `markdown-it-py` + `mdit-py-plugins`, `jsonschema`, `matplotlib`, `numpy`; dev: `playwright` (render check + screenshots), optional `torch` (CPU) so the solver can execute AI-exercise code. Vendored into `output/assets/`: KaTeX, highlight.js, Mermaid. Pages work offline.
 
-### 1.6 Assets → **shared `output/assets/`**, `--inline` single-file export later.
+### 1.6 Assets → **shared `output/assets/`**, plus a single-file export.
+*Done 2026-09-05:* `harness export <workdir>` (also `render --inline`, `study --inline`) writes one HTML file with the
+stylesheet, the vendored JS, KaTeX's fonts, the figures and the deck downloads embedded — only the libraries the page
+uses — and no site navigation. `harness/export.py`; the templates carry `{% if inline %}` branches.
 
 ### 1.7 Historical ties → **web-verified in `standard`**
 The historian (a) grounds itself in the paper's own related-work and reference list, (b) adds from model knowledge, (c) **uses `WebSearch` to confirm every entry** (existence, year, authors, relation). Each lineage entry carries `confidence` and `source` (`ref [12]`, URL, or "unconfirmed"). Unconfirmed entries render with a visible "verify" badge; they are never silently dropped.
@@ -76,7 +79,10 @@ Papers get the same flavours (an AI paper gets code walkthroughs; a math paper g
 ### 1.10 Exercises on paper pages → **self-check questions only**
 Papers get 5–8 self-check questions with hidden answers, not a graded exercise set. Full ★/★★/★★★ sets are a book-only feature.
 
-### 1.11 Inputs → **PDF only.** No MD/EPUB paths in v1.
+### 1.11 Inputs → **PDF first; EPUB and Markdown since 2026-09-05.**
+v1 was PDF only. `harness/inputs.py` now routes e-books (EPUB, MOBI, FB2, XPS) through PyMuPDF's reflow onto fixed
+A4 pages and then down the unchanged PDF path, and converts Markdown / text files directly with synthetic pages at
+every heading. Everything after `ingest` reads the work directory only. Still out: audio / video, scanned images (OCR).
 
 ### 1.12 Reading → **piece by piece, never the whole document in one context**
 `harness chunk` splits the document into chunks (one paper section / one book section; long ones split further at
@@ -127,7 +133,7 @@ via the toggle.
 | "What breaks if you remove X" ablation box | ✅ | — | `deep` only |
 | Further reading with *why* | ✅ | ✅ | |
 | Progress in `localStorage` (revealed / marked-done) | ✅ | ✅ | |
-| Flashcards export (Anki CSV) | later | later | the `recall` deck is the export source |
+| Flashcards export (Anki / CSV) | ✓ | ✓ | `render` writes both beside every page with a deck; `harness recall --export anki\|csv` |
 
 ---
 
@@ -181,7 +187,7 @@ Summary / cheat sheet · Key terms · Bridge to next chapter
 
 ### 3.3 UI principles
 
-- Reading-first typography: ~70ch measure, generous line-height, serif body / sans headings, no clutter.
+- Reading-first typography: the column fills the viewport up to 1,200px with the contents rail beside it (rail + column centred as one unit, a 1.5rem edge either side; the rail becomes a drawer below 1180px; home 760–1040px), generous line-height, serif body / sans headings, no clutter.
 - Callouts: thin coloured left border + small icon, never loud fills. Kinds: `intuition`, `analogy`, `example`, `pitfall`, `history`, `definition`, `theorem`, `lemma`, `proof`, `note`.
 - Hidden content is native `<details>` with clear summaries ("Show hint", "Show solution"); global reveal/hide; state in `localStorage`.
 - Figures and diagrams in a consistent figure card: image/diagram · caption · provenance badge.
@@ -518,6 +524,10 @@ Also fixed while measuring: a verifier that returned nothing used to count as a 
 | 2026-08-26 | Inputs are **PDF only** (§1.11) |
 
 | 2026-08-26 | File conventions verified (§5.3); workflows named `*-pipeline` to avoid colliding with the skills |
+| 2026-09-05 | **Single-file export** is a second render of the same templates with `inline=True`, not a post-processor: `harness export` (§1.6). Only the libraries a page uses are embedded |
+| 2026-09-05 | **Deck export** is an output format of `page.recall`, written by `render` beside every page (Anki text import with stable guids + CSV) and linked from the deck; never new content |
+| 2026-09-05 | **Batch runner** = `harness study` per document via subprocess (`harness batch`), the same path the upload panel takes; `--via claude` keeps the original `claude -p "/paper …"` form |
+| 2026-09-05 | **EPUB via PyMuPDF's reflow** on the PDF path (fixed A4 layout, page numbers are the layout's); **Markdown converted natively** with synthetic pages so `slice` / `chunk` / anchors stay untouched (§1.11) |
 
 Remaining before M0: drop one sample paper PDF and one sample book PDF (ideally one math, one AI, with PDF bookmarks) into `paper/` and `book/`.
 
@@ -534,7 +544,7 @@ Remaining before M0: drop one sample paper PDF and one sample book PDF (ideally 
 | M4 `/book` skill + quick mode | ✅ (code) | same shape with slice; render/check exercised with fixture content in a real chapter workdir |
 | M5 standard mode | ✅ (code) | ten agents in `.claude/agents/` (incl. `noter`); both pipelines: Notes → spine → per-concept/section explain → verify → revise → batched diagrams; historian WebSearch; blind solver + batched compare; assembler renders + checks. **Optimised (§6.5): 81 → 40 agents for a book chapter, 37 → 25 for a paper**, verified by dry-run against a mock agent runtime |
 | M6 deep mode | ✅ (code) | 3-vote verification, deeper history research, completeness critic + patch round |
-| M7 polish | 🟡 | **Active recall** (`recall` block, `recaller` agent, `harness recall`, spaced practice widget) and the **upgrade path** (`harness upgrade` + `/upgrade`: add a newly-built block to a page that already exists, one agent per block) are done. `--inline` single-file export, Anki/CSV export of the deck and the batch runner are not started; progress persistence, home page, book index, prev/next **are** done |
+| M7 polish | ✅ | **Active recall** (`recall` block, `recaller` agent, `harness recall`, spaced practice widget) and the **upgrade path** (`harness upgrade` + `/upgrade`: add a newly-built block to a page that already exists, one agent per block); progress persistence, home page, book index, prev/next. 2026-09-05: **`--inline` single-file export** (`harness export`), **Anki / CSV export of the deck** (written beside every page, linked from the deck, `harness recall --export`), **batch runner** (`harness batch`, `--via claude` for the `claude -p` form), and **EPUB / Markdown input** (`harness/inputs.py`) — all covered by tests that run without a model |
 
 | Portability (gameplan P0–P5) | ✅ code | `harness/runtime.py` + `adapters/{claude,command,api,mock}.py` + `pipelines/*.py` (ports of the JS), `learner.toml`, `harness emit/doctor/study/run`, `upgrade --run`. **Parity tests green** (48): agent counts 3/25/42 and 5/40/77 reproduced under the mock, tiers per call, every prompt byte-for-byte vs the JS via Node, schema parts identical. Claude adapter verified end to end by `doctor --smoke`; Codex / OpenCode / Gemini profiles and the `api` adapter written but not yet exercised (not installed here). Golden real-run parity (P3 exit) still to do. |
 

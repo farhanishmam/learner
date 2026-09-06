@@ -3,17 +3,20 @@
 Serves `output/` (what every render writes) at http://127.0.0.1:8765 and adds a small JSON API the panel talks to:
 
   GET  /api/health                 {ok, adapter, profiles, catalog, depths, running}
-  POST /api/upload?name=x.pdf      raw PDF body -> {upload, name, size, pages, title, has_bookmarks, chapters:[...]}
-                                   (chapters come straight from the PDF's bookmarks; nothing is ingested yet)
+  POST /api/upload?name=x.pdf      raw file body (PDF, EPUB, Markdown) -> {upload, name, size, pages, title, has_bookmarks, chapters:[...]}
+                                   (chapters come straight from the bookmarks / headings; nothing is ingested yet)
   POST /api/jobs                   {upload, type, depth, chapter | pages, hide:[...], adapter?, resume?} -> the job
-                                   copies the PDF into paper/ or book/ and queues `harness study <pdf> ...`
+                                   copies the file into paper/ or book/ and queues `harness study <file> ...`
   GET  /api/jobs                   every job this and earlier servers ran, newest first
   GET  /api/jobs/<id>[?tail=80]    {status, phase, agents, log, page_url, ...} — the panel polls this while a job runs
   POST /api/jobs/<id>/cancel
+  POST /api/ask                    {page, term, question, context, heading, anchor, history} -> {answer, answer_html, model, cost_usd, ...}
+                                   the chat popup on every study page (harness/ask.py): one call on the configured adapter
 
-No model is called from here. Jobs run `harness study` as a subprocess exactly as a shell would (one at a time — each run
-already fans out to `concurrency` agent processes), and the log the panel shows is that process's stdout + stderr.
-State: work/uploads/<id>.pdf (+ .json) and work/jobs/<id>/{job.json,log.txt}. Localhost only, no auth — do not expose it.
+Jobs run `harness study` as a subprocess exactly as a shell would (one at a time — each run already fans out to
+`concurrency` agent processes), and the log the panel shows is that process's stdout + stderr. The only model calls made
+from this process are the page questions (`/api/ask`, at most two at a time).
+State: work/uploads/<id>.pdf (+ .json), work/jobs/<id>/{job.json,log.txt}, work/ask/journal.jsonl. Localhost only, no auth — do not expose it.
 """
 from __future__ import annotations
 
@@ -33,35 +36,39 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import prefs
-from .ingest import chapter_level, slugify
-from .slice import EXERCISES_RE, _num, _strip
+from .ingest import slugify
+from .inputs import EBOOK, MARKDOWN, SUPPORTED, describe
 
 MAX_UPLOAD = 500 * 1024 * 1024
 DEPTH_KEYS = tuple(d["key"] for d in prefs.DEPTHS)
 
 
-# --------------------------------------------------------------------------- the PDF, before ingest
-def safe_pdf_name(name: str) -> str:
-    """'My Paper (v2).pdf' -> 'my-paper-v2.pdf' — the stem is what ingest turns into the slug."""
-    stem = Path(name or "document").stem
-    return f"{slugify(stem, 80) or 'document'}.pdf"
+# --------------------------------------------------------------------------- the file, before ingest
+def safe_name(name: str, default_suffix: str = ".pdf") -> str:
+    """'My Paper (v2).pdf' -> 'my-paper-v2.pdf' — the stem is what ingest turns into the slug; the suffix says the format."""
+    p = Path(name or "document")
+    suffix = p.suffix.lower() if p.suffix.lower() in SUPPORTED else default_suffix
+    return f"{slugify(p.stem, 80) or 'document'}{suffix}"
 
 
-def describe_pdf(pdf: Path) -> dict:
-    """Page count, title and the chapter list (from bookmarks) — what the form needs to offer a chapter picker."""
-    import pymupdf
-    doc = pymupdf.open(pdf)
-    toc = doc.get_toc()
-    title = ((doc.metadata or {}).get("title") or "").strip()
-    chapters = []
-    if toc:
-        lvl = chapter_level(toc)
-        for level, raw, page in toc:
-            if level != lvl or EXERCISES_RE.match(raw):
-                continue
-            num = _num(raw)
-            chapters.append({"number": num, "title": _strip(raw) or raw, "page": page, "chapter": num or raw})
-    return {"pages": doc.page_count, "title": title, "has_bookmarks": bool(toc), "chapters": chapters}
+safe_pdf_name = safe_name
+
+
+def sniff(head: bytes, name: str) -> str | None:
+    """'pdf' | 'ebook' | 'markdown' from the first bytes (and the name, for text), else None."""
+    if head.startswith(b"%PDF"):
+        return "pdf"
+    if head.startswith(b"PK\x03\x04"):
+        return "ebook"
+    suffix = Path(name or "").suffix.lower()
+    try:
+        head.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    return "markdown" if suffix in MARKDOWN or not suffix else None
+
+
+describe_pdf = describe                      # any supported input: {kind, pages, pages_are, title, has_bookmarks, chapters}
 
 
 def suggest_type(info: dict) -> str:
@@ -351,27 +358,32 @@ class Uploads:
         if length > MAX_UPLOAD:
             raise ValueError(f"file is larger than {MAX_UPLOAD // (1024 * 1024)} MB")
         uid = uuid.uuid4().hex[:12]
-        path = self.dir / f"{uid}.pdf"
+        tmp = self.dir / f"{uid}.upload"
         remaining, head = length, b""
-        with path.open("wb") as fh:
+        with tmp.open("wb") as fh:
             while remaining > 0:
                 chunk = reader.read(min(1 << 20, remaining))
                 if not chunk:
                     break
                 if not head:
-                    head = chunk[:8]
+                    head = chunk[:4096]
                 fh.write(chunk)
                 remaining -= len(chunk)
-        if remaining or not head.startswith(b"%PDF"):
-            path.unlink(missing_ok=True)
-            raise ValueError("that does not look like a PDF" if not head.startswith(b"%PDF") else "upload was cut short")
+        kind = sniff(head, name)
+        if remaining or not kind:
+            tmp.unlink(missing_ok=True)
+            raise ValueError("upload was cut short" if remaining else "that does not look like a PDF, an EPUB or a Markdown file")
+        suffix = {"pdf": ".pdf", "ebook": Path(name or "").suffix.lower() if Path(name or "").suffix.lower() in EBOOK else ".epub"}.get(kind) \
+            or (Path(name or "").suffix.lower() if Path(name or "").suffix.lower() in MARKDOWN else ".md")
+        path = tmp.with_suffix(suffix)
+        tmp.rename(path)
         try:
-            info = describe_pdf(path)
-        except Exception as e:  # noqa: BLE001 — a damaged PDF should answer with a message, not a traceback
+            info = describe(path)
+        except Exception as e:  # noqa: BLE001 — a damaged file should answer with a message, not a traceback
             path.unlink(missing_ok=True)
-            raise ValueError(f"could not open the PDF: {e}") from e
-        rec = {"upload": uid, "name": Path(name or "document.pdf").name, "safe_name": safe_pdf_name(name), "size": length,
-               "suggested_type": suggest_type(info), **info}
+            raise ValueError(f"could not open the file: {e}") from e
+        rec = {"upload": uid, "name": Path(name or f"document{suffix}").name, "safe_name": safe_name(name, suffix), "suffix": suffix,
+               "size": length, "suggested_type": suggest_type(info), **info}
         (self.dir / f"{uid}.json").write_text(json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8")
         return rec
 
@@ -388,14 +400,14 @@ class Uploads:
         rec = self.get(uid)
         if not rec:
             raise ValueError("unknown upload — choose the file again")
-        src = self.dir / f"{uid}.pdf"
+        src = self.dir / f"{uid}{rec.get('suffix') or '.pdf'}"
         folder = Path(root) / kind
         folder.mkdir(parents=True, exist_ok=True)
         base = Path(rec["safe_name"])
         dst = folder / base.name
         n = 2
         while dst.exists() and not _same_file(src, dst):
-            dst = folder / f"{base.stem}-{n}.pdf"
+            dst = folder / f"{base.stem}-{n}{base.suffix}"
             n += 1
         if not dst.exists():
             shutil.copy2(src, dst)
@@ -417,7 +429,7 @@ def _same_file(a: Path, b: Path) -> bool:
 
 
 # --------------------------------------------------------------------------- http
-def make_handler(store: JobStore, uploads: Uploads, out: Path, profiles: list[str], adapter: str, root: Path = Path(".")):
+def make_handler(store: JobStore, uploads: Uploads, out: Path, profiles: list[str], adapter: str, root: Path = Path("."), asker=None):
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *a, **kw):
             super().__init__(*a, directory=str(out), **kw)
@@ -426,7 +438,7 @@ def make_handler(store: JobStore, uploads: Uploads, out: Path, profiles: list[st
             self.send_header("Cache-Control", "no-cache")
             super().end_headers()
 
-        def log_message(self, fmt, *args):            # static hits are noise; jobs print their own lines
+        def log_message(self, fmt, *args):            # static hits are noise; jobs and questions print their own lines
             if self.path.startswith("/api/jobs") and self.command == "POST":
                 super().log_message(fmt, *args)
 
@@ -448,10 +460,21 @@ def make_handler(store: JobStore, uploads: Uploads, out: Path, profiles: list[st
             try:
                 if self.command == "GET" and parts == ["health"]:
                     return self._json({"ok": True, "adapter": adapter, "profiles": profiles, "catalog": prefs.for_form(),
-                                       "depths": list(prefs.DEPTHS), "running": sum(1 for j in store.list() if j["status"] == "running")})
+                                       "depths": list(prefs.DEPTHS), "running": sum(1 for j in store.list() if j["status"] == "running"),
+                                       "ask": asker.describe() if asker else None})
+                if self.command == "POST" and parts == ["ask"]:
+                    if not asker:
+                        return self._json({"error": "questions are not enabled on this server"}, 404)
+                    from .ask import AdapterUnavailable, AskFailed
+                    try:
+                        return self._json(asker.ask(self._body()))
+                    except AdapterUnavailable as e:
+                        return self._json({"error": str(e)}, 503)
+                    except AskFailed as e:
+                        return self._json({"error": str(e)}, 502)
                 if self.command == "POST" and parts == ["upload"]:
                     length = int(self.headers.get("Content-Length") or 0)
-                    return self._json(uploads.save(q.get("name", "document.pdf"), self.rfile, length), 201)
+                    return self._json(uploads.save(q.get("name", ""), self.rfile, length), 201)
                 if self.command == "GET" and parts == ["jobs"]:
                     return self._json({"jobs": store.list()})
                 if self.command == "POST" and parts == ["jobs"]:
@@ -503,15 +526,23 @@ def make_handler(store: JobStore, uploads: Uploads, out: Path, profiles: list[st
     return Handler
 
 
-def build(host: str, port: int, out: Path, work: Path, argv_prefix: list[str] | None = None, root: Path = Path(".")) -> tuple[ThreadingHTTPServer, JobStore]:
-    """Everything `serve` needs, unstarted — the tests bind port 0 and drive it from a thread."""
+def build(host: str, port: int, out: Path, work: Path, argv_prefix: list[str] | None = None, root: Path = Path("."),
+          ask_adapter=None) -> tuple[ThreadingHTTPServer, JobStore]:
+    """Everything `serve` needs, unstarted — the tests bind port 0 and drive it from a thread (and hand in a stub adapter
+    for the questions instead of the one learner.toml names)."""
     from . import config as cfgmod
+    from .ask import Asker
     from .render import build_site
     build_site(out)
     cfg = cfgmod.load()
     store = JobStore(Path(work) / "jobs", Path(out), Path(work), argv_prefix)
     uploads = Uploads(Path(work) / "uploads")
-    handler = make_handler(store, uploads, Path(out), sorted(cfg.profiles), cfg.adapter, root)
+    try:
+        asker = Asker(cfg, Path(out), Path(work), adapter=ask_adapter, root=root)
+    except KeyError as e:                                   # learner.toml names a profile that does not exist: the site still serves
+        print(f"[serve] questions disabled: {e}", file=sys.stderr)
+        asker = None
+    handler = make_handler(store, uploads, Path(out), sorted(cfg.profiles), cfg.adapter, root, asker)
     httpd = ThreadingHTTPServer((host, port), handler)
     httpd.daemon_threads = True
     return httpd, store
@@ -524,7 +555,7 @@ def serve(host: str = "127.0.0.1", port: int = 8765, out: Path = Path("output"),
         print(f"[serve] cannot listen on {host}:{port}: {e}   (try --port)", file=sys.stderr)
         return 1
     url = f"http://{host}:{httpd.server_address[1]}/"
-    print(f"[serve] {Path(out)}/ at {url} — upload panel on the home page; jobs log to {Path(work) / 'jobs'}/; Ctrl-C stops", flush=True)
+    print(f"[serve] {Path(out)}/ at {url} — upload panel on the home page, highlight-and-ask on every page; jobs log to {Path(work) / 'jobs'}/; Ctrl-C stops", flush=True)
     if open_browser:
         threading.Timer(0.6, webbrowser.open, [url]).start()
     try:

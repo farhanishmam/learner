@@ -530,10 +530,12 @@ one kind of artefact; whatever fails surfaces in C4.
 
 ## 7. Boundaries
 
-**Planned, pedagogically relevant** (from the README roadmap; not started):
+**Done since the first draft** (output formats, not new elements):
 
-- Anki / CSV export of the recall deck. The cards already live in `page.recall`, so this is an output format, not a
-  new element.
+- Anki / CSV export of the recall deck (2026-09-05). `render` writes both files beside every page that shows a deck and
+  the deck links them; the Anki file keeps stable note ids so a re-import after `/upgrade` updates the same notes. The
+  cards are unchanged: the same prompts, answers, hints and "taught in" pointers, in a format another scheduler reads.
+- A single-file copy of a page (`harness export`), so a page can be read where the library is not.
 
 **Not in scope as of this writing.** No design or code exists for these; they are listed so the boundary is explicit
 and a future decision is a conscious one.
@@ -546,8 +548,8 @@ and a future decision is a conscious one.
 - Gamification (streaks, points, leaderboards).
 - Live tutoring on the page. Pages are static and offline; all agent work happens at generation time.
 - Collaborative features (shared annotations, comments).
-- Non-PDF inputs and audio/video material (plan.md §1.11; EPUB and Markdown input are on the roadmap as inputs, not
-  as new elements).
+- Audio / video material and scanned images (plan.md §1.11). EPUB and Markdown are accepted since 2026-09-05, as
+  inputs only: they reach the same work directory a PDF does, and no teaching element changes.
 
 ---
 

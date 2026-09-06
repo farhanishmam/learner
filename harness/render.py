@@ -66,8 +66,9 @@ def _make_container(kind: str):
     return render
 
 
-def build_md() -> MarkdownIt:
-    md = MarkdownIt("commonmark", {"html": True, "typographer": True}).enable(["table", "strikethrough"])
+def build_md(allow_html: bool = True) -> MarkdownIt:
+    """The page's Markdown dialect. `allow_html=False` escapes raw HTML instead of passing it through (chat answers)."""
+    md = MarkdownIt("commonmark", {"html": allow_html, "typographer": True}).enable(["table", "strikethrough"])
     md.use(dollarmath_plugin, allow_space=True, allow_digits=True, double_inline=True)
     md.use(amsmath_plugin)
     md.use(footnote_plugin)
@@ -142,20 +143,32 @@ def _resolve(workdir: Path, rel: str) -> Path | None:
     return None
 
 
+def data_uri(path: Path) -> str:
+    """A file as a data: URI (what the single-file export embeds instead of linking)."""
+    import base64
+    import mimetypes
+    mime = mimetypes.guess_type(path.name)[0] or {"woff2": "font/woff2", "woff": "font/woff", "ttf": "font/ttf"}.get(path.suffix[1:], "application/octet-stream")
+    return f"data:{mime};base64,{base64.b64encode(path.read_bytes()).decode('ascii')}"
+
+
 def build_media(page: dict, workdir: Path, outdir: Path, valid_placements: set[str], skip: set[str] | None = None,
-                diagrams: bool = True) -> tuple[dict[str, list], list]:
+                diagrams: bool = True, inline: bool = False) -> tuple[dict[str, list], list]:
     """Figures (PDF crops) and generated diagrams keyed by placement. `diagrams=False` (prefs.json hides them) leaves the
-    figures and drops every generated diagram."""
+    figures and drops every generated diagram. `inline=True` embeds each figure as a data: URI instead of copying it
+    next to the page (the single-file export)."""
     media: dict[str, list] = {}
     leftovers: list = []
     skip = skip or set()
-    (outdir / "figures").mkdir(parents=True, exist_ok=True)
+    if not inline:
+        (outdir / "figures").mkdir(parents=True, exist_ok=True)
     for f in page.get("figures", []) or []:
         item = {"kind": "figure", "id": f["id"], "label": f.get("label"), "page": f.get("page"), "caption": f.get("caption", ""),
                 "why_it_matters": f.get("why_it_matters"), "src": None}
         if f.get("path"):
             src = _resolve(workdir, f["path"])
-            if src:
+            if src and inline:
+                item["src"] = data_uri(src)
+            elif src:
                 dst = outdir / "figures" / src.name
                 if not dst.exists() or dst.stat().st_size != src.stat().st_size:
                     shutil.copy2(src, dst)
@@ -214,21 +227,18 @@ def has_verification(page: dict) -> bool:
 
 
 # --------------------------------------------------------------------------- render
-def render(workdir: Path, out: Path = Path("output")) -> Path:
-    workdir, out = Path(workdir), Path(out)
-    page = json.loads((workdir / "page.json").read_text(encoding="utf-8"))
-    env = build_env()
-    sync_assets(out)
-    outdir, html_path = output_paths(page, out)
-    outdir.mkdir(parents=True, exist_ok=True)
+def page_context(page: dict, workdir: Path, outdir: Path, *, inline: bool = False) -> dict:
+    """Everything the page templates need, minus what only the site render adds (book nav, site links).
+    `inline=True` is the single-file export: figures embedded, site links off."""
     show = prefs.show_map(workdir)                      # <workdir>/prefs.json: which blocks this page shows (all, by default)
     graph = prepare_graph(page, md_to_html) if show["graphs"] else None
     recall = prepare_recall(page, md_to_html) if show["recall"] else None
-    media, leftovers = build_media(page, workdir, outdir, valid_placements_for(page), {"concept-map"} if graph else set(), diagrams=show["diagrams"])
+    media, leftovers = build_media(page, workdir, outdir, valid_placements_for(page), {"concept-map"} if graph else set(),
+                                   diagrams=show["diagrams"], inline=inline)
     ctx = {
         "page": page, "media": media, "leftovers": leftovers, "assets": "../../assets", "home": "../../index.html",
         "graph": graph, "cg_refs": {n["href"]: n["id"] for n in (graph["nodes"] if graph else []) if n["href"]},
-        "recall": recall, "show": show,
+        "recall": recall, "show": show, "inline": None,
         "source_file": page["meta"].get("source_file"), "has_verification": has_verification(page) and show["verification"],
         "source_kind": "paper" if page["type"] == "paper" else "book",
         "has_toc": True, "has_reveal": True, "is_home": False,
@@ -240,6 +250,24 @@ def render(workdir: Path, out: Path = Path("output")) -> Path:
         ctx.update(title=page["meta"]["title"], kind_label="paper",
                    concept_names={c["id"]: c["name"] for c in page["concepts"]},
                    placed_figures=sum(1 for f in page.get("figures", []) or [] if f.get("path")))
+    else:
+        ctx.update(title=f"{page['meta']['chapter_title']} — {page['meta']['book_title']}", kind_label="book chapter",
+                   nav={"prev": None, "next": None})
+    return ctx
+
+
+def render(workdir: Path, out: Path = Path("output")) -> Path:
+    workdir, out = Path(workdir), Path(out)
+    page = json.loads((workdir / "page.json").read_text(encoding="utf-8"))
+    env = build_env()
+    sync_assets(out)
+    outdir, html_path = output_paths(page, out)
+    outdir.mkdir(parents=True, exist_ok=True)
+    ctx = page_context(page, workdir, outdir)
+    if ctx["recall"]:                                   # the deck as files next to the page: Anki (tab-separated) and CSV
+        from .recall import write_exports
+        ctx["recall"]["exports"] = write_exports(page, outdir, html_path, md_to_html)
+    if page["type"] == "paper":
         tpl = env.get_template("paper.html")
         html_path.write_text(tpl.render(**ctx), encoding="utf-8")
         m = page["meta"]
@@ -250,9 +278,8 @@ def render(workdir: Path, out: Path = Path("output")) -> Path:
     else:
         chapters = _update_book_index(page, outdir, html_path, env)
         idx = next((i for i, c in enumerate(chapters) if c["file"] == html_path.name), 0)
-        nav = {"prev": _navlink(chapters[idx - 1]) if idx > 0 else None,
-               "next": _navlink(chapters[idx + 1]) if idx + 1 < len(chapters) else None}
-        ctx.update(title=f"{page['meta']['chapter_title']} — {page['meta']['book_title']}", kind_label="book chapter", nav=nav)
+        ctx["nav"] = {"prev": _navlink(chapters[idx - 1]) if idx > 0 else None,
+                      "next": _navlink(chapters[idx + 1]) if idx + 1 < len(chapters) else None}
         tpl = env.get_template("book_chapter.html")
         html_path.write_text(tpl.render(**ctx), encoding="utf-8")
     _update_site(out, env)

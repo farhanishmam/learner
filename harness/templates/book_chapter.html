@@ -27,11 +27,13 @@
     <div><dt>Contents</dt><dd>{{ p.sections | length }} sections{% if show.exercises %} · {{ p.exercises | length }} exercises{% endif %}</dd></div>
     {% if p.verification and p.verification.depth %}<div><dt>Verification</dt><dd>{{ p.verification.depth }}{% if has_verification %} · <a href="#verification">notes</a>{% endif %}</dd></div>{% endif %}
   </dl>
+  {% if not inline %}
   <div class="nav-row">
     <span>{% if nav.prev %}<a href="{{ nav.prev.file }}">◀ {{ nav.prev.label }}</a>{% endif %}</span>
     <a href="index.html">All chapters</a>
     <span>{% if nav.next %}<a href="{{ nav.next.file }}">{{ nav.next.label }} ▶</a>{% endif %}</span>
   </div>
+  {% endif %}
 </header>
 
 {% if p.tldr and show.tldr %}<section id="tldr"><h2>TL;DR</h2>{{ m.tldr_tabs(p.tldr, 'tldr-tabs') }}</section>{% endif %}

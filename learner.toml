@@ -7,6 +7,11 @@ name = "claude"            # claude | codex | opencode | gemini | api | mock   (
 concurrency = 6            # concurrent agent processes (Claude Code's own Workflow runtime allowed 16)
 timeout_s = 3600           # per agent call; the assembler's diagrams -> render -> check loop is the longest
 
+[ask]                      # highlight a term on a study page -> ask -> the answer in the corner (harness/ask.py, `harness serve`)
+tier = "mid"               # one tool-less call per question on the adapter above; mid = quick answers (frontier for the best ones)
+effort = "low"
+timeout_s = 240
+
 # ------------------------------------------------------------------ Claude Code, headless (verified against 2.1.251)
 [profiles.claude]
 kind = "claude"

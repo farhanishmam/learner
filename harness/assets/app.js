@@ -1,5 +1,6 @@
 /* Learner harness page script: theme, KaTeX, highlight.js, Mermaid, TOC scroll-spy,
-   progress bar, reveal/hide all, per-viewer state in localStorage, keyboard nav, the home page's upload panel.
+   progress bar, reveal/hide all, per-viewer state in localStorage, keyboard nav, the home page's upload panel,
+   highlight-and-ask (a question about a selected term, answered in a corner panel by the configured harness).
    Sets window.__learnerReady + window.__learnerStats when rendering is done (used by `harness check --browser`). */
 (function () {
   "use strict";
@@ -89,7 +90,7 @@
           if (svg && vb && vb.width) {           // Mermaid caps at intrinsic width; scale small diagrams up to readable size
             var avail = (n.parentElement && n.parentElement.clientWidth) || 700;
             svg.style.maxWidth = "100%"; svg.style.height = "auto";
-            svg.style.width = Math.min(avail, Math.max(vb.width, Math.min(vb.width * 2.2, 720))) + "px";
+            svg.style.width = Math.min(avail, Math.max(vb.width, Math.min(vb.width * 2.2, 880))) + "px";
           }
         }).catch(function (e) {
           n.textContent = src; n.classList.add("mermaid-error"); n.title = String(e && e.message || e); stats.mermaidErrors++;
@@ -667,7 +668,7 @@
 
   // ---------- upload panel (home page; live under `harness serve`) ----------
   // The form itself is server-rendered from harness/prefs.py (so it exists even when the site is opened from disk).
-  // This makes it talk to the JSON API in harness/serve.py: upload the PDF, offer the chapters its bookmarks list,
+  // This makes it talk to the JSON API in harness/serve.py: upload the file (PDF, EPUB or Markdown), offer the chapters its bookmarks list,
   // queue `harness study` with the chosen depth and blocks, then poll the job's log until the page exists.
   var APPROX_AGENTS = { paper: { quick: 3, standard: 25, deep: 34 }, book: { quick: 5, standard: 40, deep: 57 } };
   function setupUpload() {
@@ -727,7 +728,7 @@
     function refresh() {
       var k = kind(), ready = !!upload && online, why = "";
       if (!online) why = "Start the server to enable uploads.";
-      else if (!upload) why = "Choose a PDF to begin.";
+      else if (!upload) why = "Choose a file to begin.";
       else if (k === "book" && !(chapterSel.value || pagesIn.value.trim())) { ready = false; why = "Pick a chapter, or type a page range like 23-70."; }
       submit.disabled = !ready;
       if (ready) {
@@ -747,7 +748,7 @@
       chapterSel.innerHTML = "";
       var chs = (rec && rec.chapters) || [];
       if (!chs.length) {
-        chapterSel.appendChild(el("option", null, rec ? "No chapter bookmarks in this PDF — use a page range" : "Upload the book first")).value = "";
+        chapterSel.appendChild(el("option", null, rec ? "No chapter bookmarks in this file — use a page range" : "Upload the book first")).value = "";
         chapterSel.disabled = true;
         return;
       }
@@ -781,15 +782,15 @@
     function doUpload(file) {
       showError("");
       if (!file) return;
-      if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") { showError("Only PDF files can be studied."); return; }
+      if (!/\.(pdf|epub|mobi|fb2|xps|md|markdown|mdown|txt|text)$/i.test(file.name) && file.type !== "application/pdf") { showError("Only PDF, EPUB and Markdown files can be studied."); return; }
       if (!online) { showError("Start the local server first (see above)."); return; }
       drop.classList.add("busy"); hint.textContent = "Uploading " + file.name + "…"; upload = null; submit.disabled = true;
-      api("/api/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file, headers: { "Content-Type": "application/pdf" } })
+      api("/api/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } })
         .then(function (rec) {
           upload = rec;
           $("dz-name").textContent = rec.name;
-          $("dz-meta").textContent = rec.pages + " pages · " + fmtSize(rec.size) + (rec.title ? " · " + rec.title : "")
-            + (rec.chapters.length ? " · " + rec.chapters.length + " chapters bookmarked" : "");
+          $("dz-meta").textContent = rec.pages + (rec.pages_are && rec.pages_are !== "print" ? " " + rec.pages_are : "") + " pages · " + fmtSize(rec.size) + (rec.title ? " · " + rec.title : "")
+            + (rec.chapters.length ? " · " + rec.chapters.length + " chapters " + (rec.kind === "markdown" ? "found" : "bookmarked") : "");
           fileRow.hidden = false; drop.hidden = true;
           fillChapters(rec);
           if (!typeTouched) { var r = form.querySelector("input[name=type][value='" + rec.suggested_type + "']"); if (r) r.checked = true; }
@@ -894,6 +895,199 @@
     }).catch(offline);
   }
 
+  // ---------- ask about a term (highlight -> question -> answer in the corner; live under `harness serve`) ----------
+  // Select a word or a passage on an article page and an "Ask about …" button appears over it. The question goes to
+  // POST /api/ask (harness/ask.py), which makes ONE call on the adapter learner.toml names, and the answer shows in a
+  // panel docked to the corner. The transcript stays in this browser (localStorage); nothing is written to the page.
+  function setupAsk() {
+    var article = document.querySelector("main.article");
+    if (!article || !document.getElementById("toc-rail")) return;      // article pages only (not the home page, not a book's index)
+    var KEY = "learner:ask:" + location.pathname, MAX_TERM = 400, MAX_CONTEXT = 3500, MAX_TURNS = 40;
+    var online = null, busy = false, pending = null, term = null, turns = [];
+    try { turns = JSON.parse(lsGet(KEY) || "[]"); if (!Array.isArray(turns)) turns = []; } catch (e) { turns = []; }
+
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    function btn(cls, text, title) { var b = el("button", cls, text); b.type = "button"; if (title) b.title = title; return b; }
+    function short(s, n) { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; }
+    // text as the model should read it: rendered maths back to its $…$ source, copy buttons out
+    function textOf(node) {
+      var c = node.cloneNode(true), q = c.querySelectorAll ? c : null;
+      if (q) {
+        q.querySelectorAll(".copy-btn").forEach(function (b) { b.remove(); });
+        q.querySelectorAll(".katex-src").forEach(function (k) {
+          var ann = k.querySelector("annotation"), tex = ann ? ann.textContent : null;
+          if (tex != null) k.textContent = k.dataset.display === "1" ? " $$" + tex + "$$ " : "$" + tex + "$";
+        });
+      }
+      return (c.textContent || "").replace(/\s+/g, " ").trim();
+    }
+
+    // ---- DOM: the bubble over the selection, the dock in the corner
+    var bubble = btn("ask-bubble", ""); bubble.hidden = true;
+    var dock = el("div", "ask-dock");
+    var launch = btn("ask-launch", "✦ Ask", "Ask a question about this page — or highlight a term first"); launch.setAttribute("aria-expanded", "false");
+    var panel = el("section", "ask-panel"); panel.hidden = true; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "Ask about this page");
+    var head = el("header", "ask-head"), modelTag = el("span", "ask-model");
+    var clearBtn = btn("btn ask-clear", "Clear", "Forget this chat"), closeBtn = btn("btn ask-close", "×", "Close"); closeBtn.setAttribute("aria-label", "Close");
+    head.appendChild(el("span", "ask-title", "Ask")); head.appendChild(modelTag); head.appendChild(clearBtn); head.appendChild(closeBtn);
+    var offline = el("div", "ask-offline"); offline.hidden = true;
+    var log = el("div", "ask-log"); log.setAttribute("aria-live", "polite");
+    var form = el("form", "ask-form"); form.setAttribute("autocomplete", "off");
+    var termRow = el("div", "ask-term"); termRow.hidden = true;
+    var termText = el("span", "ask-term-text"), termClear = btn("ask-term-clear", "×", "Ask about the page in general instead"); termClear.setAttribute("aria-label", "Drop the highlighted term");
+    termRow.appendChild(el("span", "ask-term-lbl", "About")); termRow.appendChild(termText); termRow.appendChild(termClear);
+    var input = el("textarea", "ask-input"); input.rows = 2; input.placeholder = "Ask about this page…"; input.setAttribute("aria-label", "Your question");
+    var send = el("button", "btn primary ask-send", "Ask"); send.type = "submit";
+    form.appendChild(termRow); form.appendChild(input); form.appendChild(send);
+    panel.appendChild(head); panel.appendChild(offline); panel.appendChild(log); panel.appendChild(form);
+    dock.appendChild(panel); dock.appendChild(launch);
+    document.body.appendChild(bubble); document.body.appendChild(dock);
+
+    // ---- the selection
+    function selectionInfo() {
+      var sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+      var range = sel.getRangeAt(0), node = range.commonAncestorContainer;
+      var e = node.nodeType === 1 ? node : node.parentElement;
+      if (!e || !article.contains(e) || e.closest(".ask-dock, .ask-bubble, input, textarea, .recall-stage, .cgraph")) return null;
+      var text = textOf(range.cloneContents()) || String(sel.toString()).replace(/\s+/g, " ").trim();
+      if (!text || text.length > 600) return null;
+      var para = e.closest("p, li, dd, dt, td, th, pre, h1, h2, h3, h4, figcaption, summary, .callout-title, .rc-prompt, .one-liner") || e;
+      var around = [para.previousElementSibling, para, para.nextElementSibling].filter(Boolean).map(textOf).filter(Boolean).join("\n");
+      var unit = e.closest("article[id], .section-block[id], section[id]"), h = unit && unit.querySelector("h2, h3");
+      return { term: text.slice(0, MAX_TERM), context: around.slice(0, MAX_CONTEXT), heading: h ? short(h.textContent, 200) : "", anchor: unit ? unit.id : "", rect: range.getBoundingClientRect() };
+    }
+    function hideBubble() { bubble.hidden = true; pending = null; }
+    var selTimer = null;
+    function onSelect() {
+      clearTimeout(selTimer);
+      selTimer = setTimeout(function () {
+        var s = selectionInfo();
+        if (!s || !s.rect || (!s.rect.width && !s.rect.height)) { hideBubble(); return; }
+        pending = s;
+        bubble.textContent = s.term.length <= 48 ? "Ask about “" + s.term + "”" : "Ask about this passage";
+        bubble.hidden = false;
+        var below = s.rect.top < 70, w = bubble.offsetWidth;
+        bubble.classList.toggle("below", below);
+        var x = Math.max(8 + w / 2, Math.min(window.innerWidth - 8 - w / 2, s.rect.left + s.rect.width / 2));
+        bubble.style.left = (x + window.scrollX) + "px";
+        bubble.style.top = ((below ? s.rect.bottom + 8 : s.rect.top - 8) + window.scrollY) + "px";
+      }, 120);
+    }
+    document.addEventListener("mouseup", function (e) { if (!dock.contains(e.target) && e.target !== bubble) onSelect(); });
+    document.addEventListener("touchend", onSelect);
+    document.addEventListener("keyup", function (e) { if (e.key === "Shift" || (e.shiftKey && /^Arrow|^End$|^Home$/.test(e.key))) onSelect(); });
+    document.addEventListener("selectionchange", function () { var sel = window.getSelection(); if (!sel || sel.isCollapsed) hideBubble(); });
+    bubble.addEventListener("mousedown", function (e) { e.preventDefault(); });          // keep the selection under the click
+    bubble.addEventListener("click", function () { if (!pending) return; setTerm(pending); hideBubble(); open(true); });
+
+    // ---- the panel
+    function setTerm(s) {
+      term = s ? { term: s.term, context: s.context, heading: s.heading, anchor: s.anchor } : null;
+      termRow.hidden = !term; termText.textContent = term ? short(term.term, 90) : ""; termText.title = term ? term.term : "";
+      input.placeholder = term ? "What does this mean?" : "Ask about this page…";
+    }
+    function open(focus) {
+      panel.hidden = false; launch.hidden = true; launch.setAttribute("aria-expanded", "true");
+      if (online === null) connect();
+      renderTurns();
+      if (focus) input.focus();
+    }
+    function close() { panel.hidden = true; launch.hidden = false; launch.setAttribute("aria-expanded", "false"); }
+    function setOffline(msg) {
+      online = false; input.disabled = true; send.disabled = true; offline.hidden = false; offline.innerHTML = "";
+      if (msg) { offline.textContent = msg; return; }
+      offline.appendChild(document.createTextNode("Questions need the local server. In a terminal run "));
+      offline.appendChild(el("code", null, "uv run harness serve"));
+      offline.appendChild(document.createTextNode(" and open this page from "));
+      var a = el("a", null, "http://127.0.0.1:8765/"); a.href = "http://127.0.0.1:8765/"; offline.appendChild(a);
+      offline.appendChild(document.createTextNode(" — the same page, but live."));
+    }
+    function connect() {
+      if (location.protocol === "file:") { setOffline(); return; }
+      fetch("/api/health").then(function (r) { return r.ok ? r.json() : Promise.reject(new Error(r.statusText)); }).then(function (h) {
+        if (!h || !h.ask) { setOffline("Questions are not enabled on this server (see the terminal that runs it)."); return; }
+        online = true; offline.hidden = true; input.disabled = false; send.disabled = busy;
+        modelTag.textContent = h.ask.adapter + (h.ask.model && h.ask.model !== "(default)" ? " · " + h.ask.model : "");
+        modelTag.title = "Answers come from the " + h.ask.adapter + " harness (learner.toml), tier " + h.ask.tier + ", effort " + h.ask.effort;
+      }).catch(function () { setOffline(); });
+    }
+    function metaLine(t) {
+      var bits = [];
+      if (t.model && t.model !== "(default)") bits.push(t.model);
+      if (t.ms) bits.push((t.ms / 1000).toFixed(1) + "s");
+      if (t.cost) bits.push("$" + (t.cost < 0.01 ? t.cost.toFixed(3) : t.cost.toFixed(2)));
+      return bits.join(" · ");
+    }
+    function qNode(t) {
+      var q = el("div", "ask-turn q");
+      if (t.term) q.appendChild(el("span", "ask-q-term", short(t.term, 90)));
+      q.appendChild(el("span", "ask-q-text", t.q));
+      return q;
+    }
+    function aNode(t) {
+      var a = el("div", "ask-turn a");
+      if (t.html) { a.innerHTML = t.html; renderMath(a); highlight(a); }
+      else if (t.error) { a.classList.add("err"); a.textContent = t.error; }
+      var meta = metaLine(t);
+      if (meta) a.appendChild(el("div", "ask-meta", meta));
+      return a;
+    }
+    function renderTurns() {
+      log.innerHTML = "";
+      if (!turns.length) { log.appendChild(el("p", "ask-empty", "Highlight a term or a sentence on the page and ask what it means — or ask about the page as a whole. Answers are short and grounded in this page.")); }
+      turns.forEach(function (t) { log.appendChild(qNode(t)); log.appendChild(aNode(t)); });
+      log.scrollTop = log.scrollHeight;
+    }
+    function save() { lsSet(KEY, JSON.stringify(turns.slice(-MAX_TURNS).map(function (t) { return { term: t.term, q: t.q, a: t.a, html: t.html, model: t.model, ms: t.ms, cost: t.cost, ts: t.ts }; }))); }
+    function submit() {
+      var q = input.value.replace(/\s+/g, " ").trim();
+      if (!q || busy || online === false) return;
+      if (online === null) { connect(); }
+      var t = { term: term ? term.term : "", q: q, a: "", html: "", ts: Date.now() };
+      var body = { page: location.pathname, title: document.title, term: t.term, question: q,
+                   context: term ? term.context : "", heading: term ? term.heading : "", anchor: term ? term.anchor : "",
+                   history: turns.filter(function (x) { return x.a; }).slice(-6).map(function (x) { return { term: x.term, q: x.q, a: x.a }; }) };
+      var empty = log.querySelector(".ask-empty"); if (empty) empty.remove();
+      var qn = qNode(t), an = el("div", "ask-turn a pending", "Thinking…");
+      log.appendChild(qn); log.appendChild(an); log.scrollTop = log.scrollHeight;
+      input.value = ""; input.style.height = ""; busy = true; send.disabled = true;
+      var t0 = Date.now(), tick = setInterval(function () { an.textContent = "Thinking… " + Math.round((Date.now() - t0) / 1000) + "s"; }, 1000);
+      fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .then(function (r) { return r.text().then(function (txt) {
+          var j = {}; try { j = txt ? JSON.parse(txt) : {}; } catch (e) { j = { error: (txt || r.statusText).slice(0, 200) }; }
+          if (!r.ok) throw new Error(j.error || (r.status + " " + r.statusText));
+          return j;
+        }); })
+        .then(function (res) { t.a = res.answer || ""; t.html = res.answer_html || ""; t.model = res.model; t.ms = res.ms; t.cost = res.cost_usd; turns.push(t); save(); })
+        .catch(function (e) { t.error = (e && e.message) || String(e); })
+        .then(function () {
+          clearInterval(tick); busy = false; send.disabled = online === false;
+          var fresh = aNode(t); log.replaceChild(fresh, an);
+          if (t.error) {
+            var retry = btn("btn ask-retry", "Try again");
+            retry.addEventListener("click", function () { qn.remove(); fresh.remove(); input.value = t.q; submit(); });
+            fresh.appendChild(retry);
+          }
+          log.scrollTop = log.scrollHeight;
+        });
+    }
+
+    form.addEventListener("submit", function (e) { e.preventDefault(); submit(); });
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } });
+    input.addEventListener("input", function () { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; });
+    termClear.addEventListener("click", function () { setTerm(null); input.focus(); });
+    launch.addEventListener("click", function () { open(true); });
+    closeBtn.addEventListener("click", close);
+    clearBtn.addEventListener("click", function () { turns = []; save(); renderTurns(); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      if (!bubble.hidden) hideBubble();
+      else if (!panel.hidden) { close(); launch.focus(); }
+    });
+    stats.ask = { turns: turns.length };
+  }
+
   function init() {
     applyHljsTheme();
     renderMath();
@@ -905,6 +1099,7 @@
     setupConceptGraphs();
     setupRecall();
     setupUpload();
+    setupAsk();
     renderMermaid().then(function () {
       window.__learnerStats = stats;
       window.__learnerReady = true;

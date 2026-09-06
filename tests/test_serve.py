@@ -192,8 +192,15 @@ def test_server_upload_job_and_static_pages(server):
     # upload the paper: pages and a suggested type come back before anything is ingested
     status, up = _call(base, "/api/upload?name=Attention%20Is%20All%20You%20Need.pdf", "POST", PAPER_PDF.read_bytes(), "application/pdf")
     assert status == 201 and up["pages"] == 15 and up["suggested_type"] == "paper" and up["safe_name"] == "attention-is-all-you-need.pdf"
-    status, err = _call(base, "/api/upload?name=x.pdf", "POST", b"not a pdf", "application/pdf")
+    status, err = _call(base, "/api/upload?name=x.pdf", "POST", b"\x00\x01 not a document", "application/pdf")
     assert status == 400 and "PDF" in err["error"]
+    # a Markdown file is a document too: synthetic pages, chapters from its headings, and it lands in book/ with its suffix
+    md = b"# 1 One\n\nsome text\n\n# 2 Two\n\nmore text\n"
+    status, up_md = _call(base, "/api/upload?name=My%20Notes.md", "POST", md, "application/octet-stream")
+    assert status == 201 and up_md["kind"] == "markdown" and up_md["pages_are"] == "synthetic" and up_md["safe_name"] == "my-notes.md"
+    assert [c["chapter"] for c in up_md["chapters"]] == ["1", "2"]
+    status, job_md = _call(base, "/api/jobs", "POST", json.dumps({"upload": up_md["upload"], "type": "book", "chapter": "2", "depth": "quick"}).encode())
+    assert status == 201 and job_md["file"] == str(tmp / "book" / "my-notes.md") and (tmp / "book" / "my-notes.md").read_bytes() == md
     # a job: the PDF lands in paper/, the fake study runs, the page URL is read from its report
     body = {"upload": up["upload"], "type": "paper", "depth": "quick", "hide": ["graphs", "lineage"], "adapter": "mock"}
     status, job = _call(base, "/api/jobs", "POST", json.dumps(body).encode())
@@ -208,7 +215,7 @@ def test_server_upload_job_and_static_pages(server):
     assert j["page_url"] == "/paper/x/index.html" and j["phase"] == "Report" and j["agents_done"] == 1 and j["workdir"] == "work/paper/x"
     assert "--hide lineage" in j["log"] and "--no-recall" not in j["log"] and "--graphs" not in j["log"] and "--adapter mock" in j["log"]
     status, lst = _call(base, "/api/jobs")
-    assert [x["id"] for x in lst["jobs"]] == [job["id"]] and "log" not in lst["jobs"][0]
+    assert {x["id"] for x in lst["jobs"]} == {job["id"], job_md["id"]} and "log" not in lst["jobs"][0]
     assert (tmp / "work" / "jobs" / job["id"] / "job.json").exists()
     # validation errors come back as messages, not tracebacks
     status, err = _call(base, "/api/jobs", "POST", json.dumps({"upload": up["upload"], "type": "book"}).encode())

@@ -4,13 +4,16 @@
   slice    <workdir> --chapter N|"title" | --pages a-b
   chunk    <workdir>            split source.md / section files into reading chunks -> chunks/, chunks.json
   diagrams <workdir>            execute `plot` diagrams, lint mermaid/svg
-  render   <workdir> [--out output] [--hide a,b | --show a,b|all]   page.json -> HTML (+ book index); --hide/--show flip which
-                                      blocks the page shows (<workdir>/prefs.json) without re-running an agent
+  render   <workdir> [--out output] [--hide a,b | --show a,b|all] [--inline]   page.json -> HTML (+ book index); --hide/--show
+                                      flip which blocks the page shows (<workdir>/prefs.json) without re-running an agent;
+                                      --inline also writes the single-file export
+  export   <workdir> [--to file.html]  one self-contained HTML file (styles, scripts, fonts, figures embedded) -> output/export/
   check    <workdir> [--browser]      schema/html checks, optional headless render + screenshots
   graph    <workdir> [--index|--derive|--remove]   concept graph: merge parts/concept-graph.json into page.json (+ render + check),
                                       write the mapper's slim index, derive a bare graph from depends_on, or remove it
-  recall   <workdir> [--index|--derive|--remove]   active-recall deck: merge parts/recall.json into page.json (+ render + check),
-                                      write the recaller's slim index, derive a deck from the glossary, or remove it
+  recall   <workdir> [--index|--derive|--remove|--export anki|csv [--to f]]   active-recall deck: merge parts/recall.json into
+                                      page.json (+ render + check), write the recaller's slim index, derive a deck from the
+                                      glossary, remove it, or export it for Anki / as CSV (render writes both next to the page)
   upgrade  [workdir] [--derive] [--json] [--only f,f]   what existing pages are missing since the harness grew; --derive adds
                                       what Python can add alone (the /upgrade skill adds the rest with agents)
   assemble <workdir> [--no-render]    parts/*.json (+ run.json, crosscut.json) -> page.json, then recompute -> diagrams -> render -> check
@@ -22,10 +25,14 @@
   run      <workdir> [--pipeline paper|book|graph|recall] [--depth d] [--graphs] [--no-recall] [--adapter a] [--resume] [--merge]
                                       run a pipeline's agents on any harness (learner.toml picks the adapter; the portable
                                       replacement for the Claude Code Workflow call); graph/recall + --merge also merge+render+check
-  study    <pdf> [--type paper|book] [--chapter N|--pages a-b] [--depth d] [--graphs] [--no-recall] [--hide a,b] [--adapter a] [--browser]
-                                      ingest -> chunk -> run -> check -> report, in one command
+  study    <file> [--type paper|book] [--chapter N|--pages a-b] [--depth d] [--graphs] [--no-recall] [--hide a,b] [--adapter a] [--browser] [--inline]
+                                      ingest -> chunk -> run -> check -> report, in one command (PDF, EPUB or Markdown)
+  batch    <folder|files...> [--type paper|book] [--chapters all|N,M] [study options] [--parallel N] [--via study|claude] [--dry-run]
+                                      every document in a folder through `harness study` (or `claude -p "/paper …"`), one
+                                      after another; pages that already exist are skipped unless --force; a table at the end
   serve    [--port 8765] [--out output] [--no-open]   the library in a browser with an upload panel: pick a PDF, choose paper/book,
-                                      depth and the blocks you want, watch the run, open the page (localhost only)
+                                      depth and the blocks you want, watch the run, open the page (localhost only); on every
+                                      page, highlight a term and ask about it — answered by the adapter learner.toml names
   emit     [--harness claude|codex|opencode|all] [--check]   generate .claude/agents, .codex/, .opencode/ from harness/agents/*.md
   doctor   [--json] [--smoke [--adapter a]]                   which harnesses are installed and which flags they really have
 """
@@ -43,7 +50,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="harness", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("ingest"); s.add_argument("pdf"); s.add_argument("--type", choices=["paper", "book"], required=True)
+    s = sub.add_parser("ingest"); s.add_argument("pdf", help="a PDF, an e-book (EPUB, MOBI, FB2, XPS) or a Markdown / text file")
+    s.add_argument("--type", choices=["paper", "book"], required=True)
     s.add_argument("--slug"); s.add_argument("--force", action="store_true"); s.add_argument("--work", default="work")
 
     s = sub.add_parser("slice"); s.add_argument("workdir"); s.add_argument("--chapter"); s.add_argument("--pages")
@@ -55,6 +63,11 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("render"); s.add_argument("workdir"); s.add_argument("--out", default="output")
     s.add_argument("--hide", help="comma-separated blocks to hide on this page (see `harness serve`'s form, or harness/prefs.py)")
     s.add_argument("--show", help="comma-separated blocks to show again, or 'all'")
+    s.add_argument("--inline", action="store_true", help="also write the single-file export (see `harness export`)")
+    s.add_argument("--to", help="with --inline: where to write the export (default output/export/<name>.html)")
+
+    s = sub.add_parser("export"); s.add_argument("workdir"); s.add_argument("--out", default="output")
+    s.add_argument("--to", help="the file to write (default output/export/<slug>.html)")
 
     s = sub.add_parser("check"); s.add_argument("workdir"); s.add_argument("--out", default="output")
     s.add_argument("--browser", action="store_true"); s.add_argument("--no-screenshots", action="store_true")
@@ -83,6 +96,8 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--index", action="store_true", help="write <workdir>/recall-index.json for the recaller agent")
     g.add_argument("--derive", action="store_true", help="build a deck from the glossary / self-check questions")
     g.add_argument("--remove", action="store_true", help="drop recall from page.json")
+    g.add_argument("--export", choices=["anki", "csv"], help="write the deck as a file Anki imports, or as CSV")
+    s.add_argument("--to", help="with --export: the file to write (default: next to the rendered page)")
     s.add_argument("--no-render", action="store_true", help="only touch page.json")
 
     s = sub.add_parser("upgrade"); s.add_argument("workdir", nargs="?"); s.add_argument("--out", default="output")
@@ -106,6 +121,19 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--force", action="store_true"); s.add_argument("--resume", action="store_true"); s.add_argument("--concurrency", type=int)
     s.add_argument("--work", default="work"); s.add_argument("--out", default="output")
     s.add_argument("--hide", help="comma-separated blocks to leave out ('recall' / 'graphs' skip the agent; the rest are hidden at render time)")
+    s.add_argument("--inline", action="store_true", help="also write the single-file export when the page is done")
+
+    s = sub.add_parser("batch"); s.add_argument("paths", nargs="+", help="folders and/or files (PDF, EPUB, Markdown)")
+    s.add_argument("--type", choices=["paper", "book"], help="default: the folder's name when it is paper/ or book/, else paper")
+    s.add_argument("--chapters", help="books: 'all' (default) or a comma-separated list of chapter numbers / titles")
+    s.add_argument("--depth", choices=["quick", "standard", "deep"], default="standard"); s.add_argument("--graphs", action="store_true")
+    s.add_argument("--no-recall", action="store_true"); s.add_argument("--hide"); s.add_argument("--adapter"); s.add_argument("--browser", action="store_true")
+    s.add_argument("--inline", action="store_true"); s.add_argument("--force", action="store_true", help="re-run documents whose page already exists")
+    s.add_argument("--resume", action="store_true"); s.add_argument("--concurrency", type=int)
+    s.add_argument("--parallel", type=int, default=1, help="documents at once (each run already fans out to `concurrency` agents)")
+    s.add_argument("--via", choices=["study", "claude"], default="study", help="`harness study` per document (default) or the Claude Code skill: `claude -p \"/paper …\"`")
+    s.add_argument("--dry-run", action="store_true", help="print the plan and the commands, run nothing")
+    s.add_argument("--work", default="work"); s.add_argument("--out", default="output")
 
     s = sub.add_parser("serve"); s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8765)
     s.add_argument("--out", default="output"); s.add_argument("--work", default="work"); s.add_argument("--no-open", action="store_true")
@@ -137,6 +165,12 @@ def main(argv: list[str] | None = None) -> int:
             hidden = prefs.update(Path(a.workdir), a.hide, a.show)
             print(f"[render] {Path(a.workdir) / prefs.FILE}: hide {', '.join(hidden) or 'nothing'}")
         print(render(Path(a.workdir), Path(a.out)))
+        if a.inline:
+            from .export import export
+            print(export(Path(a.workdir), Path(a.out), Path(a.to) if a.to else None))
+    elif a.cmd == "export":
+        from .export import export
+        print(export(Path(a.workdir), Path(a.out), Path(a.to) if a.to else None))
     elif a.cmd == "check":
         from .check import check
         return 0 if check(Path(a.workdir), Path(a.out), browser=a.browser, screenshots=not a.no_screenshots) else 1
@@ -167,6 +201,8 @@ def main(argv: list[str] | None = None) -> int:
         if a.index:
             mod.write_index(wd)
             return 0
+        if a.cmd == "recall" and a.export:
+            return 0 if recall.export(wd, a.export, Path(a.to) if a.to else None, Path(a.out)) else 1
         ok = mod.derive(wd) if a.derive else mod.remove(wd) if a.remove else mod.merge(wd)
         if not ok:
             return 1
@@ -187,7 +223,12 @@ def main(argv: list[str] | None = None) -> int:
         from .study import study
         return study(a.pdf, a.type, chapter=a.chapter, pages=a.pages, slug=a.slug, depth=a.depth, graphs=a.graphs, recall=not a.no_recall,
                      adapter=a.adapter, browser=a.browser, force=a.force, resume=a.resume, concurrency=a.concurrency, work=Path(a.work), out=Path(a.out),
-                     hide=a.hide)
+                     hide=a.hide, inline=a.inline)
+    elif a.cmd == "batch":
+        from .batch import run
+        return run(a.paths, doc_type=a.type, chapters=a.chapters, depth=a.depth, graphs=a.graphs, recall=not a.no_recall, hide=a.hide,
+                   adapter=a.adapter, browser=a.browser, inline=a.inline, force=a.force, resume=a.resume, concurrency=a.concurrency,
+                   parallel=a.parallel, via=a.via, dry_run=a.dry_run, work=Path(a.work), out=Path(a.out))
     elif a.cmd == "serve":
         from .serve import serve
         return serve(host=a.host, port=a.port, out=Path(a.out), work=Path(a.work), open_browser=not a.no_open)

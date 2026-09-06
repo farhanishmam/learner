@@ -1,16 +1,18 @@
 ---
 name: book
-description: Turn one chapter of a book PDF into a learning page — every subsection explained with a structural analogy, worked examples, pitfalls and quick checks, plus a ★/★★/★★★ exercise set with hidden hints and independently verified solutions, and an active-recall deck. Use when the user runs /book or asks to study a chapter of a textbook PDF.
-argument-hint: <book.pdf> --chapter N|"title" | --pages a-b [--depth quick|standard|deep] [--graphs] [--no-recall] [--force]
+description: Turn one chapter of a book (PDF, EPUB or Markdown) into a learning page — every subsection explained with a structural analogy, worked examples, pitfalls and quick checks, plus a ★/★★/★★★ exercise set with hidden hints and independently verified solutions, and an active-recall deck. Use when the user runs /book or asks to study a chapter of a textbook.
+argument-hint: <book.pdf|.epub|.md> --chapter N|"title" | --pages a-b [--depth quick|standard|deep] [--graphs] [--no-recall] [--inline] [--force]
 disable-model-invocation: true
 allowed-tools: Bash(uv run *), Bash(ls *), Bash(open *), Read, Glob, Grep, Workflow
 ---
-# /book — one chapter of a book PDF → study page
+# /book — one chapter of a book (PDF, EPUB or Markdown) → study page
 
 Arguments: `$ARGUMENTS`
 
 ## 1. Parse arguments
-- First token = the PDF. A bare filename means `book/<name>`; `ls book/` to resolve, or stop and list what exists.
+- First token = the book: a PDF, an EPUB (or MOBI / FB2 / XPS) or a Markdown / text file whose headings are the chapters.
+  A bare filename means `book/<name>`; `ls book/` to resolve, or stop and list what exists.
+- `--inline` means: after the check, also `uv run harness export <workdir>` (one self-contained file) and report its path.
 - `--chapter N` (chapter number), `--chapter "title"` (substring match), or `--pages a-b` (manual range).
   If none is given, run the ingest step, then `uv run harness slice <bookdir> --chapter x` to print the available
   chapters and ask the user which one.
@@ -27,7 +29,8 @@ uv run harness slice <bookdir> --chapter N           # last line = workdir (work
 uv run harness chunk <workdir>
 ```
 Report the chapter title, page range, number of sections and figures from the slice output. If the book has no
-bookmarks, `slice` will say so — fall back to `--pages`. Read `<workdir>/chunks.json` and keep its `chunks` array.
+bookmarks, `slice` will say so — fall back to `--pages`. For an EPUB or Markdown book the page numbers are the layout's
+/ synthetic (`meta.json` → `pages`); say so once. Read `<workdir>/chunks.json` and keep its `chunks` array.
 
 **Interrupted earlier?** If `<workdir>/parts/` exists, run `uv run harness status <workdir>` and show what is on disk.
 A Workflow run resumes only inside the session that started it; otherwise

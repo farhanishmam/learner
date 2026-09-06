@@ -13,8 +13,7 @@
 <body>
 <div class="progress" role="presentation"></div>
 <header class="topbar">
-  <a class="brand" href="index.html">Learner</a>
-  <nav class="topnav">
+<a class="brand" href="index.html">Learner</a>  <nav class="topnav">
     <a href="index.html#papers">Papers</a>
     <a href="index.html#books">Books</a>
     <button class="btn" type="button" data-action="theme" title="Toggle dark mode">◐</button>
@@ -31,14 +30,14 @@
   <p class="upload-offline" id="upload-offline" hidden>Uploads need the local server. In a terminal run
     <code>uv run harness serve</code> and open <a href="http://127.0.0.1:8765/">http://127.0.0.1:8765/</a> — this page, but live.</p>
 
-  <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload a PDF">
+  <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload a PDF, EPUB or Markdown file">
     <svg class="dz-icon" viewBox="0 0 64 64" width="72" height="72" aria-hidden="true" focusable="false">
       <path d="M20 44H16a12 12 0 0 1-1.6-23.9A16 16 0 0 1 45.5 16 12 12 0 0 1 48 44h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M32 54V28m0 0-9 9m9-9 9 9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
     <div class="dz-title">Drop a PDF here, or click to choose</div>
-    <div class="dz-sub">A paper or a textbook. It stays on this machine.</div>
-    <input type="file" id="pdf-input" accept=".pdf,application/pdf" hidden>
+    <div class="dz-sub">A paper or a textbook — PDF, EPUB or Markdown. It stays on this machine.</div>
+    <input type="file" id="pdf-input" accept=".pdf,.epub,.mobi,.fb2,.xps,.md,.markdown,.txt,application/pdf,application/epub+zip,text/markdown,text/plain" hidden>
   </div>
   <div class="dz-file" id="dz-file" hidden>
     <span class="dz-name" id="dz-name"></span><span class="dz-meta" id="dz-meta"></span>
@@ -228,7 +227,7 @@
 
     <div class="upload-actions">
       <button class="btn primary big" type="submit" id="generate-btn" disabled>Generate study page</button>
-      <span class="upload-hint" id="upload-hint">Choose a PDF to begin.</span>
+      <span class="upload-hint" id="upload-hint">Choose a file to begin.</span>
     </div>
   </form>
 

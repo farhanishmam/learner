@@ -25,11 +25,11 @@ OPENCODE_TOOLS = {"read": ["read", "glob", "list"], "grep": ["grep"], "shell": [
 OPENCODE_ALL = ["read", "glob", "list", "grep", "bash", "write", "edit", "patch", "webfetch"]
 
 FRONT_DOORS = {
-    "paper": ("Turn a paper PDF into a study page — TL;DR at three levels, concept cards with worked examples, verified lineage, diagrams, self-check, recall deck.",
-              "<paper.pdf> [--depth quick|standard|deep] [--slug name] [--graphs] [--no-recall]",
+    "paper": ("Turn a paper (PDF, EPUB or Markdown) into a study page — TL;DR at three levels, concept cards with worked examples, verified lineage, diagrams, self-check, recall deck.",
+              "<paper.pdf|.epub|.md> [--depth quick|standard|deep] [--slug name] [--graphs] [--no-recall] [--inline]",
               "uv run harness study {args} --type paper --adapter {harness} --browser"),
-    "book": ("Turn one chapter of a book PDF into a study page — every subsection taught with analogy, worked examples, pitfalls, quick checks, plus a verified ★/★★/★★★ exercise set.",
-             "<book.pdf> --chapter N|\"title\" | --pages a-b [--depth quick|standard|deep] [--graphs] [--no-recall]",
+    "book": ("Turn one chapter of a book (PDF, EPUB or Markdown) into a study page — every subsection taught with analogy, worked examples, pitfalls, quick checks, plus a verified ★/★★/★★★ exercise set.",
+             "<book.pdf|.epub|.md> --chapter N|\"title\" | --pages a-b [--depth quick|standard|deep] [--graphs] [--no-recall] [--inline]",
              "uv run harness study {args} --type book --adapter {harness} --browser"),
     "upgrade": ("Add the blocks the harness has grown since a page was generated (recall deck, concept map) without re-running the pipeline.",
                 "[<workdir>|--all] [--only recall,graphs] [--derive]",
@@ -40,6 +40,8 @@ FRONT_DOORS = {
 def roles() -> list[tuple[str, dict, str]]:
     out = []
     for p in sorted(AGENTS_DIR.glob("*.md")):
+        if p.name == "README.md":                      # the folder's own docs, not a role
+            continue
         meta, body = parse_role(p.read_text(encoding="utf-8"))
         out.append((p.stem, meta, body))
     return out

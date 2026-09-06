@@ -13,6 +13,7 @@ ORIGINAL_TOOLS = {
     "historian": RW | {"WebSearch", "WebFetch"}, "verifier": RW | {"WebFetch"},
     "mapper": {"Read", "Write", "Edit", "Grep", "Glob"}, "noter": {"Read", "Write", "Edit", "Grep", "Glob"},
     "solver": {"Read", "Grep", "Glob", "Bash"},
+    "asker": set(),                                     # the chat popup's one-turn answer: no tools at all
 }
 
 
@@ -21,7 +22,7 @@ def test_claude_agents_keep_their_tool_sets():
     assert set(files) == {f".claude/agents/{n}.md" for n in ORIGINAL_TOOLS}
     for name, want in ORIGINAL_TOOLS.items():
         meta, body = parse_role(files[f".claude/agents/{name}.md"])
-        assert set(t.strip() for t in meta["tools"].split(",")) == want, name
+        assert {t.strip() for t in meta["tools"].split(",") if t.strip()} == want, name
         assert meta["name"] == name and body.strip()
 
 

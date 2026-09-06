@@ -123,6 +123,9 @@
     <div class="recall-bar">
       <div class="recall-meter" role="img" aria-label="How much of this deck you have got right often enough to stop drilling"><span class="recall-fill"></span></div>
       <div class="recall-counts">{{ r.cards | length }} cards · <span class="recall-note">answer from memory first — that attempt is what makes it stick</span></div>
+      {% if r.exports %}<div class="recall-export"><span>Export</span>
+        <a class="btn" href="{{ r.exports.anki.href }}" download="{{ r.exports.anki.download }}" title="A tab-separated file for Anki (File → Import): one Basic note per card, maths as MathJax, tagged; importing it again updates the same notes">Anki</a>
+        <a class="btn" href="{{ r.exports.csv.href }}" download="{{ r.exports.csv.download }}" title="One row per card with prompt, answer, hint and where it is taught — Markdown as written">CSV</a></div>{% endif %}
       <div class="recall-tools">
         <button class="btn" type="button" data-recall="browse" aria-pressed="true" title="Show or hide the whole deck as a list">Browse deck</button>
         <button class="btn" type="button" data-recall="reset" title="Forget this deck's progress in this browser">Reset</button>

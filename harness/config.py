@@ -15,6 +15,9 @@ Claude Code profile that reproduces what the frozen workflows did (a call withou
     fast = "..."  mid = "..."  frontier = "..."      # model per tier ("" = the harness's default)
     effort = { low = "...", medium = "...", high = "..." }   # harness values ({} = no knob: effort is emulated/recorded)
     ...                                               # anything else is adapter-specific (see the adapter's docstring)
+
+    [ask]                      # the chat popup on study pages (highlight a term -> ask); harness/ask.py
+    tier = "mid"  effort = "low"  timeout_s = 240   # one tool-less call per question on the same adapter
 """
 from __future__ import annotations
 
@@ -34,6 +37,9 @@ BUILTIN_PROFILES: dict[str, dict] = {
                "effort": {"low": "low", "medium": "medium", "high": "high"}},
     "mock": {"kind": "mock"},
 }
+
+# `[ask]` — the chat popup on every study page (harness/ask.py): one short, tool-less call per question on the same adapter.
+ASK_DEFAULTS: dict = {"tier": "mid", "effort": "low", "timeout_s": 240, "context_chars": 3500, "unit_chars": 6000, "history_turns": 6}
 
 
 @dataclass(frozen=True)
@@ -62,6 +68,7 @@ class Config:
     timeout_s: int
     profiles: dict[str, Profile]
     path: Path | None
+    ask: dict = field(default_factory=lambda: dict(ASK_DEFAULTS))
 
     def profile(self, name: str | None = None) -> Profile:
         name = name or self.adapter
@@ -85,6 +92,7 @@ def load(path: Path | str | None = None) -> Config:
     a = data.get("adapter", {})
     merged = {**BUILTIN_PROFILES, **data.get("profiles", {})}
     profiles = {n: _profile(n, r) for n, r in merged.items()}
+    ask = {**ASK_DEFAULTS, **{k: v for k, v in dict(data.get("ask", {})).items() if k in ASK_DEFAULTS}}
     return Config(adapter=os.environ.get("LEARNER_ADAPTER") or str(a.get("name", "claude")),
                   concurrency=int(a.get("concurrency", 6)), timeout_s=int(a.get("timeout_s", 3600)),
-                  profiles=profiles, path=p if p.exists() else None)
+                  profiles=profiles, path=p if p.exists() else None, ask=ask)

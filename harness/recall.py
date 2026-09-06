@@ -4,6 +4,7 @@
   harness recall <workdir> --index    write recall-index.json — the slim index the recaller works from
   harness recall <workdir> --derive   build a deck mechanically from glossary / self-check / quick-checks (no agent)
   harness recall <workdir> --remove   drop the deck from page.json and re-render
+  harness recall <workdir> --export anki|csv [--to f]   the deck as a file other tools import (render writes both next to the page)
 
 The section renders iff page.json has `recall`. A card is one retrieval attempt: a prompt the reader answers from
 memory, then the answer to check against. `prepare()` turns the block into what the template embeds: markdown
@@ -14,6 +15,9 @@ ever written back here.
 """
 from __future__ import annotations
 
+import csv
+import html as _html
+import io
 import json
 import re
 from pathlib import Path
@@ -205,6 +209,103 @@ def prepare(page: dict, md: Callable[[str | None], str]) -> dict | None:
             "kinds": [k for k in KINDS if k in present]}
 
 
+# --------------------------------------------------------------------------- export: Anki / CSV
+# The cards already live in page.recall; these are output formats, not new content (research_scope.md §7).
+CSV_COLUMNS = ("id", "kind", "prompt", "answer", "hint", "ref", "taught_in", "source_anchor")
+_KATEX_SPAN = re.compile(r'<(span|div) class="katex-src" data-display="([01])">(.*?)</\1>', re.S)
+
+
+def export_rows(page: dict) -> list[dict]:
+    """One flat row per card, Markdown as written, plus the human name of where it is taught."""
+    rows = []
+    for c in (page.get("recall") or {}).get("cards") or []:
+        rows.append({"id": c["id"], "kind": c.get("kind") if c.get("kind") in KINDS else "why",
+                     "prompt": c.get("prompt") or "", "answer": c.get("answer") or "", "hint": c.get("hint") or "",
+                     "ref": c.get("ref") or "", "taught_in": label_for_ref(page, c.get("ref")) or "",
+                     "source_anchor": c.get("source_anchor") or ""})
+    return rows
+
+
+def to_csv(page: dict) -> str:
+    """RFC 4180 CSV with a header row; Markdown and $math$ kept as written (what a spreadsheet or another SRS reads)."""
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=CSV_COLUMNS, lineterminator="\n")
+    w.writeheader()
+    w.writerows(export_rows(page))
+    return buf.getvalue()
+
+
+def html_for_anki(text: str | None, md: Callable[[str | None], str]) -> str:
+    """Markdown -> one line of HTML with the maths as MathJax delimiters (Anki renders \\( \\) and \\[ \\]), not KaTeX spans."""
+    h = str(md(text))
+    h = _KATEX_SPAN.sub(lambda m: (r"\[" + m.group(3) + r"\]") if m.group(2) == "1" else (r"\(" + m.group(3) + r"\)"), h)
+    return re.sub(r"\s*\n\s*", " ", h).strip()
+
+
+def deck_name(page: dict) -> str:
+    m = page["meta"]
+    if page["type"] == "paper":
+        return f"Learner::{m['title']}"
+    num = f"Ch. {m['chapter_number']} " if m.get("chapter_number") else ""
+    return f"Learner::{m['book_title']}::{num}{m['chapter_title']}"
+
+
+def note_prefix(page: dict) -> str:
+    """Stable per page: the note guid is <prefix>::<card id>, so re-importing after an /upgrade updates the same notes."""
+    m = page["meta"]
+    return m["slug"] if page["type"] == "paper" else f"{m['slug']}-{m.get('tag') or _slug(m['chapter_title'])}"
+
+
+def _tag(s: str) -> str:
+    return re.sub(r"\s+", "_", s.strip()).replace(":", "::").replace("::::", "::")
+
+
+def to_anki(page: dict, md: Callable[[str | None], str]) -> str:
+    """Anki's text import (File -> Import) with file headers: tab-separated, HTML on, a guid column so a second import
+    updates rather than duplicates, tags, and the deck to create. Columns: guid, front, back, tags. The hint sits on
+    the front inside a <details> the learner can open; the back ends with where the page teaches it."""
+    prefix = note_prefix(page)
+    lines = ["#separator:tab", "#html:true", "#guid column:1", "#tags column:4", "#notetype:Basic",
+             f"#deck:{deck_name(page).replace(chr(9), ' ')}", "#columns:guid\tfront\tback\ttags"]
+    for row in export_rows(page):
+        front = html_for_anki(row["prompt"], md)
+        if row["hint"]:
+            front += f' <details class="hint"><summary>Hint</summary>{html_for_anki(row["hint"], md)}</details>'
+        back = html_for_anki(row["answer"], md)
+        where = " · ".join(x for x in (row["taught_in"], row["source_anchor"]) if x)
+        if where:
+            back += f' <div class="where"><small>Taught in: {_html.escape(where)}</small></div>'
+        tags = " ".join(_tag(t) for t in ("learner", prefix, f"kind::{row['kind']}", f"ref::{row['ref']}" if row["ref"] else "") if t)
+        lines.append("\t".join(x.replace("\t", " ") for x in (f"{prefix}::{row['id']}", front, back, tags)))
+    return "\n".join(lines) + "\n"
+
+
+def export_files(page: dict, html_path: Path) -> dict:
+    """The two file names next to a page (recall.csv / recall-anki.txt; chapters carry the chapter file's stem) and the
+    names a browser saves them under."""
+    base = "recall" if html_path.name == "index.html" else f"{html_path.stem}-recall"
+    dl = note_prefix(page)
+    return {"csv": {"file": f"{base}.csv", "download": f"{dl}-recall.csv", "mime": "text/csv"},
+            "anki": {"file": f"{base}-anki.txt", "download": f"{dl}-recall-anki.txt", "mime": "text/plain"}}
+
+
+def write_exports(page: dict, outdir: Path, html_path: Path, md: Callable[[str | None], str]) -> dict:
+    """render(): write both files beside the page; returns {fmt: {href, download}} for the deck's Export links."""
+    files = export_files(page, html_path)
+    (outdir / files["csv"]["file"]).write_text(to_csv(page), encoding="utf-8")
+    (outdir / files["anki"]["file"]).write_text(to_anki(page, md), encoding="utf-8")
+    return {k: {"href": v["file"], "download": v["download"]} for k, v in files.items()}
+
+
+def inline_exports(page: dict, md: Callable[[str | None], str]) -> dict:
+    """The single-file export: the same two downloads as data: URIs, so the file needs nothing beside it."""
+    import base64
+    files = export_files(page, Path("index.html"))
+    texts = {"csv": to_csv(page), "anki": to_anki(page, md)}
+    return {k: {"href": f"data:{v['mime']};charset=utf-8;base64,{base64.b64encode(texts[k].encode('utf-8')).decode('ascii')}",
+                "download": v["download"]} for k, v in files.items()}
+
+
 # --------------------------------------------------------------------------- CLI actions
 def _load(workdir: Path) -> dict:
     return json.loads((workdir / "page.json").read_text(encoding="utf-8"))
@@ -279,6 +380,26 @@ def remove(workdir: Path) -> bool:
     _save(workdir, page)
     print("[recall] removed recall")
     return True
+
+
+def export(workdir: Path, fmt: str, to: Path | None = None, out: Path = Path("output")) -> Path | None:
+    """`harness recall <workdir> --export anki|csv [--to file]`. Without --to, the file lands next to the rendered page
+    (the same file the page's Export link points at)."""
+    from .render import md_to_html, output_paths
+    page = _load(workdir)
+    if not (page.get("recall") or {}).get("cards"):
+        print("[recall] page.json has no recall deck to export (add one with /upgrade, or `harness recall <workdir> --derive`)")
+        return None
+    if fmt not in ("anki", "csv"):
+        raise ValueError("format must be 'anki' or 'csv'")
+    outdir, html_path = output_paths(page, out)
+    files = export_files(page, html_path)
+    target = Path(to) if to else outdir / files[fmt]["file"]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(to_csv(page) if fmt == "csv" else to_anki(page, md_to_html), encoding="utf-8")
+    n = len(page["recall"]["cards"])
+    print(f"[recall] {n} cards -> {target}" + (" (Anki: File -> Import; maths renders through MathJax)" if fmt == "anki" else ""))
+    return target
 
 
 def _slug(s: str) -> str:
