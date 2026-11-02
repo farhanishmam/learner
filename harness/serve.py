@@ -526,6 +526,10 @@ def make_handler(store: JobStore, uploads: Uploads, out: Path, profiles: list[st
     return Handler
 
 
+class _Server(ThreadingHTTPServer):
+    request_queue_size = 128                                # the default backlog (5) makes macOS reset part of a page load's burst
+
+
 def build(host: str, port: int, out: Path, work: Path, argv_prefix: list[str] | None = None, root: Path = Path("."),
           ask_adapter=None) -> tuple[ThreadingHTTPServer, JobStore]:
     """Everything `serve` needs, unstarted — the tests bind port 0 and drive it from a thread (and hand in a stub adapter
@@ -543,7 +547,7 @@ def build(host: str, port: int, out: Path, work: Path, argv_prefix: list[str] | 
         print(f"[serve] questions disabled: {e}", file=sys.stderr)
         asker = None
     handler = make_handler(store, uploads, Path(out), sorted(cfg.profiles), cfg.adapter, root, asker)
-    httpd = ThreadingHTTPServer((host, port), handler)
+    httpd = _Server((host, port), handler)
     httpd.daemon_threads = True
     return httpd, store
 

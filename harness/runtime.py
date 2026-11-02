@@ -92,14 +92,14 @@ class Runtime:
         return sum(1 for r in self.records if r["kind"] == "agent")
 
     async def agent(self, prompt: str, *, role: str | None = None, schema: dict | None = None, label: str = "",
-                    phase: str | None = None, tier: str | None = None, effort: str | None = None) -> dict | None:
+                    phase: str | None = None, tier: str | None = None, effort: str | None = None, cancel=None) -> dict | None:
         phase = phase or self.current_phase
         system, caps = "", frozenset()
         if role:
             meta, system = self.role(role)
             caps = frozenset(meta.get("capabilities", []))
         req = AgentRequest(prompt=prompt, system=system, role=role, schema=schema, tier=tier, effort=effort, capabilities=caps,
-                           cwd=self.cwd, timeout_s=self.config.timeout_s, label=label or role or "agent")
+                           cwd=self.cwd, timeout_s=self.config.timeout_s, label=label or role or "agent", cancel=cancel)
         key = _hash(role, prompt, schema, tier, effort)
         rec = {"kind": "agent", "phase": phase, "label": req.label, "role": role, "tier": tier, "effort": effort,
                "model": self.adapter.profile.model_for(tier) or "(default)",

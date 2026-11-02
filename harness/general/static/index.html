@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Model output never reaches another host: images only from here or inline, fetches only to this server (the widget
+     iframes inherit this and add their own stricter policy). Scripts and styles are not restricted here (KaTeX, Mermaid). -->
+<meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob:; connect-src 'self'; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="learner-research-url" content="">
+<title>Learner General</title>
+<link rel="stylesheet" href="/assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="/assets/vendor/highlight/github.min.css" id="hljs-light">
+<link rel="stylesheet" href="/assets/vendor/highlight/github-dark.min.css" id="hljs-dark" disabled>
+<link rel="stylesheet" href="/assets/style.css">
+<link rel="stylesheet" href="/static/general.css">
+<script>try{var t=localStorage.getItem('learner-theme');if(t==='dark')document.documentElement.dataset.theme='dark';}catch(e){}</script>
+</head>
+<body class="lg on-start">
+<a class="skip-link" href="#composer-input">Skip to the message box</a>
+
+<header class="topbar lg-top" id="topbar">
+  <div class="lg-top-left">
+    <button class="btn icon-btn" type="button" id="open-sessions" aria-controls="sessions-drawer" aria-expanded="false" aria-label="Your sessions" title="Your sessions">
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 5h14M3 10h14M3 15h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></svg>
+    </button>
+    <a class="brand" href="./" id="brand-link">Learner</a>
+    <nav class="app-switch" aria-label="Learner apps">
+      <a href="#" data-app="research">Research</a>
+      <a href="./" aria-current="page" title="Learner General: learn any topic with a tutor">General</a>
+    </nav>
+  </div>
+
+  <button class="lg-where" type="button" id="where" hidden aria-label="Open your plan">
+    <span class="lg-where-title" id="where-title"></span>
+    <span class="lg-where-sep" aria-hidden="true">·</span>
+    <span class="lg-where-step" id="where-step"></span>
+  </button>
+
+  <div class="lg-top-right">
+    <button class="btn new-btn" type="button" data-act="new-topic" aria-label="New topic" title="Start a new topic">
+      <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true" focusable="false"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span class="lbl">New topic</span>
+    </button>
+    <!-- Save: the lesson as one offline HTML file, notes as Markdown, the deck, a link (general.js SaveMenu) -->
+    <div class="save-wrap" id="save-wrap" hidden>
+      <button class="btn save-btn" type="button" id="save-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="save-menu" aria-label="Save or export this session" title="Save or export this session">
+        <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><path d="M10 3.5v9M6 8.5l4 4 4-4M4 15.5h12" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="lbl">Save</span>
+      </button>
+      <div class="save-menu" id="save-menu" role="menu" aria-labelledby="save-btn" hidden></div>
+    </div>
+    <button class="btn learn-btn" type="button" id="open-learning" aria-controls="learning" aria-expanded="false" aria-label="Your learning: map, plan, deck and notes" title="Your learning: map, plan, deck and notes">
+      <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" focusable="false"><circle cx="5" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="15" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="11" cy="15" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 6.6l5.9-1M6.3 7.9l3.6 5.3M14.2 7.1l-2.3 5.9" stroke="currentColor" stroke-width="1.3" fill="none"/></svg>
+      <span class="lbl">Your learning</span>
+      <span class="learn-count" id="learn-count" hidden>new</span>
+    </button>
+    <button class="btn icon-btn sound-btn" type="button" data-action="sound" aria-pressed="true" aria-label="Sound effects" title="Sound effects on (click to mute)"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7.5h2.8L10 4.5v11l-3.7-3H3.5z" fill="currentColor"/><path class="snd-on" d="M12.8 7.2a4 4 0 0 1 0 5.6M14.9 5.1a7 7 0 0 1 0 9.8" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/><path class="snd-off" d="M13 7.5l4.5 5M17.5 7.5l-4.5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+    <button class="btn icon-btn" type="button" data-action="theme" aria-label="Toggle dark mode" title="Toggle dark mode">◐</button>
+  </div>
+</header>
+
+<!-- the route, at >= 1280px (below that: the Plan tab and the progress hairline) -->
+<aside class="rail" id="rail" aria-label="Your route">
+  <div class="rail-in">
+    <div class="eyebrow rail-eyebrow">Route</div>
+    <p class="rail-topic" id="rail-topic"></p>
+    <ol class="rail-steps" id="rail-steps"></ol>
+    <div class="rail-left" id="rail-left"></div>
+    <div class="rail-others" id="rail-others" hidden>
+      <h2 class="rail-h">Other topics</h2>
+      <ul class="sess-list rail-sess" id="rail-sessions"></ul>
+      <button class="btn rail-all" type="button" id="rail-all" aria-controls="sessions-drawer">All sessions</button>
+    </div>
+  </div>
+</aside>
+
+<main class="lg-main" id="main">
+  <!-- start screen -->
+  <section class="start" id="start" hidden aria-labelledby="start-title">
+    <div class="eyebrow start-eyebrow">Learner General</div>
+    <h1 id="start-title">What do you want to learn?</h1>
+    <p class="start-lead">Name any topic. Your tutor asks a few questions first, plans a route that fits you, then teaches it in short chunks you can interrupt at any time.</p>
+    <form class="start-form" id="start-form" autocomplete="off">
+      <label class="sr-only" for="start-input">Topic</label>
+      <textarea id="start-input" rows="1" placeholder="Bayes' theorem, how vaccines work, Rust ownership…" maxlength="300"></textarea>
+      <button class="btn primary start-go" type="submit" id="start-go">Start learning
+        <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><path d="M4 10h11M11 5l5 5-5 5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </form>
+    <p class="start-mode" id="start-mode"></p>
+    <p class="start-offline" id="start-offline" role="status" hidden></p>
+    <div class="start-suggest">
+      <span class="start-suggest-lbl" id="suggest-lbl">Any subject works</span>
+      <div class="chips" id="suggestions" role="group" aria-labelledby="suggest-lbl"></div>
+    </div>
+    <ol class="start-how" aria-label="How a session works">
+      <li><b>Interview</b><span>Your goal, what you already know, and which learning tools help you.</span></li>
+      <li><b>Plan</b><span>A short route in numbered chunks, with time for each. Adjust it before you start.</span></li>
+      <li><b>Learn</b><span>Chunk by chunk: diagrams, things to poke at, quick checks, a growing knowledge map.</span></li>
+    </ol>
+    <div class="start-recent" id="start-recent" hidden>
+      <h2>Pick up where you left off</h2>
+      <ul class="entries sess-list" id="recent-list"></ul>
+    </div>
+  </section>
+
+  <!-- the conversation: one reading column (deliberately not main.article: highlight-and-ask is not wired to General) -->
+  <div class="convo" id="convo" hidden>
+    <button class="convo-progress" type="button" id="convo-progress" hidden aria-label="Plan progress"><span class="cp-inner" id="cp-inner"></span></button>
+    <header class="convo-hero" id="convo-hero"></header>
+    <div class="convo-log" id="log" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation with your tutor"></div>
+    <div class="convo-tail" id="tail" aria-live="polite"></div>
+  </div>
+</main>
+
+<!-- composer, pinned to the bottom of the column -->
+<div class="composer-dock" id="composer-dock" hidden>
+  <div class="composer-col">
+    <div class="quick-replies" id="quick-replies" role="group" aria-label="Quick replies"></div>
+    <form class="composer" id="composer" autocomplete="off">
+      <label class="sr-only" for="composer-input">Message your tutor</label>
+      <textarea id="composer-input" rows="1" placeholder="Ask anything, or say “explain it differently”…"></textarea>
+      <button class="composer-send" type="submit" id="composer-send" aria-label="Send (Enter)" title="Send (Enter)">
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 16V4M5 9l5-5 5 5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </form>
+    <div class="composer-hint">
+      <span class="composer-ctx" id="composer-ctx"></span>
+      <span class="composer-mode" id="composer-mode"></span>
+      <span class="composer-keys"><kbd>Enter</kbd> sends · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span>
+      <span class="src-label" id="src-label"></span>
+    </div>
+  </div>
+</div>
+
+<!-- sessions: left drawer -->
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer drawer-left" id="sessions-drawer" role="dialog" aria-modal="true" aria-label="Your sessions" hidden tabindex="-1">
+  <div class="drawer-head">
+    <span class="drawer-title">Your sessions</span>
+    <button class="btn icon-btn" type="button" data-close aria-label="Close (Esc)" title="Close (Esc)">✕</button>
+  </div>
+  <nav class="app-switch app-switch-drawer" aria-label="Learner apps">
+    <a href="#" data-app="research">Research</a><a href="./" aria-current="page">General</a>
+  </nav>
+  <button class="btn primary drawer-new" type="button" data-act="new-topic">
+    <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true" focusable="false"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    New topic</button>
+  <ul class="sess-list" id="sess-list"></ul>
+  <p class="drawer-foot" id="drawer-foot"></p>
+</aside>
+
+<!-- your learning: docked at >= 1280px, a right slide-over below -->
+<aside class="drawer drawer-right" id="learning" aria-label="Your learning" hidden tabindex="-1">
+  <div class="drawer-head">
+    <span class="drawer-title">Your learning</span>
+    <button class="btn icon-btn" type="button" id="learning-hide" aria-label="Close (Esc)" title="Close (Esc)">✕</button>
+  </div>
+  <div class="lp-tabs" role="tablist" aria-label="Your learning">
+    <button class="lp-tab" role="tab" type="button" id="tab-map" aria-controls="pane-map" data-tab="map">Map</button>
+    <button class="lp-tab" role="tab" type="button" id="tab-plan" aria-controls="pane-plan" data-tab="plan">Plan</button>
+    <button class="lp-tab" role="tab" type="button" id="tab-deck" aria-controls="pane-deck" data-tab="deck">Deck <span class="lp-n" id="deck-n"></span><span class="lp-new" id="deck-new" hidden></span></button>
+    <button class="lp-tab" role="tab" type="button" id="tab-notes" aria-controls="pane-notes" data-tab="notes">Notes</button>
+  </div>
+  <div class="lp-body">
+    <section class="lp-pane" role="tabpanel" id="pane-map" aria-labelledby="tab-map" hidden></section>
+    <section class="lp-pane" role="tabpanel" id="pane-plan" aria-labelledby="tab-plan" hidden></section>
+    <section class="lp-pane" role="tabpanel" id="pane-deck" aria-labelledby="tab-deck" hidden></section>
+    <section class="lp-pane" role="tabpanel" id="pane-notes" aria-labelledby="tab-notes" hidden></section>
+  </div>
+</aside>
+
+<!-- full-screen widget -->
+<div class="wfull" id="wfull" hidden role="dialog" aria-modal="true" aria-labelledby="wfull-title">
+  <div class="wfull-head"><span class="wfull-title" id="wfull-title"></span>
+    <button class="btn" type="button" id="wfull-reset">↺ Reset</button>
+    <button class="btn" type="button" id="wfull-close" aria-label="Close full screen (Esc)">✕ Close</button></div>
+  <div class="wfull-body" id="wfull-body"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="/assets/vendor/katex/katex.min.js"></script>
+<script src="/assets/vendor/highlight/highlight.min.js"></script>
+<script src="/assets/vendor/mermaid/mermaid.min.js"></script>
+<script src="/assets/app.js"></script>
+<script src="/static/general.js"></script>
+</body>
+</html>

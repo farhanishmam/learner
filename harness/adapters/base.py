@@ -9,9 +9,14 @@ retries, journaling and concurrency all live in `harness/runtime.py`, so every a
 from __future__ import annotations
 
 import json
+import os
 import re
+import signal
+import subprocess
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 # Abstract capabilities a role may declare (harness/agents/*.md frontmatter). Each adapter maps them to its own tools.
 #   read  = read files, list files (incl. images and PDF pages)     grep  = search file contents
@@ -32,6 +37,8 @@ class AgentRequest:
     cwd: Path = Path(".")
     timeout_s: int = 3600
     label: str = ""
+    cancel: Any = field(default=None, compare=False, repr=False)   # a threading.Event; set = stop this call now (Learner
+                                                                    # General's Stop), honoured by run_process and the SDK loop
 
 
 @dataclass
@@ -101,3 +108,50 @@ def schema_block(schema: dict) -> str:
     return ("\n\nOUTPUT FORMAT (binding): reply with ONE JSON object that validates against this JSON Schema — no prose "
             "before or after it, no code fence. It is validated mechanically; a missing field or a wrong type fails the "
             "whole call.\n" + json.dumps(schema, ensure_ascii=False))
+
+
+class Cancelled(Exception):
+    """The call's `cancel` event was set while it ran: its process was killed."""
+
+
+def run_process(argv: list[str], *, input: str | None = None, cwd: str | None = None, env: dict | None = None,
+                timeout: float | None = None, cancel=None) -> subprocess.CompletedProcess:
+    """subprocess.run(capture_output=True, text=True) that also stops when `cancel` (a threading.Event) is set: the process
+    (and its process group, so a CLI's own children go too) is killed and Cancelled is raised. Without `cancel` it is
+    exactly subprocess.run, so the Research pipelines keep their behaviour (TimeoutExpired included)."""
+    if cancel is None:
+        return subprocess.run(argv, input=input, capture_output=True, text=True, cwd=cwd, env=env, timeout=timeout)
+    if cancel.is_set():
+        raise Cancelled()
+    p = subprocess.Popen(argv, stdin=subprocess.PIPE if input is not None else None, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, cwd=cwd, env=env, start_new_session=True)
+    done = threading.Event()
+
+    def kill() -> None:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError, OSError):
+            try:
+                p.kill()
+            except OSError:
+                pass
+
+    def watch() -> None:
+        while not done.is_set():
+            if cancel.wait(0.1):
+                kill()
+                return
+
+    w = threading.Thread(target=watch, daemon=True, name="run_process-cancel")
+    w.start()
+    try:
+        out, err = p.communicate(input, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill()
+        p.communicate()
+        raise
+    finally:
+        done.set()
+    if cancel.is_set():
+        raise Cancelled()
+    return subprocess.CompletedProcess(argv, p.returncode, out, err)

@@ -108,3 +108,26 @@ def test_pipeline_and_parallel_keep_order_and_pass_nulls(tmp_path):
 def test_parse_role():
     meta, body = parse_role("---\nname: x\ndescription: a: b, c\ncapabilities: [read, grep]\n# a comment\n---\nBody line\n")
     assert meta == {"name": "x", "description": "a: b, c", "capabilities": ["read", "grep"]} and body == "Body line\n"
+
+
+def test_run_process_is_subprocess_run_without_cancel_and_kills_on_cancel():
+    import subprocess
+    import sys
+    import threading
+    import time
+
+    import pytest
+
+    from harness.adapters.base import Cancelled, run_process
+    p = run_process([sys.executable, "-c", "import sys; print(sys.stdin.read().upper())"], input="hi")
+    assert p.returncode == 0 and p.stdout.strip() == "HI"
+    p = run_process([sys.executable, "-c", "print('x')"], cancel=threading.Event())
+    assert p.stdout.strip() == "x"
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_process([sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.3, cancel=threading.Event())
+    ev = threading.Event()
+    threading.Timer(0.3, ev.set).start()
+    t0 = time.time()
+    with pytest.raises(Cancelled):
+        run_process([sys.executable, "-c", "import time; time.sleep(30)"], cancel=ev)
+    assert time.time() - t0 < 5

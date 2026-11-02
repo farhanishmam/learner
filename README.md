@@ -1,7 +1,12 @@
 <h1 align="center">Learner</h1>
 
 <p align="center">
-  <b>Turn a paper or a textbook chapter into a verified, offline study page.</b><br>
+  <i>Two apps, one harness: <b>Learner Research</b> turns a paper or a book chapter into a verified study page;
+  <b><a href="#learner-general-a-tutor-for-any-topic">Learner General</a></b> is a chat tutor for any topic.</i>
+</p>
+
+<p align="center">
+  <b>Learner Research: turn a paper or a textbook chapter into a verified, offline study page.</b><br>
   Concept cards with worked examples · web-checked lineage · interactive concept map · exercises with blind-verified solutions · a spaced active-recall deck<br>
   <sub>Built as Claude Code agents. The same pipeline runs on Codex CLI, OpenCode, Gemini CLI or the Anthropic API.</sub>
 </p>
@@ -19,9 +24,10 @@
   <img src="docs/paper-top.png" alt="A generated study page for the paper 'There Will Be a Scientific Theory of Deep Learning'" width="900">
 </p>
 
-Learner reads a document in pieces, has a second agent try to break every worked example, lineage claim and exercise
-solution, and renders the result as a static page that opens from disk. Whatever an independent checker could **not**
-confirm is printed on the page, never dropped.
+Learner Research reads a document in pieces, has a second agent try to break every worked example, lineage claim and
+exercise solution, and renders the result as a static page that opens from disk. Whatever an independent checker could
+**not** confirm is printed on the page, never dropped. Everything below up to
+[Learner General](#learner-general-a-tutor-for-any-topic) is about Research.
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
@@ -31,6 +37,7 @@ confirm is printed on the page, never dropped.
   <a href="#upgrading-pages-you-already-made">Upgrade</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#how-it-teaches">How it teaches</a> ·
+  <a href="#learner-general-a-tutor-for-any-topic">Learner General</a> ·
   <a href="#running-on-other-harnesses">Other harnesses</a> ·
   <a href="#contributing">Contributing</a>
 </p>
@@ -38,6 +45,8 @@ confirm is printed on the page, never dropped.
 ---
 
 ## Quick start
+
+(Learner Research. For the chat tutor, jump to [Learner General](#learner-general-a-tutor-for-any-topic).)
 
 You need Python 3.12+, [uv](https://docs.astral.sh/uv/) and [Claude Code](https://claude.com/claude-code)
 (or [another harness](#running-on-other-harnesses)). Chromium is optional; with it the checker renders every page
@@ -186,7 +195,8 @@ own README with the detail:
 |---|---|
 | [harness/](harness/README.md) | The Python package: ingest, chunk, diagrams, assemble, recompute, render, export, check, serve. The full CLI reference and the developer notes. |
 | [harness/pipelines/](harness/pipelines/README.md) | The orchestration: which agents run, in what phase, at which tier, with which schema. Agent counts per depth and what "verified" means. |
-| [harness/agents/](harness/agents/README.md) | One prompt per role, thirteen roles. The source that `.claude/agents/` and `.opencode/agent/` are generated from. |
+| [harness/agents/](harness/agents/README.md) | One prompt per role, fourteen roles. The source that `.claude/agents/` and `.opencode/agent/` are generated from. |
+| [harness/general/](harness/general/README.md) | Learner General: the chat tutor's server, session store, turn merge, schema, catalogue and front end. [DESIGN.md](harness/general/DESIGN.md) is its spec. |
 | [harness/adapters/](harness/adapters/README.md) | How one agent call becomes one process on Claude Code, Codex, OpenCode, Gemini or the Anthropic SDK. |
 | [.claude/](.claude/README.md) | The `/paper`, `/book`, `/upgrade` skills and the frozen workflows the tests compare against. |
 | [output/](output/README.md) | The generated site and how to host or export it. |
@@ -211,6 +221,38 @@ Each block does one job that reading alone does badly, and `harness check` fails
 
 The definitions, with where each element lives and which agent and rule enforce it, are in
 [research_scope.md](research_scope.md).
+
+## Learner General: a tutor for any topic
+
+The second app. No document needed: name a topic and a tutor teaches it to you in a chat.
+
+1. **Interview.** A short stack of question cards: your goal, what you already know (a scale), a probe in your own
+   words, which of 20 learning tools help you, how much time you have.
+2. **Plan.** A route of 3–7 one-idea chunks, each with minutes and the tools it uses. Start it, or ask for it shorter.
+3. **Teach.** One chunk per turn, with the tools you picked: analogies, Mermaid or SVG diagrams, interactive
+   visualizations (small sandboxed widgets with sliders), worked examples revealed a step at a time, a quick check,
+   flashcards you can export to Anki, and a **knowledge map** that marks ideas mastered, learning or upcoming as you go.
+   A wrong answer gets a re-teach, not the next chunk, and you can interrupt with a question at any point.
+4. **Wrap-up.** A cheat sheet, the traps, and your deck.
+
+Nothing is lost: every session is saved on your computer after each turn (the header says *Saved*). The **Save** menu
+in the top bar takes it away: **the whole lesson as one HTML file** that opens offline (the turns with their diagrams,
+widgets and checks, plus the map, plan, deck and notes, read-only), **study notes in Markdown** (Obsidian-friendly, maths
+as `$…$`), the flashcards for Anki or as CSV, or a link back to the session. In the session list you can pin a session
+to the top, rename it, and undo a delete. Both apps share one black-and-white look (plots and diagrams included), with
+hover and press states on every control and an optional soft click sound (the speaker button in the top bar).
+
+```bash
+uv run harness general                  # http://127.0.0.1:8766/, localhost only
+uv run harness general --adapter mock   # the whole app on scripted turns: no model calls, free
+#   http://127.0.0.1:8766/?demo=1       # a scripted Bayes' theorem session, no server calls at all
+```
+
+Every turn is one tool-less call on whichever harness `learner.toml` names. The `[general]` section sets the models:
+**Opus at high effort** (the frontier tier, the Claude Code CLI's default model) for the plan and the teaching, **Sonnet
+at high effort** (the mid tier) for the interview turn, which only writes questions. Sessions are JSON under `work/general/`. The top bar switches
+between the two apps. Details, the API and the merge rules are in [harness/general/](harness/general/README.md) and its
+[DESIGN.md](harness/general/DESIGN.md).
 
 ## Running on other harnesses
 

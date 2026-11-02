@@ -1,6 +1,6 @@
 # Learner harness
 
-Turns a PDF (or an EPUB / Markdown file) into a clean, offline HTML study page. Three front doors: `/paper <file>`,
+Two apps. **Learner Research** (everything below unless noted) turns a PDF (or an EPUB / Markdown file) into a clean, offline HTML study page. Three front doors: `/paper <file>`,
 `/book <file> --chapter N` (add `--graphs` for the interactive concept map, `--no-recall` to drop the practice deck,
 `--inline` for a single-file copy), and `/upgrade <workdir>` (add blocks the harness grew to pages that already exist).
 In Claude Code they are skills; in Codex / OpenCode they are the emitted prompts under `.codex/` / `.opencode/`; from any
@@ -11,6 +11,10 @@ Deterministic Python does ingest / diagrams / render / check; agents do only the
 write HTML. The orchestration lives in `harness/pipelines/*.py` on the runtime in `harness/runtime.py`, and runs on whichever
 harness `learner.toml` names (Claude Code headless, Codex CLI, OpenCode, Gemini CLI, the Anthropic SDK, or a mock).
 Full design: `plan.md`; portability design: `gameplan.md`. This file is read by every harness (Claude Code via `CLAUDE.md`).
+
+**Learner General** (`harness/general/`, `uv run harness general`, port 8766) is the second app: a chat tutor for any topic
+(interview -> plan -> one chunk per turn with diagrams, interactive widgets, checks, flashcards and a knowledge map). Spec:
+`harness/general/DESIGN.md`; see its Conventions bullet below.
 
 ## Commands (always via uv)
 
@@ -47,6 +51,9 @@ uv run harness serve   [--port 8765] [--out output] [--work work] [--no-open]   
                                                 #   POST /api/upload, POST /api/jobs -> one `harness study` subprocess at a time, GET /api/jobs/<id> to poll;
                                                 #   POST /api/ask -> highlight-and-ask on every page (one call on the configured adapter, harness/ask.py)
 uv run harness upgrade <workdir> --run [--adapter a]   # add every missing block with agents, any harness (index -> run -> merge)
+uv run harness general [--port 8766] [--work work] [--no-open] [--adapter a]   # Learner General (the chat tutor) at http://127.0.0.1:8766/;
+                                                #   --adapter mock = the scripted Bayes session through the real store / merge / API, no model calls;
+                                                #   /?demo=1 = the same session played by the front end alone, no server calls
 uv run harness emit    [--harness claude|codex|opencode|all] [--check]   # regenerate .claude/agents, .codex/, .opencode/ from harness/agents/*.md
 uv run harness doctor  [--json] [--smoke]       # which harnesses are installed, which flags they really have; --smoke = one tiny real call
 uv run --group dev pytest                       # parity tests: call graph + tiers vs plan §6.4, prompts byte-for-byte vs the frozen JS (needs node)
@@ -79,6 +86,11 @@ that holds `page.json`.
   (do not edit); `.claude/workflows/*.js` — the original Claude Code Workflow scripts, **frozen as the parity oracle** the tests
   compare the Python pipelines against (still runnable from the skills)
 - `.codex/prompts/`, `.opencode/{command,agent}/` — generated front doors for Codex CLI and OpenCode (`harness emit --harness all`)
+- `harness/general/` — Learner General: `server.py` (stdlib HTTP: static + `/api/`), `tutor.py` (one turn), `store.py` (sessions),
+  `view.py` (session -> browser form), `turn.schema.json`, `catalog.py` (the 20 learning tools), `mocktutor.py`, `fixtures/`
+  (`demo-session.json`, `build_demo.py` -> `static/demo.json`), `static/` (`index.html`, `general.css`, `general.js`),
+  `DESIGN.md` (the spec), `README.md`. `harness/agents/general-tutor.md` is the tutor's role prompt (`emit` generates its
+  harness copies, like every role)
 - `tests/` — `test_parity.py` (agent counts 3/25/42 and 5/40/77, batch shapes, tiers), `test_prompt_parity.py` (every prompt
   byte-for-byte vs the JS via Node), `test_runtime.py`, `test_emit.py`, `test_schemas.py`
 
@@ -147,6 +159,47 @@ that holds `page.json`.
   journaled to `work/ask/journal.jsonl` with model, tokens and cost. Opened from disk (or the single-file export) the
   panel explains how to start the server, like the upload panel. `harness/agents/asker.md` has `capabilities: []` —
   `harness emit` still generates it for every harness (OpenCode selects roles by agent file).
+- **Learner General** (`harness general`, `harness/general/`, spec `harness/general/DESIGN.md` — keep it the contract): the chat
+  tutor for any topic, a separate stdlib HTTP app (`server.py`, port `[general] port` = 8766, localhost only, Host / Origin /
+  `application/json` guards because every POST can cost a model call) with its own front end (`static/{index,general}.{html,css,js}`;
+  it reuses `harness/assets/` — style.css, KaTeX, highlight.js, Mermaid — and `app.js`'s renderers and concept-map widget through
+  `window.LearnerUI`). **Store** (`store.py`): `work/general/sessions/<id>/session.json` in *source* form (`md`, never HTML;
+  `view.render_session` renders on every GET), atomic writes under a per-session lock, the runtime's journal in `<id>/run/`,
+  delete = move to `work/general/trash/<id>-<unix seconds>[x…]`, `restore` moves the latest copy back (409 if the id is live),
+  `pinned` / a learner `title` (`renamed`, which the first turn's title no longer overrides) live in session.json; pin and
+  rename save with `touch=False` so the list order (newest activity first) stays; a delete during a turn clears `pending`
+  first (and `restore` sweeps a journal-only ghost and never brings back a pending turn), so Undo never restores a spinner. **Saving** (`exports.py`,
+  `GET /api/sessions/<id>/export?format=html|md`, an attachment named `<title slug>-<yyyy-mm-dd>.<ext>`): `html` = the app's own
+  `index.html` with every stylesheet / script inlined (only the vendored libraries the session uses, KaTeX fonts as data: URIs,
+  via `harness/export.py`'s helpers), the rendered session embedded as `<script type="application/json" id="lg-session">`
+  (`<`, `>`, `&`, U+2028/9 escaped) and a CSP meta with `connect-src 'none'`; `general.js` sees it and runs `StaticSource`
+  (read-only: `App.readOnly`, no composer / session list / Save menu, checks answerable on the page, no sends). `md` = study
+  notes from the *source* form (`:::` containers -> Obsidian callouts, Mermaid fences, sanitised SVG, checks with the answer in
+  `<details>`, the cheat sheet lifted out, glossary, flashcards; raw HTML in prose escaped and remote images turned into
+  links, so the notes load nothing; SVG `d-*` classes written out as `currentColor` attributes; a re-asked check printed
+  once, where it was asked last). The HTML copy drops `usage` / `adapter` / `model` / `pinned` / `renamed`; a title with no
+  ASCII slug names the file after the id. The top bar's Save menu offers both, the deck's Anki / CSV
+  and a `#s=<id>` link (a pasted link opens in a running tab via `hashchange`); demo mode shows the server-only items disabled. **A turn** (`tutor.py`, one `Tutor` per server, a `[general] parallel` semaphore): the
+  learner's message gets deterministic side effects (interview answers -> `profile` with labels, profile edits, `single` checks
+  graded server-side against the stored `answer`), `classify` picks the kind (interview / plan / teach / check / text-check /
+  question / profile / wrapup), `build_prompt` writes a `[turn kind=… chunk=… check=… verdict=…]` tag plus an explicit directive,
+  the profile, plan, map ids, used ids and the condensed history (`history_chars`), and ONE tool-less call runs on a background
+  thread through `Runtime.agent(role="general-tutor", schema=turn.schema.json)` (native structured output where the harness has it,
+  validated, one repair turn); the browser polls `GET /api/sessions/<id>` while `pending` is set. **Merge guards** (`tutor.merge`,
+  `clean_blocks`): blocks validated per type (one widget per turn, caps, a `single` check without a valid answer becomes `text`,
+  the first turn always gets the `tools` question), SVG rebuilt from an allowlist (`view.sanitize_svg`), `stage` / `chunk` follow the
+  directive not the model (no rewind, no skip, no mastery on a wrong graded check), map / deck / glossary upserted and the `map` /
+  `recall` marker blocks added by the server, never the model. Stop cancels the call (`AgentRequest.cancel`, honoured by
+  `adapters/base.py:run_process`) and discards a late result; a re-send replaces an unanswered
+  learner turn; a restart turns a persisted `pending` into an `error`. **Role**: `harness/agents/general-tutor.md`
+  (`capabilities: []`; `emit` generates the harness copies). **Config**: `[general]` in `learner.toml` (`config.GENERAL_DEFAULTS`):
+  frontier/high for plan + teaching, `interview_tier` mid/high for the first turn; calls run from a neutral `cwd` outside the repo
+  so this file never reaches the tutor, and a `claude` profile gets `claude_args` + `system_prompt = "replace"`. **Mock**:
+  `--adapter mock` / `LEARNER_ADAPTER=mock` answers from `mocktutor.py` (the Bayes session in `fixtures/demo-session.json`, read
+  off the prompt's tag) through the real store, merge and API; a learner text containing "fail" fails once. **Demo**: `/?demo=1`
+  plays `static/demo.json` (`python -m harness.general.fixtures.build_demo`) with no server calls. The catalogue of learning tools
+  is `catalog.py` — the interview form, the tutor prompt and the docs all read it. Changing `turn.schema.json` or a block means
+  updating `view.py`'s docstring, `general-tutor.md`, `mocktutor.py` and `general.js` together.
 - **Inputs** (`harness/inputs.py`): `ingest` takes any supported file. A PDF is the reference path. An e-book (EPUB, MOBI,
   FB2, XPS) is laid out by PyMuPDF on A4 at 11 pt and then goes down the PDF path unchanged (nav → bookmarks, headings
   matched from them, figures cropped from the layout); its page numbers are the layout's (`meta.json`: `"pages": "reflowed"`).
@@ -188,7 +241,7 @@ that holds `page.json`.
 - **Changing a prompt or the DAG**: edit `harness/pipelines/*.py` (and `harness/agents/*.md` for role text, then `harness emit`)
   **and** make the same change in `.claude/workflows/*.js` — the skills still run the JS, and `tests/test_prompt_parity.py`
   compares every prompt byte for byte while `tests/test_parity.py` pins the call graph; both fail otherwise, which is the point.
-- Design: white, research-article look, light by default (dark only via toggle). Edit `harness/assets/style.css` / templates, then `uv run harness fixture paper --browser`
+- Design: white, research-article look, light by default (dark only via toggle), **monochrome** in both apps: ink `#111` on white (dark: `#f2f2f2` on `#0c0c0d`); `--accent` is ink, `--accent-soft` a quiet grey, primary buttons are solid ink, links are ink with a fine underline. The only hue is one restrained red (`--c-pitfall`) for wrong answers, errors and pitfalls; status is ink weight (done/mastered = solid ink + ✓, learning = ink outline, upcoming = grey dashed), callout kinds differ by label, icon and rule style, map / deck kinds by grey level (`--g1..--g6`). Matplotlib plots are drawn in the same ink and greys: the prologue (`harness/diagrams.py`) cycles greys with line styles and `render.py:mono_plot` maps a baked SVG's known colours (that cycle, the old one, tab10, the axis greys) to `--plot-*` tokens, so they follow the theme; Mermaid's section / pie / git palettes are greys too (`app.js:mermaidMono`). Flags (`.badge.warn`: solver disagreed, verify) are solid ink with a "!", never a quiet outline. Every control has a hover (firmer ink border, primary lifts 1px) and a press (scale .98) state, 150 ms, only under `(hover: hover)`, no movement under reduced motion; secondary buttons use `--btn-line` (between the hairline and `--ui-line`). `LearnerUI.sound` (app.js) synthesises a soft tick on presses and a chime / low tone for right / wrong answers (Web Audio, no files; a mouse ticks on pointerdown, touch on pointerup, a tick that would land late is dropped); the speaker button in both top bars toggles it (`localStorage['learner-sound']`, on by default). Edit `harness/assets/style.css` / templates, then `uv run harness fixture paper --browser`
   and `... book --browser` and look at `work/fixtures/*/check/*.png`. Re-render existing pages with `harness render`.
 - Vendored JS (KaTeX 0.16, highlight.js 11, Mermaid 11) lives in `harness/assets/vendor/`; pages must work offline.
 - Playwright Chromium is needed for `--browser`: `uv sync --extra browser && uv run playwright install chromium`.

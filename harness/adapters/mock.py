@@ -51,6 +51,9 @@ class MockAdapter(AgentAdapter):
     def run(self, req: AgentRequest) -> AgentResult:
         self.requests.append(req)
         self.seen[req.label] += 1
+        if req.role == "general-tutor":                     # Learner General: the scripted Bayes session (harness/general/mocktutor.py)
+            from ..general.mocktutor import respond
+            return respond(self, req)
         if req.label in set(self.scenario["fail_labels"]):
             return AgentResult(ok=False, error="mock: configured failure")
         if req.schema is None:

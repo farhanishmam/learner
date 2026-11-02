@@ -21,4 +21,5 @@ Wrap all content in `<g class="d-text">` so text inherits the theme colour.
 **`plot`** — quantitative: function curves, distributions, loss surfaces, attention heatmaps.
 Python; `np` and `plt` are pre-imported and the style is preset. Create the figure with `fig, ax = plt.subplots(...)`
 (figsize ≤ (8.5, 4)); do **not** call `plt.show()` or `savefig` — the harness saves it. No file or network I/O.
-Font sizes ≥ 9. Label axes. Prefer 1–3 series; use linestyles, not only colour.
+Font sizes ≥ 9. Label axes. Prefer 1–3 series; use linestyles, not only colour — the page draws every plot in
+ink and greys (the preset cycle already alternates line styles), so a series named only by its colour is lost.

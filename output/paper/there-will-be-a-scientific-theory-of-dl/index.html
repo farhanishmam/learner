@@ -13,10 +13,18 @@
 <body>
 <div class="progress" role="presentation"></div>
 <header class="topbar">
-<a class="brand" href="../../index.html">Learner</a>  <nav class="topnav">
+  <div class="top-left">
+    <a class="brand" href="../../index.html">Learner Research</a>
+    <nav class="app-switch" aria-label="Learner apps">
+      <a href="../../index.html" aria-current="page" title="Learner Research: papers and books turned into study pages">Research</a>
+      <a href="http://127.0.0.1:8766/" title="Learner General: learn any topic with a tutor (start it with: uv run harness general)">General</a>
+    </nav>
+  </div>
+  <nav class="topnav">
     <a href="../../index.html#papers">Papers</a>
     <a href="../../index.html#books">Books</a>
-<button class="btn contents-btn" type="button" data-action="contents">Contents</button><button class="btn" type="button" data-action="reveal-all">Reveal all</button><button class="btn" type="button" data-action="hide-all">Hide all</button>    <button class="btn" type="button" data-action="theme" title="Toggle dark mode">◐</button>
+<button class="btn contents-btn" type="button" data-action="contents">Contents</button><button class="btn" type="button" data-action="reveal-all">Reveal all</button><button class="btn" type="button" data-action="hide-all">Hide all</button>    <button class="btn sound-btn" type="button" data-action="sound" aria-pressed="true" aria-label="Sound effects" title="Sound effects on (click to mute)"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7.5h2.8L10 4.5v11l-3.7-3H3.5z" fill="currentColor"/><path class="snd-on" d="M12.8 7.2a4 4 0 0 1 0 5.6M14.9 5.1a7 7 0 0 1 0 9.8" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/><path class="snd-off" d="M13 7.5l4.5 5M17.5 7.5l-4.5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+    <button class="btn" type="button" data-action="theme" title="Toggle dark mode">◐</button>
   </nav>
 </header>
 <aside class="toc-rail" id="toc-rail">
@@ -1281,7 +1289,7 @@ f^{*}(x) = \sum_{i=1}^{3} a_i^{*}\,\mathrm{ReLU}\!\left((w_i^{*})^{\top}x\right)
 <li><span class="katex-src" data-display="0">\alpha = O(1)</span> gives <span class="katex-src" data-display="0">\frac{1}{n}\sum_i a_i(\cdot)</span>, a last layer scaled by <span class="katex-src" data-display="0">[\text{width}]^{-1}</span>. This is the <strong>mean-field / rich</strong> limit: <span class="katex-src" data-display="0">\hat f(x;\theta_0) \to 0</span> uniformly, but <span class="katex-src" data-display="0">\hat f</span> can still change by an order-one amount per gradient step, and the feature map <span class="katex-src" data-display="0">x \mapsto (\mathrm{ReLU}(w_i^{\top}x))_{i}</span> evolves.</li>
 </ul>
 <p>Check of &quot;uniformly zero at initialization&quot; (my computation): the standard deviation over initializations of <span class="katex-src" data-display="0">\frac1n\sum_i a_i\mathrm{ReLU}(w_i^{\top}x)</span> at <span class="katex-src" data-display="0">x = (1,1)</span> is <span class="katex-src" data-display="0">0.745,\ 0.0709,\ 0.0070</span> for <span class="katex-src" data-display="0">n = 2,\ 200,\ 20{,}000</span> — an <span class="katex-src" data-display="0">n^{-1/2}</span> decay — while multiplying by <span class="katex-src" data-display="0">\alpha = \sqrt n</span> restores <span class="katex-src" data-display="0">1.053,\ 1.003,\ 0.993</span>.</p>
-<aside class="callout callout-definition"><div class="callout-title">Definition<span class="t">Lazy and rich (the paper&#x27;s operational criterion)</span></div><p>Training is <strong>lazy</strong> if the network's weights and hidden representations change only negligibly, so the dynamics are linear in the parameters and the evolution of the function can be written entirely in terms of <span class="katex-src" data-display="0">K_{\mathrm{NTK}}</span>. Training is <strong>rich</strong> if the hidden activations on a given data sample change from their values at initialization — the minimum that every proposed definition of feature learning agrees on (the paper flags the full definition as contested, Open Direction 4).</p>
+<aside class="callout callout-definition"><div class="callout-title">Definition<span class="t">Lazy and rich (the paper's operational criterion)</span></div><p>Training is <strong>lazy</strong> if the network's weights and hidden representations change only negligibly, so the dynamics are linear in the parameters and the evolution of the function can be written entirely in terms of <span class="katex-src" data-display="0">K_{\mathrm{NTK}}</span>. Training is <strong>rich</strong> if the hidden activations on a given data sample change from their values at initialization — the minimum that every proposed definition of feature learning agrees on (the paper flags the full definition as contested, Open Direction 4).</p>
 </aside>
 <aside class="callout callout-proposition"><div class="callout-title">Proposition<span class="t">The output multiplier sets the weight displacement (my derivation; one sample, square loss)</span></div><p>For the student above, <span class="katex-src" data-display="0">\partial\hat f/\partial w_i = \frac{\alpha}{n}a_i\mathbb{1}[w_i^{\top}x&gt;0]\,x</span> and <span class="katex-src" data-display="0">\partial\hat f/\partial a_i = \frac{\alpha}{n}\mathrm{ReLU}(w_i^{\top}x)</span>: every entry of <span class="katex-src" data-display="0">\nabla_\theta \hat f</span> carries a factor <span class="katex-src" data-display="0">\alpha</span>. One GD step with learning rate <span class="katex-src" data-display="0">\eta</span> on residual <span class="katex-src" data-display="0">r = \hat f - y</span> moves the parameters by <span class="katex-src" data-display="0">\Delta\theta = -\eta\,r\,\nabla_\theta\hat f \propto \eta\alpha</span> and the output by <span class="katex-src" data-display="0">\Delta\hat f \approx \nabla_\theta \hat f^{\top}\Delta\theta = -\eta\,r\,\|\nabla_\theta\hat f\|^{2} \propto \eta\alpha^{2}</span>. Fix the output step by choosing <span class="katex-src" data-display="0">\eta = \eta_0/\alpha^{2}</span>; then <span class="katex-src" data-display="0">\|\Delta\theta\| \propto \eta_0/\alpha</span>. The error of <span class="katex-src" data-display="0">f_{\mathrm{lin}}</span> is second order in <span class="katex-src" data-display="0">\Delta\theta</span>, hence <span class="katex-src" data-display="0">O(\eta_0^{2}/\alpha^{2})</span>: as <span class="katex-src" data-display="0">\alpha\to\infty</span> the trajectory never leaves the linear zone (lazy), and as <span class="katex-src" data-display="0">\alpha\to 0</span> the weights must travel a distance <span class="katex-src" data-display="0">\sim 1/\alpha</span> and leave it (rich). This is why Chizat et al. [2019] can flip one fixed finite network between regimes with <span class="katex-src" data-display="0">\alpha</span> alone.</p>
 </aside>
@@ -1787,7 +1795,7 @@ X_6 w_{\text{ls}} - y_6 = (0.5,\ 0.5,\ 0,\ 0,\ -0.5,\ -0.5),\qquad \lVert X_6 w_
     <div class="concept-body">
       <h4>Intuition</h4><p><strong>The problem this solves.</strong> Sections 2.1 and 2.2 build theory <em>bottom-up</em>: pick a model you can solve (deep linear nets) or a limit you can compute (infinite width) and hope reality is nearby. Section 2.3 goes the other way. Deep learning is &quot;highly measurable&quot; — you can log any quantity before, during and after training (p.11) — so you can hunt for equations empirically and derive them later. The paper's precedent list is exactly that: Kepler, Snell, Boyle, Hooke, Faraday, Ohm, Poiseuille and Planck all wrote down regularities that were &quot;first discovered as empirical regularities and only later understood in terms of deeper principles&quot; (p.11).</p>
 <p><strong>What the lawful objects are.</strong> Not individual weights. &quot;The most lawful are typically aggregate, macroscopic statistics over many weights and samples&quot; (p.11). Test loss is an average over samples; <em>sharpness</em> is the top eigenvalue of the Hessian of the whole parameter vector; neural collapse is about class <em>means</em> of hidden representations; the feature ansatz and the conservation laws are about layer-sized Gram matrices <span class="katex-src" data-display="0">W^\top W</span> and <span class="katex-src" data-display="0">WW^\top</span>. Same move as thermodynamics: pressure and temperature are lawful, individual molecules are not.</p>
-<aside class="callout callout-analogy"><div class="callout-title">Analogy<span class="t">Boyle&#x27;s law for training</span></div><p>Boyle published <span class="katex-src" data-display="0">PV=\text{const}</span> in 1662; the kinetic theory that says <em>why</em> arrived with Bernoulli three quarters of a century later and in mature form with Clausius and Maxwell nearly two centuries later. (Those dates are my addition — the paper only lists Boyle among the precedents.) Map it piece by piece: the gas <span class="katex-src" data-display="0">\to</span> the network; one molecule <span class="katex-src" data-display="0">\to</span> one weight; <span class="katex-src" data-display="0">P,V</span> <span class="katex-src" data-display="0">\to</span> macroscopic statistics such as test loss, sharpness, or a layer's Gram matrix; Boyle's equation <span class="katex-src" data-display="0">\to</span> a neural scaling law or the <span class="katex-src" data-display="0">2/\eta</span> plateau; kinetic theory <span class="katex-src" data-display="0">\to</span> the missing first-principles derivation — settled for the conservation laws, partly in hand for the <span class="katex-src" data-display="0">2/\eta</span> plateau, absent for scaling-law exponents. §2.3's claim is that deep learning is in Boyle's position, not in permanent ignorance.</p>
+<aside class="callout callout-analogy"><div class="callout-title">Analogy<span class="t">Boyle's law for training</span></div><p>Boyle published <span class="katex-src" data-display="0">PV=\text{const}</span> in 1662; the kinetic theory that says <em>why</em> arrived with Bernoulli three quarters of a century later and in mature form with Clausius and Maxwell nearly two centuries later. (Those dates are my addition — the paper only lists Boyle among the precedents.) Map it piece by piece: the gas <span class="katex-src" data-display="0">\to</span> the network; one molecule <span class="katex-src" data-display="0">\to</span> one weight; <span class="katex-src" data-display="0">P,V</span> <span class="katex-src" data-display="0">\to</span> macroscopic statistics such as test loss, sharpness, or a layer's Gram matrix; Boyle's equation <span class="katex-src" data-display="0">\to</span> a neural scaling law or the <span class="katex-src" data-display="0">2/\eta</span> plateau; kinetic theory <span class="katex-src" data-display="0">\to</span> the missing first-principles derivation — settled for the conservation laws, partly in hand for the <span class="katex-src" data-display="0">2/\eta</span> plateau, absent for scaling-law exponents. §2.3's claim is that deep learning is in Boyle's position, not in permanent ignorance.</p>
 </aside>
 <p><strong>The five laws, and how well each is understood</strong> (pp.12-13):</p>
 <div class="table-wrap"><table><thead>
@@ -2127,7 +2135,7 @@ print(train(1.0,  0.05, 4_000))   # lazy: first layer frozen -&gt; 0.5545
 
 i.e. hold <span class="katex-src" data-display="0">\eta/B</span> and the examples processed <span class="katex-src" data-display="0">BT</span> fixed. For adaptive optimizers the corresponding rule is <span class="katex-src" data-display="0">\eta\propto\sqrt{B}</span> [Malladi et al. 2022] — stated, not derived, in the paper.</p>
 </aside>
-<aside class="callout callout-proposition"><div class="callout-title">Proposition<span class="t">SGD is an Euler–Maruyama discretization of an SDE *(mine)*</span></div><p>Write the mini-batch gradient as <span class="katex-src" data-display="0">\nabla\mathcal{L}(\theta)+\xi_t</span> with <span class="katex-src" data-display="0">\mathbb{E}\,\xi_t=0</span> and <span class="katex-src" data-display="0">\operatorname{Cov}\xi_t=\Sigma(\theta)/B</span>, where <span class="katex-src" data-display="0">\Sigma</span> is the per-example gradient covariance. Then <span class="katex-src" data-display="0">\theta^{(t+1)}=\theta^{(t)}-\eta\nabla\mathcal{L}(\theta^{(t)})-\eta\,\xi_t</span> is exactly the Euler–Maruyama step of size <span class="katex-src" data-display="0">\Delta t=\eta</span> for
+<aside class="callout callout-proposition"><div class="callout-title">Proposition<span class="t">SGD is an Euler–Maruyama discretization of an SDE <em>(mine)</em></span></div><p>Write the mini-batch gradient as <span class="katex-src" data-display="0">\nabla\mathcal{L}(\theta)+\xi_t</span> with <span class="katex-src" data-display="0">\mathbb{E}\,\xi_t=0</span> and <span class="katex-src" data-display="0">\operatorname{Cov}\xi_t=\Sigma(\theta)/B</span>, where <span class="katex-src" data-display="0">\Sigma</span> is the per-example gradient covariance. Then <span class="katex-src" data-display="0">\theta^{(t+1)}=\theta^{(t)}-\eta\nabla\mathcal{L}(\theta^{(t)})-\eta\,\xi_t</span> is exactly the Euler–Maruyama step of size <span class="katex-src" data-display="0">\Delta t=\eta</span> for
 <div class="katex-src" data-display="1">
 d\theta=-\nabla\mathcal{L}(\theta)\,dt+\sqrt{\tfrac{\eta}{B}}\,\Sigma(\theta)^{1/2}\,dW_t ,
 </div>
@@ -2135,7 +2143,7 @@ d\theta=-\nabla\mathcal{L}(\theta)\,dt+\sqrt{\tfrac{\eta}{B}}\,\Sigma(\theta)^{1
 since the step's noise covariance is <span class="katex-src" data-display="0">(\eta/B)\,\Sigma\,\Delta t=\eta^{2}\Sigma/B=\operatorname{Cov}(\eta\xi_t)</span>. The SDE sees <span class="katex-src" data-display="0">(\eta,B)</span> only through <span class="katex-src" data-display="0">\eta/B</span>, and <span class="katex-src" data-display="0">T</span> steps cover SDE time <span class="katex-src" data-display="0">\eta T</span>; so <span class="katex-src" data-display="0">(\kappa\eta,\kappa B,T/\kappa)</span> approximates the same SDE to the same time. It is a small-<span class="katex-src" data-display="0">\eta</span> statement — Part A of the example measures the <span class="katex-src" data-display="0">O(\eta)</span> gap.</p>
 </aside>
 <p><strong>Critical batch size (p.14).</strong> With <span class="katex-src" data-display="0">S</span> serial steps and <span class="katex-src" data-display="0">E=BS</span> examples to reach a target loss, McCandlish et al.'s model — the paper says only &quot;takes the form of a hyperbola&quot;; this explicit form is from the cited work, not written here — is <span class="katex-src" data-display="0">\big(S/S_{\min}-1\big)\big(E/E_{\min}-1\big)=1</span> with <span class="katex-src" data-display="0">B_{\mathrm{crit}}=E_{\min}/S_{\min}</span>. Below <span class="katex-src" data-display="0">B_{\mathrm{crit}}</span> serial time is cheap to buy; above it each halving of <span class="katex-src" data-display="0">S</span> costs disproportionately more compute.</p>
-<aside class="callout callout-proposition"><div class="callout-title">Proposition<span class="t">Fluctuations induce a curvature penalty *(mine — the third-order calculation the paper describes)*</span></div><p>Let the iterate be a slow center plus a fast zero-mean fluctuation, <span class="katex-src" data-display="0">\theta^{(t)}=\bar\theta+\delta_t</span> with <span class="katex-src" data-display="0">\operatorname{Cov}\delta_t=\Sigma_\delta</span>. Expanding the gradient to second order in <span class="katex-src" data-display="0">\delta</span> (the loss to third order) and averaging,
+<aside class="callout callout-proposition"><div class="callout-title">Proposition<span class="t">Fluctuations induce a curvature penalty <em>(mine — the third-order calculation the paper describes)</em></span></div><p>Let the iterate be a slow center plus a fast zero-mean fluctuation, <span class="katex-src" data-display="0">\theta^{(t)}=\bar\theta+\delta_t</span> with <span class="katex-src" data-display="0">\operatorname{Cov}\delta_t=\Sigma_\delta</span>. Expanding the gradient to second order in <span class="katex-src" data-display="0">\delta</span> (the loss to third order) and averaging,
 <div class="katex-src" data-display="1">
 \mathbb{E}\big[\nabla\mathcal{L}(\bar\theta+\delta)\big]=\nabla\mathcal{L}(\bar\theta)+\tfrac12\,\mathbb{E}\big[\nabla^{3}\mathcal{L}(\bar\theta)[\delta,\delta]\big]
 =\nabla_\theta\Big[\mathcal{L}+\tfrac12\operatorname{tr}\big(\Sigma_\delta\,\nabla^{2}_\theta\mathcal{L}\big)\Big](\bar\theta)+O(|\delta|^{3}),
@@ -2430,7 +2438,7 @@ h=\begin{pmatrix}0\\ 0.3310\\ 0\\ 1.0890\end{pmatrix}
 <p><strong>2. Data - universal structure (p.17).</strong> The no-free-lunch theorem [Wolpert 1996] says generalization on completely arbitrary data with a common learning strategy is impossible. So a single recipe - &quot;a transformer trained with SGD&quot; - can only work on images, audio, text, proteins and games if those datasets share structure. The paper's list: power-law spectral properties, sparsity patterns and multiscale structures in images and audio, analyzable with general-purpose wavelet bases [Olshausen &amp; Field 1996; Mallat 1999]; Zipf's law in text (word frequencies obey a power law), holding over many natural <em>and artificial</em> languages [Li 2002; Piantadosi 2014]; hierarchical, compositional structure used to model both images and text, &quot;sometimes related through a common model&quot; [Cagnetta et al. 2024, 2025; Sclocchi et al. 2025]. Shared structure is &quot;a partial explanation&quot; that leaves &quot;only the finer-grained differences between them to be learned.&quot;</p>
 <p><strong>3. Representations (p.17).</strong> Deeper inside, hidden representations look alike across random initializations, widths and architectures; across training datasets (ImageNet vs Places-365), objectives (supervised vs self-supervised) and even modalities (vision vs language). And the similarity <em>grows</em> as model size and performance increase - Fig. 6b: the alignment of language models' internal representations to a vision model (DINOv2) rises with language performance, and rises further for larger vision backbones (yellow to purple). That is the universal, &quot;Platonic&quot; representation [Bansal et al. 2021; Huh et al. 2024]. Mechanisms are known where the setting is simple enough: in random feature representations, convergence &quot;is a consequence of the law of large numbers applied to the feature kernels&quot; [Rahimi &amp; Recht 2007; Guth et al. 2024] - this is the worked example below; in deep linear networks it is proven to arise from the implicit regularization of SGD [Ziyin &amp; Chuang 2025]; identifiability theory gives convergence at the global optimum of unsupervised, self-supervised and supervised objectives under a suitable data-generating process. In more diverse settings the mechanism is conjectural, and the paper's favourite candidate is viewpoint 2: the universality of representations &quot;may ultimately trace its origins to universal structure in data.&quot;</p>
 <p>Two caveats the paper insists on: the range of settings in which convergence is observed, and its extent, &quot;are not fully known&quot; (Open Direction 10), and the apparent convergence &quot;depends crucially on the chosen comparison metric across similarities&quot; [Gröger et al. 2026]. The worked example puts one metric saying <em>identical</em> and another saying <em>unrelated</em> on the same two networks.</p>
-<aside class="callout callout-analogy"><div class="callout-title">Analogy<span class="t">Table 1&#x27;s physics column for §2.5: &quot;critical phenomena, renormalization group flow&quot;</span></div><p>The renormalization group &quot;formalizes the idea that, as one examines a system from a more and more zoomed-out perspective, most details 'wash out' and only a handful of aggregate effects remain important&quot; (footnote 8) - which is why a liquid-gas critical point and a magnet share critical exponents. Map it: microscopic Hamiltonian ↔ architecture + optimizer; zooming out ↔ matching compute, data size and recipe; surviving aggregate effects ↔ shared inductive biases and the learned function; universality classes ↔ Open Direction 10's &quot;representation universality classes.&quot; Footnote 8 offers a second map, from biology: convergent evolution, where species that &quot;solve similar problems&quot; tend to &quot;find similar solutions&quot; after many generations. Environment ↔ data distribution and task; lineage ↔ architecture and seed; body plan ↔ learned representation. Both analogies make the same structural claim: the <em>problem</em> determines the solution more than the solver does.</p>
+<aside class="callout callout-analogy"><div class="callout-title">Analogy<span class="t">Table 1's physics column for §2.5: &quot;critical phenomena, renormalization group flow&quot;</span></div><p>The renormalization group &quot;formalizes the idea that, as one examines a system from a more and more zoomed-out perspective, most details 'wash out' and only a handful of aggregate effects remain important&quot; (footnote 8) - which is why a liquid-gas critical point and a magnet share critical exponents. Map it: microscopic Hamiltonian ↔ architecture + optimizer; zooming out ↔ matching compute, data size and recipe; surviving aggregate effects ↔ shared inductive biases and the learned function; universality classes ↔ Open Direction 10's &quot;representation universality classes.&quot; Footnote 8 offers a second map, from biology: convergent evolution, where species that &quot;solve similar problems&quot; tend to &quot;find similar solutions&quot; after many generations. Environment ↔ data distribution and task; lineage ↔ architecture and seed; body plan ↔ learned representation. Both analogies make the same structural claim: the <em>problem</em> determines the solution more than the solver does.</p>
 </aside>
 <p>The payoff (pp.17-18): if the internal structure of trained neural networks primarily reflects the structure of data, &quot;then in studying neural networks we may ultimately be studying the structure of data and its generating processes&quot; - and since language data comes directly from humans, &quot;understanding its structure may teach us something new and fundamental about ourselves.&quot;</p>
 
@@ -2669,7 +2677,7 @@ and the gap stops shrinking: <span class="katex-src" data-display="0">\lVert K_A
 </tbody>
 </table></div><p>Two of those paragraphs end in <em>literally</em> the same clause — the perspective &quot;thus leads naturally to a serious scientific study of the mechanics of training&quot; (statistical, p.18; information-theoretic, p.18; <code>grep</code> the paper and you get exactly two hits). The neuroscience paragraph makes the same move in different words: &quot;A study of the mechanics of learning is thus important to the continued exploration of these ideas&quot; (p.19).</p>
 <p><strong>Half 2: three levels (§4, p.21).</strong> The skeptic's objection is <em>what matters is a model's high-level behavior; microscopic theories are too zoomed in to see it.</em> The reply is not to argue about zoom but to name the levels:</p>
-<aside class="callout callout-analogy"><div class="callout-title">Analogy<span class="t">The three levels (p.21, fn 14) — columns 2 and 4 are my gloss, not the paper&#x27;s</span></div><div class="table-wrap"><table><thead>
+<aside class="callout callout-analogy"><div class="callout-title">Analogy<span class="t">The three levels (p.21, fn 14) — columns 2 and 4 are my gloss, not the paper's</span></div><div class="table-wrap"><table><thead>
 <tr>
 <th>Level</th>
 <th>Natural-science analogue (mine)</th>
@@ -2699,7 +2707,7 @@ and the gap stops shrinking: <span class="katex-src" data-display="0">\lVert K_A
 </tbody>
 </table></div></aside>
 <p>The paper names only the three levels; everything in columns 2 and 4 above is my illustration. What it does say: &quot;It seems likely that study at all levels will be necessary. Learning mechanics (the physics of deep learning) is the farthest from model psychology, with mechanistic interpretability (the biology) lying in the middle and connecting the two&quot; (p.21). Footnote 14 adds that these are <em>roughly</em> analogous to Marr's levels — physical implementation, algorithmic, and what is being computed.</p>
-<aside class="callout callout-intuition"><div class="callout-title">Intuition<span class="t">A test for which level a claim lives at (my gloss, not the paper&#x27;s)</span></div><p>Relabel the semantics of the data — permute the classes, rotate the input basis, swap &quot;cat&quot; for &quot;dog&quot; — and re-run training. Claims that survive unchanged are physics; claims that break are biology or psychology. Step 5 of the worked example does this literally: rotating the task by a random orthogonal matrix leaves every quantity the mechanics predicts identical to machine precision, while destroying every statement about what the features <em>mean</em>. That invariance is the precise sense in which a mechanics &quot;will be too low-level to answer important questions of semantic meaning on its own&quot; (p.19) — and the reason the other two levels are not redundant.</p>
+<aside class="callout callout-intuition"><div class="callout-title">Intuition<span class="t">A test for which level a claim lives at (my gloss, not the paper's)</span></div><p>Relabel the semantics of the data — permute the classes, rotate the input basis, swap &quot;cat&quot; for &quot;dog&quot; — and re-run training. Claims that survive unchanged are physics; claims that break are biology or psychology. Step 5 of the worked example does this literally: rotating the task by a random orthogonal matrix leaves every quantity the mechanics predicts identical to machine precision, while destroying every statement about what the features <em>mean</em>. That invariance is the precise sense in which a mechanics &quot;will be too low-level to answer important questions of semantic meaning on its own&quot; (p.19) — and the reason the other two levels are not redundant.</p>
 </aside>
 
       <h4>Formally</h4><aside class="callout callout-definition"><div class="callout-title">Definition<span class="t">Mechanistic interpretability, as the paper defines it (§3.1, p.19)</span></div><p>&quot;Mechanistic interpretability aims to understand trained neural networks by identifying the internal mechanisms — features, circuits, and learned algorithms — that give rise to their behavior. At its core, this approach is guided by the belief that neural networks admit a human-understandable, mechanistic description that can be uncovered through careful empirical reverse engineering.&quot;
@@ -2968,7 +2976,7 @@ for t in range(801):
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-08-27T10:14:03.796255</dc:date>
+    <dc:date>2026-11-02T00:05:41.919095</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -3006,21 +3014,21 @@ z
      <g id="line2d_1">
       <path d="M 62.367287 206.784 
 L 62.367287 7.2 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_2">
       <defs>
-       <path id="mfa4a6cafa4" d="M 0 0 
+       <path id="mc752fdbfc8" d="M 0 0 
 L 0 3.5 
-" style="stroke: #7a7f87; stroke-width: 0.8"/>
+" style="stroke: var(--plot-text); stroke-width: 0.8"/>
       </defs>
       <g>
-       <use xlink:href="#mfa4a6cafa4" x="62.367287" y="206.784" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#mc752fdbfc8" x="62.367287" y="206.784" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_1">
       <!-- 0 -->
-      <g style="fill: #7a7f87" transform="translate(59.186037 221.381656) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(59.186037 221.381656) scale(0.1 -0.1)">
        <defs>
         <path id="DejaVuSans-13" d="M 2034 4250 
 Q 1547 4250 1301 3770 
@@ -3052,16 +3060,16 @@ z
      <g id="line2d_3">
       <path d="M 108.021832 206.784 
 L 108.021832 7.2 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_4">
       <g>
-       <use xlink:href="#mfa4a6cafa4" x="108.021832" y="206.784" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#mc752fdbfc8" x="108.021832" y="206.784" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_2">
       <!-- 100 -->
-      <g style="fill: #7a7f87" transform="translate(98.478082 221.381656) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(98.478082 221.381656) scale(0.1 -0.1)">
        <defs>
         <path id="DejaVuSans-14" d="M 794 531 
 L 1825 531 
@@ -3088,16 +3096,16 @@ z
      <g id="line2d_5">
       <path d="M 153.676378 206.784 
 L 153.676378 7.2 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_6">
       <g>
-       <use xlink:href="#mfa4a6cafa4" x="153.676378" y="206.784" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#mc752fdbfc8" x="153.676378" y="206.784" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_3">
       <!-- 200 -->
-      <g style="fill: #7a7f87" transform="translate(144.132628 221.381656) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(144.132628 221.381656) scale(0.1 -0.1)">
        <defs>
         <path id="DejaVuSans-15" d="M 1228 531 
 L 3431 531 
@@ -3134,16 +3142,16 @@ z
      <g id="line2d_7">
       <path d="M 199.330923 206.784 
 L 199.330923 7.2 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_8">
       <g>
-       <use xlink:href="#mfa4a6cafa4" x="199.330923" y="206.784" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#mc752fdbfc8" x="199.330923" y="206.784" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_4">
       <!-- 300 -->
-      <g style="fill: #7a7f87" transform="translate(189.787173 221.381656) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(189.787173 221.381656) scale(0.1 -0.1)">
        <defs>
         <path id="DejaVuSans-16" d="M 2597 2516 
 Q 3050 2419 3304 2112 
@@ -3188,16 +3196,16 @@ z
      <g id="line2d_9">
       <path d="M 244.985469 206.784 
 L 244.985469 7.2 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_10">
       <g>
-       <use xlink:href="#mfa4a6cafa4" x="244.985469" y="206.784" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#mc752fdbfc8" x="244.985469" y="206.784" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_5">
       <!-- 400 -->
-      <g style="fill: #7a7f87" transform="translate(235.441719 221.381656) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(235.441719 221.381656) scale(0.1 -0.1)">
        <defs>
         <path id="DejaVuSans-17" d="M 2419 4116 
 L 825 1625 
@@ -3229,16 +3237,16 @@ z
      <g id="line2d_11">
       <path d="M 290.640014 206.784 
 L 290.640014 7.2 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_12">
       <g>
-       <use xlink:href="#mfa4a6cafa4" x="290.640014" y="206.784" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#mc752fdbfc8" x="290.640014" y="206.784" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_6">
       <!-- 500 -->
-      <g style="fill: #7a7f87" transform="translate(281.096264 221.381656) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(281.096264 221.381656) scale(0.1 -0.1)">
        <defs>
         <path id="DejaVuSans-18" d="M 691 4666 
 L 3169 4666 
@@ -3276,16 +3284,16 @@ z
      <g id="line2d_13">
       <path d="M 336.29456 206.784 
 L 336.29456 7.2 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_14">
       <g>
-       <use xlink:href="#mfa4a6cafa4" x="336.29456" y="206.784" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#mc752fdbfc8" x="336.29456" y="206.784" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_7">
       <!-- 600 -->
-      <g style="fill: #7a7f87" transform="translate(326.75081 221.381656) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(326.75081 221.381656) scale(0.1 -0.1)">
        <defs>
         <path id="DejaVuSans-19" d="M 2113 2584 
 Q 1688 2584 1439 2293 
@@ -3328,16 +3336,16 @@ z
      <g id="line2d_15">
       <path d="M 381.949105 206.784 
 L 381.949105 7.2 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_16">
       <g>
-       <use xlink:href="#mfa4a6cafa4" x="381.949105" y="206.784" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#mc752fdbfc8" x="381.949105" y="206.784" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_8">
       <!-- 700 -->
-      <g style="fill: #7a7f87" transform="translate(372.405355 221.381656) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(372.405355 221.381656) scale(0.1 -0.1)">
        <defs>
         <path id="DejaVuSans-1a" d="M 525 4666 
 L 3525 4666 
@@ -3360,16 +3368,16 @@ z
      <g id="line2d_17">
       <path d="M 427.603651 206.784 
 L 427.603651 7.2 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_18">
       <g>
-       <use xlink:href="#mfa4a6cafa4" x="427.603651" y="206.784" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#mc752fdbfc8" x="427.603651" y="206.784" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_9">
       <!-- 800 -->
-      <g style="fill: #7a7f87" transform="translate(418.059901 221.381656) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(418.059901 221.381656) scale(0.1 -0.1)">
        <defs>
         <path id="DejaVuSans-1b" d="M 2034 2216 
 Q 1584 2216 1326 1975 
@@ -3419,7 +3427,7 @@ z
     </g>
     <g id="text_10">
      <!-- gradient-descent step  ($\eta = 0.01$) -->
-     <g style="fill: #7a7f87" transform="translate(162.335469 235.384) scale(0.1 -0.1)">
+     <g style="fill: var(--plot-text)" transform="translate(162.335469 235.384) scale(0.1 -0.1)">
       <defs>
        <path id="DejaVuSans-4a" d="M 2906 1791 
 Q 2906 2416 2648 2759 
@@ -3800,21 +3808,21 @@ z
      <g id="line2d_19">
       <path d="M 44.105469 201.709831 
 L 445.865469 201.709831 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_20">
       <defs>
-       <path id="m28bc86d6f0" d="M 0 0 
+       <path id="m41d24765f2" d="M 0 0 
 L -3.5 0 
-" style="stroke: #7a7f87; stroke-width: 0.8"/>
+" style="stroke: var(--plot-text); stroke-width: 0.8"/>
       </defs>
       <g>
-       <use xlink:href="#m28bc86d6f0" x="44.105469" y="201.709831" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m41d24765f2" x="44.105469" y="201.709831" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_11">
       <!-- 0.0 -->
-      <g style="fill: #7a7f87" transform="translate(21.202344 205.508659) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(21.202344 205.508659) scale(0.1 -0.1)">
        <use xlink:href="#DejaVuSans-13"/>
        <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
        <use xlink:href="#DejaVuSans-13" transform="translate(95.40625 0)"/>
@@ -3825,16 +3833,16 @@ L -3.5 0
      <g id="line2d_21">
       <path d="M 44.105469 167.882034 
 L 445.865469 167.882034 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_22">
       <g>
-       <use xlink:href="#m28bc86d6f0" x="44.105469" y="167.882034" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m41d24765f2" x="44.105469" y="167.882034" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_12">
       <!-- 0.2 -->
-      <g style="fill: #7a7f87" transform="translate(21.202344 171.680862) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(21.202344 171.680862) scale(0.1 -0.1)">
        <use xlink:href="#DejaVuSans-13"/>
        <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
        <use xlink:href="#DejaVuSans-15" transform="translate(95.40625 0)"/>
@@ -3845,16 +3853,16 @@ L 445.865469 167.882034
      <g id="line2d_23">
       <path d="M 44.105469 134.054237 
 L 445.865469 134.054237 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_24">
       <g>
-       <use xlink:href="#m28bc86d6f0" x="44.105469" y="134.054237" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m41d24765f2" x="44.105469" y="134.054237" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_13">
       <!-- 0.4 -->
-      <g style="fill: #7a7f87" transform="translate(21.202344 137.853065) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(21.202344 137.853065) scale(0.1 -0.1)">
        <use xlink:href="#DejaVuSans-13"/>
        <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
        <use xlink:href="#DejaVuSans-17" transform="translate(95.40625 0)"/>
@@ -3865,16 +3873,16 @@ L 445.865469 134.054237
      <g id="line2d_25">
       <path d="M 44.105469 100.226441 
 L 445.865469 100.226441 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_26">
       <g>
-       <use xlink:href="#m28bc86d6f0" x="44.105469" y="100.226441" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m41d24765f2" x="44.105469" y="100.226441" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_14">
       <!-- 0.6 -->
-      <g style="fill: #7a7f87" transform="translate(21.202344 104.025269) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(21.202344 104.025269) scale(0.1 -0.1)">
        <use xlink:href="#DejaVuSans-13"/>
        <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
        <use xlink:href="#DejaVuSans-19" transform="translate(95.40625 0)"/>
@@ -3885,16 +3893,16 @@ L 445.865469 100.226441
      <g id="line2d_27">
       <path d="M 44.105469 66.398644 
 L 445.865469 66.398644 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_28">
       <g>
-       <use xlink:href="#m28bc86d6f0" x="44.105469" y="66.398644" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m41d24765f2" x="44.105469" y="66.398644" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_15">
       <!-- 0.8 -->
-      <g style="fill: #7a7f87" transform="translate(21.202344 70.197472) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(21.202344 70.197472) scale(0.1 -0.1)">
        <use xlink:href="#DejaVuSans-13"/>
        <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
        <use xlink:href="#DejaVuSans-1b" transform="translate(95.40625 0)"/>
@@ -3905,16 +3913,16 @@ L 445.865469 66.398644
      <g id="line2d_29">
       <path d="M 44.105469 32.570847 
 L 445.865469 32.570847 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #8b939e; stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-axis); stroke-opacity: 0.25; stroke-width: 0.8; stroke-linecap: square"/>
      </g>
      <g id="line2d_30">
       <g>
-       <use xlink:href="#m28bc86d6f0" x="44.105469" y="32.570847" style="fill: #7a7f87; stroke: #7a7f87; stroke-width: 0.8"/>
+       <use xlink:href="#m41d24765f2" x="44.105469" y="32.570847" style="fill: var(--plot-text); stroke: var(--plot-text); stroke-width: 0.8"/>
       </g>
      </g>
      <g id="text_16">
       <!-- 1.0 -->
-      <g style="fill: #7a7f87" transform="translate(21.202344 36.369676) scale(0.1 -0.1)">
+      <g style="fill: var(--plot-text)" transform="translate(21.202344 36.369676) scale(0.1 -0.1)">
        <use xlink:href="#DejaVuSans-14"/>
        <use xlink:href="#DejaVuSans-11" transform="translate(63.625 0)"/>
        <use xlink:href="#DejaVuSans-13" transform="translate(95.40625 0)"/>
@@ -3923,7 +3931,7 @@ L 445.865469 32.570847
     </g>
     <g id="text_17">
      <!-- $u_i(t)$: singular values of $W_2W_1$ -->
-     <g style="fill: #7a7f87" transform="translate(14.8 180.892) rotate(-90) scale(0.1 -0.1)">
+     <g style="fill: var(--plot-text)" transform="translate(14.8 180.892) rotate(-90) scale(0.1 -0.1)">
       <defs>
        <path id="DejaVuSans-Oblique-58" d="M 428 1388 
 L 838 3500 
@@ -4187,7 +4195,7 @@ L 331.27256 32.698951
 L 370.078923 32.594264 
 L 427.603651 32.572732 
 L 427.603651 32.572732 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke: #2f6fdf; stroke-width: 2; stroke-linecap: square"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke: var(--plot-1); stroke-width: 2; stroke-linecap: square"/>
    </g>
    <g id="line2d_32">
     <path d="M 62.367287 200.018441 
@@ -4219,11 +4227,11 @@ L 403.863287 140.105648
 L 416.64656 138.979633 
 L 427.603651 138.171564 
 L 427.603651 138.171564 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke-dasharray: 7.4,3.2; stroke-dashoffset: 0; stroke: #d9480f; stroke-width: 2"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke-dasharray: 7.4,3.2; stroke-dashoffset: 0; stroke: var(--plot-2); stroke-width: 2"/>
    </g>
    <g id="line2d_33">
     <defs>
-     <path id="m43b424f133" d="M 0 2.5 
+     <path id="m0eea77000c" d="M 0 2.5 
 C 0.663008 2.5 1.29895 2.236584 1.767767 1.767767 
 C 2.236584 1.29895 2.5 0.663008 2.5 0 
 C 2.5 -0.663008 2.236584 -1.29895 1.767767 -1.767767 
@@ -4233,88 +4241,88 @@ C -2.236584 -1.29895 -2.5 -0.663008 -2.5 0
 C -2.5 0.663008 -2.236584 1.29895 -1.767767 1.767767 
 C -1.29895 2.236584 -0.663008 2.5 0 2.5 
 z
-" style="stroke: #2f6fdf"/>
+" style="stroke: var(--plot-1)"/>
     </defs>
-    <g clip-path="url(#p3d25b42856)">
-     <use xlink:href="#m43b424f133" x="62.367287" y="200.018441" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="80.629105" y="198.004921" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="98.890923" y="193.707326" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="117.152741" y="184.923592" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="135.41456" y="168.463352" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="153.676378" y="142.112167" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="171.938196" y="109.017421" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="190.200014" y="78.178464" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="208.461832" y="56.521" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="226.723651" y="44.168122" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="244.985469" y="37.947054" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="263.247287" y="35.010654" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="281.509105" y="33.667169" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="299.770923" y="33.061267" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="318.032741" y="32.789785" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="336.29456" y="32.668499" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="354.556378" y="32.614385" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="372.818196" y="32.590255" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="391.080014" y="32.579498" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="409.341832" y="32.574703" style="fill-opacity: 0; stroke: #2f6fdf"/>
-     <use xlink:href="#m43b424f133" x="427.603651" y="32.572566" style="fill-opacity: 0; stroke: #2f6fdf"/>
+    <g clip-path="url(#pbc360cc999)">
+     <use xlink:href="#m0eea77000c" x="62.367287" y="200.018441" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="80.629105" y="198.004921" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="98.890923" y="193.707326" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="117.152741" y="184.923592" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="135.41456" y="168.463352" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="153.676378" y="142.112167" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="171.938196" y="109.017421" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="190.200014" y="78.178464" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="208.461832" y="56.521" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="226.723651" y="44.168122" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="244.985469" y="37.947054" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="263.247287" y="35.010654" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="281.509105" y="33.667169" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="299.770923" y="33.061267" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="318.032741" y="32.789785" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="336.29456" y="32.668499" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="354.556378" y="32.614385" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="372.818196" y="32.590255" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="391.080014" y="32.579498" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="409.341832" y="32.574703" style="fill-opacity: 0; stroke: var(--plot-1)"/>
+     <use xlink:href="#m0eea77000c" x="427.603651" y="32.572566" style="fill-opacity: 0; stroke: var(--plot-1)"/>
     </g>
    </g>
    <g id="line2d_34">
     <defs>
-     <path id="m7f597b582e" d="M -2.5 2.5 
+     <path id="mc2e9031434" d="M -2.5 2.5 
 L 2.5 2.5 
 L 2.5 -2.5 
 L -2.5 -2.5 
 z
-" style="stroke: #d9480f; stroke-linejoin: miter"/>
+" style="stroke: var(--plot-2); stroke-linejoin: miter"/>
     </defs>
-    <g clip-path="url(#p3d25b42856)">
-     <use xlink:href="#m7f597b582e" x="62.367287" y="200.018441" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="80.629105" y="199.403624" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="98.890923" y="198.575879" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="117.152741" y="197.470207" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="135.41456" y="196.008727" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="153.676378" y="194.103551" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="171.938196" y="191.664412" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="190.200014" y="188.612868" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="208.461832" y="184.903539" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="226.723651" y="180.549414" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="244.985469" y="175.643344" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="263.247287" y="170.36415" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="281.509105" y="164.957971" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="299.770923" y="159.695778" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="318.032741" y="154.821167" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="336.29456" y="150.508645" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="354.556378" y="146.846148" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="372.818196" y="143.842213" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="391.080014" y="141.448113" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="409.341832" y="139.583337" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
-     <use xlink:href="#m7f597b582e" x="427.603651" y="138.156668" style="fill-opacity: 0; stroke: #d9480f; stroke-linejoin: miter"/>
+    <g clip-path="url(#pbc360cc999)">
+     <use xlink:href="#mc2e9031434" x="62.367287" y="200.018441" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="80.629105" y="199.403624" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="98.890923" y="198.575879" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="117.152741" y="197.470207" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="135.41456" y="196.008727" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="153.676378" y="194.103551" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="171.938196" y="191.664412" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="190.200014" y="188.612868" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="208.461832" y="184.903539" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="226.723651" y="180.549414" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="244.985469" y="175.643344" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="263.247287" y="170.36415" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="281.509105" y="164.957971" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="299.770923" y="159.695778" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="318.032741" y="154.821167" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="336.29456" y="150.508645" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="354.556378" y="146.846148" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="372.818196" y="143.842213" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="391.080014" y="141.448113" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="409.341832" y="139.583337" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
+     <use xlink:href="#mc2e9031434" x="427.603651" y="138.156668" style="fill-opacity: 0; stroke: var(--plot-2); stroke-linejoin: miter"/>
     </g>
    </g>
    <g id="line2d_35">
     <path d="M 167.372741 206.784 
 L 167.372741 7.2 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke-dasharray: 1.2,1.98; stroke-dashoffset: 0; stroke: #2f6fdf; stroke-width: 1.2"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke-dasharray: 1.2,1.98; stroke-dashoffset: 0; stroke: var(--plot-1); stroke-width: 1.2"/>
    </g>
    <g id="line2d_36">
     <path d="M 271.465105 206.784 
 L 271.465105 7.2 
-" clip-path="url(#p3d25b42856)" style="fill: none; stroke-dasharray: 1.2,1.98; stroke-dashoffset: 0; stroke: #d9480f; stroke-width: 1.2"/>
+" clip-path="url(#pbc360cc999)" style="fill: none; stroke-dasharray: 1.2,1.98; stroke-dashoffset: 0; stroke: var(--plot-2); stroke-width: 1.2"/>
    </g>
    <g id="patch_3">
     <path d="M 44.105469 206.784 
 L 44.105469 7.2 
-" style="fill: none; stroke: #8b939e; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+" style="fill: none; stroke: var(--plot-axis); stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
    </g>
    <g id="patch_4">
     <path d="M 44.105469 206.784 
 L 445.865469 206.784 
-" style="fill: none; stroke: #8b939e; stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
+" style="fill: none; stroke: var(--plot-axis); stroke-width: 0.8; stroke-linejoin: miter; stroke-linecap: square"/>
    </g>
    <g id="text_18">
     <!-- half-time -->
-    <g style="fill: #2f6fdf" transform="translate(80.629105 102.955802) scale(0.09 -0.09)">
+    <g style="fill: var(--plot-1)" transform="translate(80.629105 102.955802) scale(0.09 -0.09)">
      <defs>
       <path id="DejaVuSans-4b" d="M 3513 2113 
 L 3513 0 
@@ -4377,7 +4385,7 @@ z
      <use xlink:href="#DejaVuSans-48" transform="translate(382.640625 0)"/>
     </g>
     <!-- step 230 -->
-    <g style="fill: #2f6fdf" transform="translate(80.629105 113.757559) scale(0.09 -0.09)">
+    <g style="fill: var(--plot-1)" transform="translate(80.629105 113.757559) scale(0.09 -0.09)">
      <use xlink:href="#DejaVuSans-56"/>
      <use xlink:href="#DejaVuSans-57" transform="translate(52.09375 0)"/>
      <use xlink:href="#DejaVuSans-48" transform="translate(91.296875 0)"/>
@@ -4390,7 +4398,7 @@ z
    </g>
    <g id="text_19">
     <!-- half-time -->
-    <g style="fill: #d9480f" transform="translate(280.596014 184.142513) scale(0.09 -0.09)">
+    <g style="fill: var(--plot-2)" transform="translate(280.596014 184.142513) scale(0.09 -0.09)">
      <use xlink:href="#DejaVuSans-4b"/>
      <use xlink:href="#DejaVuSans-44" transform="translate(63.375 0)"/>
      <use xlink:href="#DejaVuSans-4f" transform="translate(124.65625 0)"/>
@@ -4402,7 +4410,7 @@ z
      <use xlink:href="#DejaVuSans-48" transform="translate(382.640625 0)"/>
     </g>
     <!-- step 458 -->
-    <g style="fill: #d9480f" transform="translate(280.596014 194.944271) scale(0.09 -0.09)">
+    <g style="fill: var(--plot-2)" transform="translate(280.596014 194.944271) scale(0.09 -0.09)">
      <use xlink:href="#DejaVuSans-56"/>
      <use xlink:href="#DejaVuSans-57" transform="translate(52.09375 0)"/>
      <use xlink:href="#DejaVuSans-48" transform="translate(91.296875 0)"/>
@@ -4418,11 +4426,11 @@ z
      <path d="M 52.205469 18.99 
 L 61.205469 18.99 
 L 70.205469 18.99 
-" style="fill: none; stroke: #2f6fdf; stroke-width: 2; stroke-linecap: square"/>
+" style="fill: none; stroke: var(--plot-1); stroke-width: 2; stroke-linecap: square"/>
     </g>
     <g id="text_20">
      <!-- theory  $s_1=1.0$ -->
-     <g style="fill: #7a7f87" transform="translate(77.405469 22.14) scale(0.09 -0.09)">
+     <g style="fill: var(--plot-text)" transform="translate(77.405469 22.14) scale(0.09 -0.09)">
       <defs>
        <path id="DejaVuSans-5c" d="M 2059 -325 
 Q 1816 -950 1584 -1140 
@@ -4493,11 +4501,11 @@ z
      <path d="M 52.205469 32.492109 
 L 61.205469 32.492109 
 L 70.205469 32.492109 
-" style="fill: none; stroke-dasharray: 7.4,3.2; stroke-dashoffset: 0; stroke: #d9480f; stroke-width: 2"/>
+" style="fill: none; stroke-dasharray: 7.4,3.2; stroke-dashoffset: 0; stroke: var(--plot-2); stroke-width: 2"/>
     </g>
     <g id="text_21">
      <!-- theory  $s_2=0.4$ -->
-     <g style="fill: #7a7f87" transform="translate(77.405469 35.642109) scale(0.09 -0.09)">
+     <g style="fill: var(--plot-text)" transform="translate(77.405469 35.642109) scale(0.09 -0.09)">
       <use xlink:href="#DejaVuSans-57" transform="translate(0 0.015625)"/>
       <use xlink:href="#DejaVuSans-4b" transform="translate(39.208984 0.015625)"/>
       <use xlink:href="#DejaVuSans-48" transform="translate(102.587891 0.015625)"/>
@@ -4516,12 +4524,12 @@ L 70.205469 32.492109
     </g>
     <g id="line2d_39">
      <g>
-      <use xlink:href="#m43b424f133" x="61.205469" y="45.992813" style="fill-opacity: 0; stroke: #2f6fdf"/>
+      <use xlink:href="#m0eea77000c" x="61.205469" y="45.992813" style="fill-opacity: 0; stroke: var(--plot-1)"/>
      </g>
     </g>
     <g id="text_22">
      <!-- GD experiment -->
-     <g style="fill: #7a7f87" transform="translate(77.405469 49.142813) scale(0.09 -0.09)">
+     <g style="fill: var(--plot-text)" transform="translate(77.405469 49.142813) scale(0.09 -0.09)">
       <defs>
        <path id="DejaVuSans-2a" d="M 3809 666 
 L 3809 1919 
@@ -4602,7 +4610,7 @@ z
   </g>
  </g>
  <defs>
-  <clipPath id="p3d25b42856">
+  <clipPath id="pbc360cc999">
    <rect x="44.105469" y="7.2" width="401.76" height="199.584"/>
   </clipPath>
  </defs>

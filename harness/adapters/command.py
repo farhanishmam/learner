@@ -33,7 +33,7 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
-from .base import AgentAdapter, AgentRequest, AgentResult, extract_json
+from .base import AgentAdapter, AgentRequest, AgentResult, Cancelled, extract_json, run_process
 
 SPLICE = ("model_args", "effort_args", "schema_args", "agent_args", "system_args")
 
@@ -112,10 +112,12 @@ class CommandAdapter(AgentAdapter):
                     argv.append(_fill(tok, values))
             env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE",)}
             try:
-                p = subprocess.run(argv, input=prompt if o.get("stdin") else None, capture_output=True, text=True,
-                                   cwd=str(req.cwd), env=env, timeout=req.timeout_s)
+                p = run_process(argv, input=prompt if o.get("stdin") else None, cwd=str(req.cwd), env=env, timeout=req.timeout_s,
+                                cancel=req.cancel)
             except subprocess.TimeoutExpired:
                 return AgentResult(ok=False, error=f"timeout after {req.timeout_s}s")
+            except Cancelled:
+                return AgentResult(ok=False, error="cancelled")
             text = out_file.read_text(encoding="utf-8") if (o.get("output", "file") == "file" and out_file.exists()) else p.stdout
             if p.returncode != 0 and not text.strip():
                 return AgentResult(ok=False, error=f"{self.binary} exited {p.returncode}: {(p.stderr or '').strip()[-2000:]}")

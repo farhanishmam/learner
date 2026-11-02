@@ -14,6 +14,7 @@ ORIGINAL_TOOLS = {
     "mapper": {"Read", "Write", "Edit", "Grep", "Glob"}, "noter": {"Read", "Write", "Edit", "Grep", "Glob"},
     "solver": {"Read", "Grep", "Glob", "Bash"},
     "asker": set(),                                     # the chat popup's one-turn answer: no tools at all
+    "general-tutor": set(),                             # Learner General: one tool-less call per chat turn
 }
 
 

@@ -27,11 +27,14 @@ import numpy as np
 plt.rcParams.update({
     "figure.figsize": (6.4, 3.8), "figure.dpi": 100, "savefig.transparent": True,
     "font.family": "sans-serif", "font.size": 10,
-    "axes.edgecolor": "#8b939e", "axes.labelcolor": "#7a7f87", "axes.titlecolor": "#7a7f87",
-    "xtick.color": "#7a7f87", "ytick.color": "#7a7f87", "text.color": "#7a7f87",
+    "axes.edgecolor": "#8a8a8a", "axes.labelcolor": "#696969", "axes.titlecolor": "#696969",
+    "xtick.color": "#696969", "ytick.color": "#696969", "text.color": "#696969",
     "axes.spines.top": False, "axes.spines.right": False,
-    "axes.grid": True, "grid.color": "#8b939e", "grid.alpha": 0.25, "grid.linestyle": "-",
-    "axes.prop_cycle": matplotlib.cycler(color=["#2f6fdf", "#d9480f", "#0f9d8a", "#7c5cff", "#9a6b2f", "#4338ca"]),
+    "axes.grid": True, "grid.color": "#8a8a8a", "grid.alpha": 0.25, "grid.linestyle": "-",
+    "lines.linewidth": 1.8,
+    # ink and greys, told apart by line style (render.py maps these colours to the page's theme tokens)
+    "axes.prop_cycle": matplotlib.cycler(color=["#111111", "#5c5c5c", "#9c9c9c", "#3a3a3a", "#7c7c7c", "#bdbdbd"],
+                                         linestyle=["-", "--", ":", "-.", (0, (5, 1.5)), (0, (3, 1, 1, 1, 1, 1))]),
     "legend.frameon": False, "axes.facecolor": "none", "figure.facecolor": "none",
 })
 def show(*a, **k):  # no GUI

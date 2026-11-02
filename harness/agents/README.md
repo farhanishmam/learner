@@ -19,6 +19,7 @@ Every role that must write a `parts/*.json` file has `write`; the blind solver d
 | `mapper` | frontier | The concept graph: ideas as nodes, explained relationships as edges. Runs after assembly from a slim index of the finished page. |
 | `recaller` | frontier | The active-recall deck: prompt, short checkable answer, a link to where it is taught. Runs after assembly. |
 | `assembler` | frontier | The last agent: glossary, self-check, cheat sheet, further reading, the lineage timeline into `parts/crosscut.json`, then `harness assemble`, then fixes whatever `check` reports. |
+| `general-tutor` | frontier (mid for the interview turn) | Learner General's tutor: one tool-less call per chat turn, returning the next turn as JSON (`harness/general/turn.schema.json`): the interview questions, the plan, one chunk with its diagrams, widgets, worked steps and check, or the wrap-up. `capabilities: []`. |
 | `asker` | mid | The tool-less role behind highlight-and-ask on served pages: one short answer in the page's own notation. `capabilities: []`. |
 
 Tiers are what `learner.toml` maps onto models per harness (`fast` / `mid` / `frontier`; the frontier is the CLI's

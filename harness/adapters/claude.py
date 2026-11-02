@@ -17,6 +17,9 @@ Profile options (learner.toml [profiles.claude]):
   binary = "claude"                       permission_mode = "dontAsk"        max_budget_usd = 0 (0 = no cap)
   allowed_tools = ["Bash(uv run *)", ...] Bash patterns approved for roles with the `shell` capability
   extra_args = ["--no-session-persistence"]
+  system_prompt_mode = "append"           "append" (default): the role prompt rides on --append-system-prompt;
+                                          "replace": --system-prompt instead, so Claude Code's own coding-agent
+                                          prompt is dropped (Learner General sets it on its copy of the profile)
 """
 from __future__ import annotations
 
@@ -25,7 +28,7 @@ import os
 import shutil
 import subprocess
 
-from .base import AgentAdapter, AgentRequest, AgentResult, extract_json
+from .base import AgentAdapter, AgentRequest, AgentResult, Cancelled, extract_json, run_process
 
 TOOLS = {"read": ["Read", "Glob"], "grep": ["Grep"], "shell": ["Bash"], "write": ["Write", "Edit"],
          "web": ["WebSearch", "WebFetch"], "fetch": ["WebFetch"]}
@@ -72,7 +75,8 @@ class ClaudeAdapter(AgentAdapter):
         if req.schema is not None:
             argv += ["--json-schema", json.dumps(req.schema, ensure_ascii=False)]
         if req.system:
-            argv += ["--append-system-prompt", req.system]
+            flag = "--system-prompt" if o.get("system_prompt_mode", "append") == "replace" else "--append-system-prompt"
+            argv += [flag, req.system]
         tools = tools_for(req.capabilities)
         argv += ["--tools", ",".join(tools)]
         argv += ["--permission-mode", str(o.get("permission_mode", "dontAsk"))]
@@ -90,9 +94,11 @@ class ClaudeAdapter(AgentAdapter):
     def run(self, req: AgentRequest) -> AgentResult:
         env = {k: v for k, v in os.environ.items() if k not in STRIP_ENV}
         try:
-            p = subprocess.run(self.argv(req), input=req.prompt, capture_output=True, text=True, cwd=str(req.cwd), env=env, timeout=req.timeout_s)
+            p = run_process(self.argv(req), input=req.prompt, cwd=str(req.cwd), env=env, timeout=req.timeout_s, cancel=req.cancel)
         except subprocess.TimeoutExpired:
             return AgentResult(ok=False, error=f"timeout after {req.timeout_s}s")
+        except Cancelled:
+            return AgentResult(ok=False, error="cancelled")
         try:
             envelope = json.loads(p.stdout)
         except ValueError:
@@ -107,7 +113,8 @@ class ClaudeAdapter(AgentAdapter):
                              tokens_in=int(usage.get("input_tokens", 0)) + int(usage.get("cache_read_input_tokens", 0)) + int(usage.get("cache_creation_input_tokens", 0)),
                              tokens_out=int(usage.get("output_tokens", 0)))
         if not result.ok:
-            result.error = f"{envelope.get('subtype')}: {text[:500]}"
+            sub = envelope.get("subtype")                          # an API error arrives as is_error with subtype "success":
+            result.error = (f"{sub}: " if sub and sub != "success" else "") + (text[:500] or "claude reported an error")   # no "success: " prefix
             return result
         so = envelope.get("structured_output")
         result.json = so if isinstance(so, dict) else extract_json(text)

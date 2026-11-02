@@ -12,6 +12,20 @@ tier = "mid"               # one tool-less call per question on the adapter abov
 effort = "low"
 timeout_s = 240
 
+[general]                  # Learner General, the chat tutor (`uv run harness general`, harness/general/)
+tier = "frontier"          # plan, teaching, answers: one tool-less call per tutor turn ("" frontier = the CLI's default model)
+effort = "high"
+interview_tier = "mid"     # the first turn only writes the interview questions
+interview_effort = "high"
+timeout_s = 900
+port = 8766
+research_url = "http://127.0.0.1:8765/"   # where the app switcher's "Research" points (`harness serve`'s default port)
+history_chars = 16000      # the condensed conversation each tutor prompt carries
+parallel = 2               # tutor turns running at once (across sessions)
+cwd = ""                   # where the calls run; "" = <tmp>/learner-general, outside this repo (no CLAUDE.md / AGENTS.md)
+claude_args = ["--strict-mcp-config", "--disable-slash-commands"]   # claude profile only: appended to its extra_args
+system_prompt = "replace"  # claude profile only: the tutor's role prompt replaces Claude Code's ("append" = on top of it)
+
 # ------------------------------------------------------------------ Claude Code, headless (verified against 2.1.251)
 [profiles.claude]
 kind = "claude"

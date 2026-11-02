@@ -130,3 +130,28 @@ def test_recall_export_cli_writes_next_to_the_page_or_where_asked(tmp_path: Path
     (wd / "page.json").write_text(json.dumps(page))
     assert recall.export(wd, "csv", None, out) is None
     assert "no recall deck" in capsys.readouterr().out
+
+
+def test_callout_titles_escape_raw_html_on_research_pages_too():
+    """Titles render inline Markdown ($maths$, `code`), but raw HTML in a title stays text, as it was before titles were
+    Markdown: `vector<int>` must not become an unknown element the browser hides (the body keeps the page's html=True)."""
+    out = str(md_to_html(":::example Using vector<int> with $v$ and <b>bold</b>\nbody <b>kept</b>\n:::"))
+    title = out.split('<span class="t">', 1)[1].split("</div>", 1)[0]
+    assert "vector&lt;int&gt;" in title and "&lt;b&gt;bold&lt;/b&gt;" in title and '<span class="katex-src" data-display="0">v</span>' in title
+    assert "<p>body <b>kept</b></p>" in out
+    assert "&lt;x&gt;" in str(md_to_html(":::hidden Show <x>\nhi\n:::"))
+
+
+def test_plots_are_drawn_in_the_theme_s_ink_and_greys():
+    from harness.diagrams import PLOT_PROLOGUE
+    from harness.render import mono_plot
+    assert "#2f6fdf" not in PLOT_PROLOGUE and "linestyle=" in PLOT_PROLOGUE        # greys told apart by line style
+    svg = ('<svg viewBox="0 0 9 9"><path style="fill: none; stroke: #2F6FDF; stroke-width: 1.5"/>'
+           '<path style="stroke: #d9480f"/><path style="fill: #7a7f87"/><path style="stroke: #8b939e"/>'
+           '<path style="stroke: #111111"/><path style="stroke: #b42318"/><path fill="#2f6fdf"/></svg>')
+    out = mono_plot(svg)
+    assert "stroke: var(--plot-1); stroke-width: 1.5" in out and "stroke: var(--plot-2)" in out
+    assert "fill: var(--plot-text)" in out and "stroke: var(--plot-axis)" in out and out.count("var(--plot-1)") == 2
+    assert "stroke: #b42318" in out and 'fill="#2f6fdf"' in out          # an unknown colour, and attributes (var() cannot work there), untouched
+    css = (ROOT / "harness" / "assets" / "style.css").read_text(encoding="utf-8")
+    assert all(f"--plot-{i}:" in css for i in range(1, 7)) and "--plot-text:" in css and "--plot-axis:" in css

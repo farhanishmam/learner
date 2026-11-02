@@ -18,6 +18,16 @@ Claude Code profile that reproduces what the frozen workflows did (a call withou
 
     [ask]                      # the chat popup on study pages (highlight a term -> ask); harness/ask.py
     tier = "mid"  effort = "low"  timeout_s = 240   # one tool-less call per question on the same adapter
+
+    [general]                  # Learner General, the chat tutor (harness/general/, `harness general`)
+    tier = "frontier"  effort = "high"              # plan, teaching, answers: one tool-less call per tutor turn
+    interview_tier = "mid"  interview_effort = "high"   # the first turn (the interview questions only)
+    timeout_s = 900  port = 8766  research_url = "http://127.0.0.1:8765/"
+    history_chars = 16000  parallel = 2              # condensed conversation in each prompt; turns running at once
+    cwd = ""                                         # where the tutor's calls run ("" = <tmp>/learner-general: outside
+                                                     #   the repo, so no CLAUDE.md / AGENTS.md reaches the tutor)
+    claude_args = ["--strict-mcp-config", "--disable-slash-commands"]   # appended to a `claude` profile's extra_args
+    system_prompt = "replace"                        # claude: the role prompt replaces Claude Code's own ("append" = on top)
 """
 from __future__ import annotations
 
@@ -40,6 +50,13 @@ BUILTIN_PROFILES: dict[str, dict] = {
 
 # `[ask]` — the chat popup on every study page (harness/ask.py): one short, tool-less call per question on the same adapter.
 ASK_DEFAULTS: dict = {"tier": "mid", "effort": "low", "timeout_s": 240, "context_chars": 3500, "unit_chars": 6000, "history_turns": 6}
+
+# `[general]` — Learner General (harness/general/): one tool-less tutor call per turn on the same adapter. The interview
+# turn only writes questions, so it gets its own (cheaper) tier; `research_url` is where the app switcher points.
+GENERAL_DEFAULTS: dict = {"tier": "frontier", "effort": "high", "interview_tier": "mid", "interview_effort": "high",
+                          "timeout_s": 900, "history_chars": 16000, "parallel": 2, "port": 8766,
+                          "research_url": "http://127.0.0.1:8765/", "cwd": "",
+                          "claude_args": ["--strict-mcp-config", "--disable-slash-commands"], "system_prompt": "replace"}
 
 
 @dataclass(frozen=True)
@@ -69,6 +86,7 @@ class Config:
     profiles: dict[str, Profile]
     path: Path | None
     ask: dict = field(default_factory=lambda: dict(ASK_DEFAULTS))
+    general: dict = field(default_factory=lambda: dict(GENERAL_DEFAULTS))
 
     def profile(self, name: str | None = None) -> Profile:
         name = name or self.adapter
@@ -93,6 +111,7 @@ def load(path: Path | str | None = None) -> Config:
     merged = {**BUILTIN_PROFILES, **data.get("profiles", {})}
     profiles = {n: _profile(n, r) for n, r in merged.items()}
     ask = {**ASK_DEFAULTS, **{k: v for k, v in dict(data.get("ask", {})).items() if k in ASK_DEFAULTS}}
+    general = {**GENERAL_DEFAULTS, **{k: v for k, v in dict(data.get("general", {})).items() if k in GENERAL_DEFAULTS}}
     return Config(adapter=os.environ.get("LEARNER_ADAPTER") or str(a.get("name", "claude")),
                   concurrency=int(a.get("concurrency", 6)), timeout_s=int(a.get("timeout_s", 3600)),
-                  profiles=profiles, path=p if p.exists() else None, ask=ask)
+                  profiles=profiles, path=p if p.exists() else None, ask=ask, general=general)

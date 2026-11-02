@@ -1,0 +1,1087 @@
+{
+ "sessions": [
+  {
+   "id": "demo-bayes",
+   "title": "Bayes' theorem",
+   "stage": "teach",
+   "done": 1,
+   "total": 5,
+   "updated": 1793450408.0
+  },
+  {
+   "id": "demo-vaccines",
+   "title": "How vaccines train the immune system",
+   "stage": "done",
+   "done": 4,
+   "total": 4,
+   "updated": 1793277200.0
+  },
+  {
+   "id": "demo-rust",
+   "title": "Rust ownership and borrowing",
+   "stage": "teach",
+   "done": 2,
+   "total": 6,
+   "updated": 1793018000.0
+  },
+  {
+   "id": "demo-keynes",
+   "title": "Keynesian vs. monetarist economics",
+   "stage": "plan",
+   "done": 0,
+   "total": 5,
+   "updated": 1792672400.0
+  }
+ ],
+ "session": {
+  "id": "demo-bayes",
+  "topic": "Bayes' theorem",
+  "title": "Bayes' theorem",
+  "created": 1793450000.0,
+  "updated": 1793450408.0,
+  "stage": "teach",
+  "adapter": "claude",
+  "model": "(default)",
+  "profile": {
+   "goal": "intuition",
+   "goal_label": "Finally get the intuition",
+   "level": "basics",
+   "level_label": "The basics",
+   "tools": [
+    "map",
+    "analogies",
+    "interactive",
+    "worked-examples",
+    "checks",
+    "recall"
+   ],
+   "time": "1h",
+   "time_label": "About an hour",
+   "notes": "Answered the probe correctly; prefers intuition before formulas."
+  },
+  "plan": {
+   "chunks": [
+    {
+     "id": "c1",
+     "title": "Zooming in: conditional probability",
+     "minutes": 6,
+     "status": "done"
+    },
+    {
+     "id": "c2",
+     "title": "The base-rate trap",
+     "minutes": 9,
+     "status": "current"
+    },
+    {
+     "id": "c3",
+     "title": "Bayes' theorem, derived in one line",
+     "minutes": 7,
+     "status": "upcoming"
+    },
+    {
+     "id": "c4",
+     "title": "Updating beliefs, again and again",
+     "minutes": 8,
+     "status": "upcoming"
+    },
+    {
+     "id": "c5",
+     "title": "Wrap-up",
+     "minutes": 5,
+     "status": "upcoming"
+    }
+   ]
+  },
+  "map": {
+   "nodes": [
+    {
+     "id": "probability",
+     "label": "Probability",
+     "kind": "prerequisite",
+     "status": "mastered",
+     "summary": "How likely something is, from 0 (never) to 1 (always). You already know this.",
+     "summary_html": "<p>How likely something is, from 0 (never) to 1 (always). You already know this.</p>\n"
+    },
+    {
+     "id": "conditional",
+     "label": "Conditional probability",
+     "kind": "concept",
+     "status": "mastered",
+     "summary": "$P(A \\mid B)$: the chance of $A$ after zooming in on the cases where $B$ is true. Passed the check in chunk 1.",
+     "summary_html": "<p><span class=\"katex-src\" data-display=\"0\">P(A \\mid B)</span>: the chance of <span class=\"katex-src\" data-display=\"0\">A</span> after zooming in on the cases where <span class=\"katex-src\" data-display=\"0\">B</span> is true. Passed the check in chunk 1.</p>\n"
+    },
+    {
+     "id": "joint",
+     "label": "Joint probability",
+     "kind": "concept",
+     "status": "learning",
+     "summary": "$P(A \\text{ and } B)$: the overlap — the numerator of every conditional probability.",
+     "summary_html": "<p><span class=\"katex-src\" data-display=\"0\">P(A \\text{ and } B)</span>: the overlap — the numerator of every conditional probability.</p>\n"
+    },
+    {
+     "id": "base-rate",
+     "label": "Base rate (prior)",
+     "kind": "concept",
+     "status": "learning",
+     "summary": "How common something is *before* any evidence: here, 1% of people are sick.",
+     "summary_html": "<p>How common something is <em>before</em> any evidence: here, 1% of people are sick.</p>\n"
+    },
+    {
+     "id": "sensitivity",
+     "label": "Sensitivity",
+     "kind": "concept",
+     "status": "learning",
+     "summary": "$P(+ \\mid \\text{sick})$: the share of sick people the test catches (90%).",
+     "summary_html": "<p><span class=\"katex-src\" data-display=\"0\">P(+ \\mid \\text{sick})</span>: the share of sick people the test catches (90%).</p>\n"
+    },
+    {
+     "id": "false-positive",
+     "label": "False-positive rate",
+     "kind": "concept",
+     "status": "learning",
+     "summary": "$P(+ \\mid \\text{healthy})$: the share of healthy people flagged anyway (9%).",
+     "summary_html": "<p><span class=\"katex-src\" data-display=\"0\">P(+ \\mid \\text{healthy})</span>: the share of healthy people flagged anyway (9%).</p>\n"
+    },
+    {
+     "id": "base-rate-fallacy",
+     "label": "Base-rate fallacy",
+     "kind": "problem",
+     "status": "learning",
+     "summary": "Judging $P(\\text{sick} \\mid +)$ by the test's accuracy alone and forgetting how rare the disease is.",
+     "summary_html": "<p>Judging <span class=\"katex-src\" data-display=\"0\">P(\\text{sick} \\mid +)</span> by the test's accuracy alone and forgetting how rare the disease is.</p>\n"
+    },
+    {
+     "id": "bayes",
+     "label": "Bayes' theorem",
+     "kind": "theorem",
+     "status": "upcoming",
+     "summary": "$P(A \\mid B) = P(B \\mid A)\\,P(A) / P(B)$ — turns one conditional probability into its reverse. Chunk 3.",
+     "summary_html": "<p><span class=\"katex-src\" data-display=\"0\">P(A \\mid B) = P(B \\mid A)\\,P(A) / P(B)</span> — turns one conditional probability into its reverse. Chunk 3.</p>\n"
+    },
+    {
+     "id": "likelihood",
+     "label": "Likelihood",
+     "kind": "concept",
+     "status": "upcoming",
+     "summary": "$P(\\text{evidence} \\mid \\text{hypothesis})$: how well a hypothesis predicts what you saw.",
+     "summary_html": "<p><span class=\"katex-src\" data-display=\"0\">P(\\text{evidence} \\mid \\text{hypothesis})</span>: how well a hypothesis predicts what you saw.</p>\n"
+    },
+    {
+     "id": "posterior",
+     "label": "Posterior",
+     "kind": "concept",
+     "status": "upcoming",
+     "summary": "Your updated belief after the evidence: $P(\\text{hypothesis} \\mid \\text{evidence})$.",
+     "summary_html": "<p>Your updated belief after the evidence: <span class=\"katex-src\" data-display=\"0\">P(\\text{hypothesis} \\mid \\text{evidence})</span>.</p>\n"
+    },
+    {
+     "id": "updating",
+     "label": "Sequential updating",
+     "kind": "mechanism",
+     "status": "upcoming",
+     "summary": "Today's posterior is tomorrow's prior. Chunk 4.",
+     "summary_html": "<p>Today's posterior is tomorrow's prior. Chunk 4.</p>\n"
+    }
+   ],
+   "edges": [
+    {
+     "id": "e1",
+     "source": "conditional",
+     "target": "probability",
+     "kind": "depends-on",
+     "relation": "builds on",
+     "summary": "A conditional probability is an ordinary probability computed inside a smaller frame.",
+     "summary_html": "<p>A conditional probability is an ordinary probability computed inside a smaller frame.</p>\n"
+    },
+    {
+     "id": "e2",
+     "source": "conditional",
+     "target": "joint",
+     "kind": "uses",
+     "relation": "is the overlap over",
+     "summary": "$P(A \\mid B) = P(A \\text{ and } B) / P(B)$.",
+     "summary_html": "<p><span class=\"katex-src\" data-display=\"0\">P(A \\mid B) = P(A \\text{ and } B) / P(B)</span>.</p>\n"
+    },
+    {
+     "id": "e3",
+     "source": "base-rate-fallacy",
+     "target": "base-rate",
+     "kind": "depends-on",
+     "relation": "ignores",
+     "summary": "The fallacy is exactly forgetting the base rate.",
+     "summary_html": "<p>The fallacy is exactly forgetting the base rate.</p>\n"
+    },
+    {
+     "id": "e4",
+     "source": "sensitivity",
+     "target": "conditional",
+     "kind": "example-of",
+     "relation": "is a case of",
+     "summary": "Sensitivity is $P(+ \\mid \\text{sick})$ — a conditional probability in the *test → disease* direction.",
+     "summary_html": "<p>Sensitivity is <span class=\"katex-src\" data-display=\"0\">P(+ \\mid \\text{sick})</span> — a conditional probability in the <em>test → disease</em> direction.</p>\n"
+    },
+    {
+     "id": "e5",
+     "source": "false-positive",
+     "target": "conditional",
+     "kind": "example-of",
+     "relation": "is a case of",
+     "summary": "The false-positive rate is $P(+ \\mid \\text{healthy})$.",
+     "summary_html": "<p>The false-positive rate is <span class=\"katex-src\" data-display=\"0\">P(+ \\mid \\text{healthy})</span>.</p>\n"
+    },
+    {
+     "id": "e6",
+     "source": "bayes",
+     "target": "conditional",
+     "kind": "uses",
+     "relation": "reverses",
+     "summary": "Bayes' theorem converts $P(B \\mid A)$ into $P(A \\mid B)$.",
+     "summary_html": "<p>Bayes' theorem converts <span class=\"katex-src\" data-display=\"0\">P(B \\mid A)</span> into <span class=\"katex-src\" data-display=\"0\">P(A \\mid B)</span>.</p>\n"
+    },
+    {
+     "id": "e7",
+     "source": "bayes",
+     "target": "base-rate",
+     "kind": "uses",
+     "relation": "weights by",
+     "summary": "The prior $P(A)$ in the numerator is the base rate.",
+     "summary_html": "<p>The prior <span class=\"katex-src\" data-display=\"0\">P(A)</span> in the numerator is the base rate.</p>\n"
+    },
+    {
+     "id": "e8",
+     "source": "bayes",
+     "target": "likelihood",
+     "kind": "uses",
+     "relation": "multiplies",
+     "summary": "The likelihood $P(B \\mid A)$ is the other factor in the numerator.",
+     "summary_html": "<p>The likelihood <span class=\"katex-src\" data-display=\"0\">P(B \\mid A)</span> is the other factor in the numerator.</p>\n"
+    },
+    {
+     "id": "e9",
+     "source": "bayes",
+     "target": "posterior",
+     "kind": "produces",
+     "relation": "outputs",
+     "summary": "What the theorem computes is the posterior.",
+     "summary_html": "<p>What the theorem computes is the posterior.</p>\n"
+    },
+    {
+     "id": "e10",
+     "source": "updating",
+     "target": "bayes",
+     "kind": "uses",
+     "relation": "repeats",
+     "summary": "Sequential updating applies Bayes' theorem once per piece of evidence.",
+     "summary_html": "<p>Sequential updating applies Bayes' theorem once per piece of evidence.</p>\n"
+    },
+    {
+     "id": "e11",
+     "source": "sensitivity",
+     "target": "false-positive",
+     "kind": "contrasts-with",
+     "relation": "vs.",
+     "summary": "Two error rates of the same test, measured on different groups.",
+     "summary_html": "<p>Two error rates of the same test, measured on different groups.</p>\n"
+    }
+   ]
+  },
+  "recall": [
+   {
+    "id": "r1",
+    "kind": "definition",
+    "prompt": "In words, what does $P(A \\mid B)$ mean?",
+    "answer": "The probability of $A$ counting only the cases where $B$ happened.",
+    "prompt_html": "<p>In words, what does <span class=\"katex-src\" data-display=\"0\">P(A \\mid B)</span> mean?</p>\n",
+    "answer_html": "<p>The probability of <span class=\"katex-src\" data-display=\"0\">A</span> counting only the cases where <span class=\"katex-src\" data-display=\"0\">B</span> happened.</p>\n"
+   },
+   {
+    "id": "r2",
+    "kind": "why",
+    "prompt": "Why can a 90%-accurate test give mostly false alarms?",
+    "answer": "When the condition is rare, false positives from the many healthy people outnumber true positives from the few sick ones.",
+    "prompt_html": "<p>Why can a 90%-accurate test give mostly false alarms?</p>\n",
+    "answer_html": "<p>When the condition is rare, false positives from the many healthy people outnumber true positives from the few sick ones.</p>\n"
+   },
+   {
+    "id": "r3",
+    "kind": "compute",
+    "prompt": "1% prevalence, 90% sensitivity, 9% false-positive rate. $P(\\text{sick} \\mid +)$?",
+    "answer": "About 9% — 9 of the 98 positives.",
+    "prompt_html": "<p>1% prevalence, 90% sensitivity, 9% false-positive rate. <span class=\"katex-src\" data-display=\"0\">P(\\text{sick} \\mid +)</span>?</p>\n",
+    "answer_html": "<p>About 9% — 9 of the 98 positives.</p>\n"
+   }
+  ],
+  "glossary": [
+   {
+    "term": "Conditional probability",
+    "definition": "$P(A \\mid B)$, the probability of $A$ among the cases where $B$ holds.",
+    "definition_html": "<span class=\"katex-src\" data-display=\"0\">P(A \\mid B)</span>, the probability of <span class=\"katex-src\" data-display=\"0\">A</span> among the cases where <span class=\"katex-src\" data-display=\"0\">B</span> holds."
+   },
+   {
+    "term": "Joint probability",
+    "definition": "$P(A \\text{ and } B)$, the probability that both happen.",
+    "definition_html": "<span class=\"katex-src\" data-display=\"0\">P(A \\text{ and } B)</span>, the probability that both happen."
+   },
+   {
+    "term": "Base rate",
+    "definition": "How common something is before you see any evidence.",
+    "definition_html": "How common something is before you see any evidence."
+   },
+   {
+    "term": "Sensitivity",
+    "definition": "The share of true cases a test catches, $P(+ \\mid \\text{sick})$.",
+    "definition_html": "The share of true cases a test catches, <span class=\"katex-src\" data-display=\"0\">P(+ \\mid \\text{sick})</span>."
+   },
+   {
+    "term": "False-positive rate",
+    "definition": "The share of negatives a test wrongly flags, $P(+ \\mid \\text{healthy})$.",
+    "definition_html": "The share of negatives a test wrongly flags, <span class=\"katex-src\" data-display=\"0\">P(+ \\mid \\text{healthy})</span>."
+   }
+  ],
+  "messages": [
+   {
+    "id": "m1",
+    "role": "learner",
+    "ts": 1793450000.0,
+    "text": "Bayes' theorem",
+    "text_html": "<p>Bayes' theorem</p>\n"
+   },
+   {
+    "id": "m2",
+    "role": "tutor",
+    "ts": 1793450012.0,
+    "stage": "interview",
+    "blocks": [
+     {
+      "type": "markdown",
+      "md": "Bayes' theorem is how you **update a belief when new evidence arrives** — it sits under medical tests, spam filters and most of machine learning. Before I plan anything, a few quick questions so the lessons fit you.",
+      "html": "<p>Bayes' theorem is how you <strong>update a belief when new evidence arrives</strong> — it sits under medical tests, spam filters and most of machine learning. Before I plan anything, a few quick questions so the lessons fit you.</p>\n"
+     },
+     {
+      "type": "question",
+      "id": "goal",
+      "mode": "single",
+      "allow_other": true,
+      "prompt": "What do you want to be able to do with it?",
+      "options": [
+       {
+        "value": "exam",
+        "label": "Solve exam problems",
+        "hint": "Fast, reliable setups for textbook questions"
+       },
+       {
+        "value": "work",
+        "label": "Use it at work",
+        "hint": "A/B tests, diagnostics, classifiers"
+       },
+       {
+        "value": "intuition",
+        "label": "Finally get the intuition",
+        "hint": "Why it works, not just the formula"
+       },
+       {
+        "value": "teach",
+        "label": "Explain it to someone",
+        "hint": "A clear story you can retell"
+       },
+       {
+        "value": "curious",
+        "label": "Just curious"
+       }
+      ],
+      "prompt_html": "What do you want to be able to do with it?"
+     },
+     {
+      "type": "question",
+      "id": "level",
+      "mode": "scale",
+      "prompt": "How comfortable are you with probability?",
+      "options": [
+       {
+        "value": "new",
+        "label": "New to it",
+        "hint": "What does P(A) mean?"
+       },
+       {
+        "value": "basics",
+        "label": "The basics",
+        "hint": "Coin flips, dice, P(A and B)"
+       },
+       {
+        "value": "conditional",
+        "label": "Conditional probability",
+        "hint": "I can read P(A | B)"
+       },
+       {
+        "value": "fluent",
+        "label": "Fluent",
+        "hint": "Give me depth and rigour"
+       }
+      ],
+      "prompt_html": "How comfortable are you with probability?"
+     },
+     {
+      "type": "question",
+      "id": "probe",
+      "mode": "text",
+      "optional": true,
+      "prompt": "In your own words, what does $P(\\text{rain} \\mid \\text{clouds})$ mean?",
+      "placeholder": "Skip this if you are not sure — that tells me something too.",
+      "prompt_html": "In your own words, what does <span class=\"katex-src\" data-display=\"0\">P(\\text{rain} \\mid \\text{clouds})</span> mean?"
+     },
+     {
+      "type": "question",
+      "id": "tools",
+      "mode": "tools",
+      "prompt": "Which of these help you learn? Pick as many as you like.",
+      "options": [
+       {
+        "value": "map",
+        "label": "Knowledge map",
+        "hint": "A live map of the ideas and how they connect. It grows as you learn and marks what you have mastered.",
+        "group": "see",
+        "recommended": true
+       },
+       {
+        "value": "diagrams",
+        "label": "Diagrams",
+        "hint": "Flowcharts, trees and structure pictures whenever a picture beats a paragraph.",
+        "group": "see",
+        "recommended": false
+       },
+       {
+        "value": "interactive",
+        "label": "Interactive visualizations",
+        "hint": "Sliders and small simulations you can poke at to see how a change ripples through.",
+        "group": "see",
+        "recommended": true
+       },
+       {
+        "value": "compare",
+        "label": "Comparison tables",
+        "hint": "The idea side by side with the ones it is most often confused with.",
+        "group": "see",
+        "recommended": false
+       },
+       {
+        "value": "analogies",
+        "label": "Analogies",
+        "hint": "The new idea mapped onto something you already know, with where the analogy breaks.",
+        "group": "connect",
+        "recommended": true
+       },
+       {
+        "value": "real-world",
+        "label": "Real-world cases",
+        "hint": "Where the idea shows up in practice: products, decisions, headlines.",
+        "group": "connect",
+        "recommended": false
+       },
+       {
+        "value": "story",
+        "label": "History & stories",
+        "hint": "Who figured it out, what problem they were stuck on, and why it mattered.",
+        "group": "connect",
+        "recommended": false
+       },
+       {
+        "value": "levels",
+        "label": "Three levels",
+        "hint": "The same idea explained simply, then properly, then rigorously. Stop at the level you need.",
+        "group": "connect",
+        "recommended": false
+       },
+       {
+        "value": "worked-examples",
+        "label": "Worked examples",
+        "hint": "Step by step with real numbers, revealed one step at a time so you can try the next one first.",
+        "group": "do",
+        "recommended": true
+       },
+       {
+        "value": "socratic",
+        "label": "Socratic questions",
+        "hint": "Instead of telling you, the tutor asks the questions that lead you to the idea yourself.",
+        "group": "do",
+        "recommended": false
+       },
+       {
+        "value": "practice",
+        "label": "Practice problems",
+        "hint": "A short ladder from a warm-up to a stretch problem, with hints before solutions.",
+        "group": "do",
+        "recommended": false
+       },
+       {
+        "value": "code",
+        "label": "Code",
+        "hint": "Small snippets that make the idea run, in the language you use.",
+        "group": "do",
+        "recommended": false
+       },
+       {
+        "value": "teach-back",
+        "label": "Teach-back",
+        "hint": "You explain the idea in your own words; the tutor points out what is missing or off.",
+        "group": "do",
+        "recommended": false
+       },
+       {
+        "value": "checks",
+        "label": "Quick checks",
+        "hint": "One question after each chunk, so you know it stuck before you move on.",
+        "group": "keep",
+        "recommended": true
+       },
+       {
+        "value": "misconceptions",
+        "label": "Common traps",
+        "hint": "The mistakes people usually make with this idea, named before you make them.",
+        "group": "keep",
+        "recommended": false
+       },
+       {
+        "value": "recall",
+        "label": "Flashcards",
+        "hint": "A spaced-recall deck built as you go, to practise tomorrow and next week (exports to Anki).",
+        "group": "keep",
+        "recommended": true
+       },
+       {
+        "value": "mnemonics",
+        "label": "Memory hooks",
+        "hint": "Mnemonics and short rhymes for lists, orders and formulas worth memorising.",
+        "group": "keep",
+        "recommended": false
+       },
+       {
+        "value": "cheatsheet",
+        "label": "Cheat sheet",
+        "hint": "A one-screen summary at the end: the formulas, the rules of thumb, the traps.",
+        "group": "keep",
+        "recommended": false
+       },
+       {
+        "value": "formal",
+        "label": "Formal notation",
+        "hint": "The precise definitions and the maths, with derivations when they help.",
+        "group": "keep",
+        "recommended": false
+       },
+       {
+        "value": "resources",
+        "label": "Further reading",
+        "hint": "Where to go next: the best book chapter, course or article for your level.",
+        "group": "keep",
+        "recommended": false
+       }
+      ],
+      "groups": [
+       {
+        "key": "see",
+        "label": "See it"
+       },
+       {
+        "key": "connect",
+        "label": "Connect it"
+       },
+       {
+        "key": "do",
+        "label": "Do it"
+       },
+       {
+        "key": "keep",
+        "label": "Keep it"
+       }
+      ],
+      "prompt_html": "Which of these help you learn? Pick as many as you like."
+     },
+     {
+      "type": "question",
+      "id": "time",
+      "mode": "single",
+      "prompt": "How much time do you have?",
+      "options": [
+       {
+        "value": "15m",
+        "label": "About 15 minutes"
+       },
+       {
+        "value": "1h",
+        "label": "About an hour"
+       },
+       {
+        "value": "multi",
+        "label": "A few sessions"
+       }
+      ],
+      "prompt_html": "How much time do you have?"
+     }
+    ]
+   },
+   {
+    "id": "m3",
+    "role": "learner",
+    "ts": 1793450150.0,
+    "answers": {
+     "goal": "intuition",
+     "level": "basics",
+     "probe": "the chance it rains if it's already cloudy?",
+     "tools": [
+      "map",
+      "analogies",
+      "interactive",
+      "worked-examples",
+      "checks",
+      "recall"
+     ],
+     "time": "1h"
+    },
+    "text": "**Goal** Finally get the intuition · **Level** The basics · **Probe** “the chance it rains if it's already cloudy?” · **Tools** Knowledge map, Analogies, Interactive visualizations, Worked examples, Quick checks, Flashcards · **Time** About an hour",
+    "text_html": "<p><strong>Goal</strong> Finally get the intuition · <strong>Level</strong> The basics · <strong>Probe</strong> “the chance it rains if it's already cloudy?” · <strong>Tools</strong> Knowledge map, Analogies, Interactive visualizations, Worked examples, Quick checks, Flashcards · <strong>Time</strong> About an hour</p>\n"
+   },
+   {
+    "id": "m4",
+    "role": "tutor",
+    "ts": 1793450180.0,
+    "stage": "plan",
+    "blocks": [
+     {
+      "type": "markdown",
+      "md": "Your probe answer is right: *given that it is cloudy, how likely is rain?* That is the whole foundation, so we can move quickly. Here is the route I'd take — about 35 minutes, intuition first, the formula only once it is obvious.",
+      "html": "<p>Your probe answer is right: <em>given that it is cloudy, how likely is rain?</em> That is the whole foundation, so we can move quickly. Here is the route I'd take — about 35 minutes, intuition first, the formula only once it is obvious.</p>\n"
+     },
+     {
+      "type": "plan",
+      "chunks": [
+       {
+        "id": "c1",
+        "title": "Zooming in: conditional probability",
+        "goal": "Read $P(A \\mid B)$ as “the share of B's world where A also happens.”",
+        "minutes": 6,
+        "tools": [
+         "analogies",
+         "diagrams",
+         "checks"
+        ]
+       },
+       {
+        "id": "c2",
+        "title": "The base-rate trap",
+        "goal": "See why a 90%-accurate test can be wrong most of the time.",
+        "minutes": 9,
+        "tools": [
+         "interactive",
+         "worked-examples"
+        ]
+       },
+       {
+        "id": "c3",
+        "title": "Bayes' theorem, derived in one line",
+        "goal": "Get the formula from c1 instead of memorising it.",
+        "minutes": 7,
+        "tools": [
+         "diagrams",
+         "checks"
+        ]
+       },
+       {
+        "id": "c4",
+        "title": "Updating beliefs, again and again",
+        "goal": "The posterior becomes the next prior: two tests in a row.",
+        "minutes": 8,
+        "tools": [
+         "interactive",
+         "map"
+        ]
+       },
+       {
+        "id": "c5",
+        "title": "Wrap-up",
+        "goal": "Cheat sheet, the traps to avoid, and your flashcards.",
+        "minutes": 5,
+        "tools": [
+         "recall"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "map",
+      "added": [
+       "probability",
+       "conditional",
+       "base-rate",
+       "bayes",
+       "prior",
+       "likelihood",
+       "posterior",
+       "updating"
+      ],
+      "mastered": [
+       "probability"
+      ],
+      "note": "Your knowledge map starts with the ideas on this route."
+     }
+    ],
+    "quick_replies": [
+     "Looks good — start",
+     "Make it shorter",
+     "More maths, please"
+    ]
+   },
+   {
+    "id": "m5",
+    "role": "learner",
+    "ts": 1793450240.0,
+    "text": "Looks good — start",
+    "text_html": "<p>Looks good — start</p>\n"
+   },
+   {
+    "id": "m6",
+    "role": "tutor",
+    "ts": 1793450258.0,
+    "stage": "teach",
+    "chunk": "c1",
+    "blocks": [
+     {
+      "type": "markdown",
+      "md": "### 1 · Zooming in\n\nA conditional probability throws away every case where the condition is false, then asks the question again in what is left.\n\n:::analogy The zoom lens\nThink of all 100 days of a season as a photo. $P(\\text{rain})$ asks what share of the *whole photo* is rainy. $P(\\text{rain} \\mid \\text{cloudy})$ zooms in on the cloudy part and asks the same question *inside the zoom*. Nothing about the days changed — only the frame did.\n:::\n\nWith counts it is just a fraction:\n\n$$P(\\text{rain} \\mid \\text{cloudy}) = \\frac{\\text{days that are cloudy and rainy}}{\\text{days that are cloudy}} = \\frac{24}{40} = 0.6$$",
+      "html": "<h3>1 · Zooming in</h3>\n<p>A conditional probability throws away every case where the condition is false, then asks the question again in what is left.</p>\n<aside class=\"callout callout-analogy\"><div class=\"callout-title\">Analogy<span class=\"t\">The zoom lens</span></div><p>Think of all 100 days of a season as a photo. <span class=\"katex-src\" data-display=\"0\">P(\\text{rain})</span> asks what share of the <em>whole photo</em> is rainy. <span class=\"katex-src\" data-display=\"0\">P(\\text{rain} \\mid \\text{cloudy})</span> zooms in on the cloudy part and asks the same question <em>inside the zoom</em>. Nothing about the days changed — only the frame did.</p>\n</aside>\n<p>With counts it is just a fraction:</p>\n<div class=\"katex-src\" data-display=\"1\">P(\\text{rain} \\mid \\text{cloudy}) = \\frac{\\text{days that are cloudy and rainy}}{\\text{days that are cloudy}} = \\frac{24}{40} = 0.6</div>\n"
+     },
+     {
+      "type": "diagram",
+      "engine": "mermaid",
+      "caption": "100 days split twice: first by sky, then by rain. Zooming in on the cloudy branch leaves 40 days, 24 of them rainy.",
+      "source": "flowchart LR\n  A[\"All days · 100\"] --> C[\"Cloudy · 40\"]\n  A --> S[\"Clear · 60\"]\n  C --> CR[\"Cloudy & rain · 24\"]\n  C --> CD[\"Cloudy & dry · 16\"]\n  S --> SR[\"Clear & rain · 3\"]\n  S --> SD[\"Clear & dry · 57\"]\n  classDef zoom fill:#e8f0fe,stroke:#2f6fdf,stroke-width:2px;\n  class C,CR,CD zoom;",
+      "caption_html": "100 days split twice: first by sky, then by rain. Zooming in on the cloudy branch leaves 40 days, 24 of them rainy."
+     },
+     {
+      "type": "markdown",
+      "md": ":::pitfall Order matters\n$P(\\text{rain} \\mid \\text{cloudy}) = 0.6$, but $P(\\text{cloudy} \\mid \\text{rain}) = 24/27 \\approx 0.89$. Same overlap, different frame. Swapping the two is the most common mistake in probability — and Bayes' theorem is exactly the tool for converting one into the other.\n:::",
+      "html": "<aside class=\"callout callout-pitfall\"><div class=\"callout-title\">Pitfall<span class=\"t\">Order matters</span></div><p><span class=\"katex-src\" data-display=\"0\">P(\\text{rain} \\mid \\text{cloudy}) = 0.6</span>, but <span class=\"katex-src\" data-display=\"0\">P(\\text{cloudy} \\mid \\text{rain}) = 24/27 \\approx 0.89</span>. Same overlap, different frame. Swapping the two is the most common mistake in probability — and Bayes' theorem is exactly the tool for converting one into the other.</p>\n</aside>\n"
+     },
+     {
+      "type": "check",
+      "id": "k1",
+      "mode": "single",
+      "prompt": "Using the tree above: of the **rainy** days, what share were clear?",
+      "options": [
+       {
+        "value": "a",
+        "label": "$3/60$",
+        "label_html": "<span class=\"katex-src\" data-display=\"0\">3/60</span>"
+       },
+       {
+        "value": "b",
+        "label": "$3/27$",
+        "label_html": "<span class=\"katex-src\" data-display=\"0\">3/27</span>"
+       },
+       {
+        "value": "c",
+        "label": "$3/100$",
+        "label_html": "<span class=\"katex-src\" data-display=\"0\">3/100</span>"
+       }
+      ],
+      "answer": "b",
+      "explain": "Zoom in on rainy days first: $24 + 3 = 27$ of them. Three were clear, so $P(\\text{clear} \\mid \\text{rain}) = 3/27 \\approx 0.11$. $3/60$ is the other direction, $P(\\text{rain} \\mid \\text{clear})$.",
+      "prompt_html": "<p>Using the tree above: of the <strong>rainy</strong> days, what share were clear?</p>\n",
+      "explain_html": "<p>Zoom in on rainy days first: <span class=\"katex-src\" data-display=\"0\">24 + 3 = 27</span> of them. Three were clear, so <span class=\"katex-src\" data-display=\"0\">P(\\text{clear} \\mid \\text{rain}) = 3/27 \\approx 0.11</span>. <span class=\"katex-src\" data-display=\"0\">3/60</span> is the other direction, <span class=\"katex-src\" data-display=\"0\">P(\\text{rain} \\mid \\text{clear})</span>.</p>\n"
+     },
+     {
+      "type": "map",
+      "added": [
+       "joint"
+      ],
+      "note": "Added *joint probability* — the overlap in the numerator."
+     }
+    ],
+    "quick_replies": [
+     "Continue",
+     "Explain it differently",
+     "Another example"
+    ]
+   },
+   {
+    "id": "m7",
+    "role": "learner",
+    "ts": 1793450390.0,
+    "answers": {
+     "k1": "b"
+    },
+    "text": "$3/27$",
+    "text_html": "<p><span class=\"katex-src\" data-display=\"0\">3/27</span></p>\n"
+   },
+   {
+    "id": "m8",
+    "role": "tutor",
+    "ts": 1793450408.0,
+    "stage": "teach",
+    "chunk": "c2",
+    "blocks": [
+     {
+      "type": "markdown",
+      "md": "Exactly right — you zoomed in on the rainy days before counting. **Conditional probability: mastered.**\n\n### 2 · The base-rate trap\n\nA disease affects **1%** of people. A test catches **90%** of sick people, and wrongly flags **9%** of healthy ones. You test positive. How worried should you be?\n\nMost people say “about 90%”. Drag the sliders and watch the dots before you decide.",
+      "html": "<p>Exactly right — you zoomed in on the rainy days before counting. <strong>Conditional probability: mastered.</strong></p>\n<h3>2 · The base-rate trap</h3>\n<p>A disease affects <strong>1%</strong> of people. A test catches <strong>90%</strong> of sick people, and wrongly flags <strong>9%</strong> of healthy ones. You test positive. How worried should you be?</p>\n<p>Most people say “about 90%”. Drag the sliders and watch the dots before you decide.</p>\n"
+     },
+     {
+      "type": "widget",
+      "title": "1,000 people take the test",
+      "height": 400,
+      "html": "<style>\n  body { margin: 0; font-family: var(--sans); color: var(--text); font-size: 14px; }\n  .ctl { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .7rem 1.2rem; margin-bottom: .9rem; }\n  label { display: flex; flex-direction: column; gap: .3rem; font-size: .76rem; font-weight: 600; color: var(--text-2); }\n  label output { font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; font-size: .9rem; }\n  input[type=range] { width: 100%; accent-color: var(--accent); }\n  svg { width: 100%; height: auto; display: block; }\n  .key { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .74rem; color: var(--text-2); margin-top: .55rem; }\n  .key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: .35em; vertical-align: -.05em; }\n  .res { margin-top: .8rem; font-size: .95rem; line-height: 1.55; }\n  .res b { font-variant-numeric: tabular-nums; }\n  .big { font-family: var(--serif); font-size: 1.45rem; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }\n</style>\n<div class=\"ctl\">\n  <label>How common is the disease? <output id=\"pv\"></output><input id=\"p\" type=\"range\" min=\"0.1\" max=\"20\" step=\"0.1\" value=\"1\"></label>\n  <label>Sensitivity: sick people who test positive <output id=\"sv\"></output><input id=\"s\" type=\"range\" min=\"50\" max=\"100\" step=\"1\" value=\"90\"></label>\n  <label>False-positive rate: healthy people who test positive <output id=\"fv\"></output><input id=\"f\" type=\"range\" min=\"0\" max=\"30\" step=\"0.5\" value=\"9\"></label>\n</div>\n<svg id=\"g\" viewBox=\"0 0 492 194\" role=\"img\" aria-label=\"1,000 people, coloured by whether they are sick and what their test says\"></svg>\n<div class=\"key\"><span><i style=\"background:var(--accent)\"></i>sick, tests positive</span><span><i style=\"background:var(--c-pitfall)\"></i>healthy, tests positive</span><span><i style=\"background:var(--c-history)\"></i>sick, test misses it</span><span><i style=\"background:var(--border-2)\"></i>healthy, tests negative</span></div>\n<div class=\"res\">Of the <b id=\"np\"></b> people who test positive, only <b id=\"tp\"></b> are actually sick.<br>P(sick | positive) = <span class=\"big\" id=\"post\"></span></div>\n<script>\n(function () {\n  var g = document.getElementById(\"g\"), NS = \"http://www.w3.org/2000/svg\", dots = [];\n  for (var i = 0; i < 1000; i++) {\n    var c = document.createElementNS(NS, \"circle\");\n    c.setAttribute(\"cx\", 6 + (i % 50) * 9.8); c.setAttribute(\"cy\", 6 + Math.floor(i / 50) * 9.6); c.setAttribute(\"r\", 3.6);\n    g.appendChild(c); dots.push(c);\n  }\n  function val(id) { return +document.getElementById(id).value; }\n  function upd() {\n    var p = val(\"p\"), s = val(\"s\"), f = val(\"f\");\n    document.getElementById(\"pv\").textContent = p + \"%\";\n    document.getElementById(\"sv\").textContent = s + \"%\";\n    document.getElementById(\"fv\").textContent = f + \"%\";\n    var sick = Math.round(10 * p), tp = Math.round(sick * s / 100), fp = Math.round((1000 - sick) * f / 100);\n    dots.forEach(function (d, i) {\n      d.style.fill = i < tp ? \"var(--accent)\" : i < sick ? \"var(--c-history)\" : i < sick + fp ? \"var(--c-pitfall)\" : \"var(--border-2)\";\n    });\n    var post = (p * s) / (p * s + (100 - p) * f) * 100;\n    document.getElementById(\"np\").textContent = tp + fp;\n    document.getElementById(\"tp\").textContent = tp;\n    document.getElementById(\"post\").textContent = (isFinite(post) ? post.toFixed(1) : \"—\") + \"%\";\n  }\n  [\"p\", \"s\", \"f\"].forEach(function (id) { document.getElementById(id).addEventListener(\"input\", upd); });\n  upd();\n})();\n</script>",
+      "caption": "Each dot is a person. Set the disease to 1%: the orange false alarms swamp the blue true positives.",
+      "caption_html": "Each dot is a person. Set the disease to 1%: the orange false alarms swamp the blue true positives."
+     },
+     {
+      "type": "steps",
+      "title": "Worked example: the numbers behind the dots",
+      "steps": [
+       {
+        "md": "Start with **1,000 people**. At 1% prevalence, **10 are sick** and **990 are healthy**.",
+        "html": "<p>Start with <strong>1,000 people</strong>. At 1% prevalence, <strong>10 are sick</strong> and <strong>990 are healthy</strong>.</p>\n"
+       },
+       {
+        "md": "Of the 10 sick people, 90% test positive: **9 true positives**.",
+        "html": "<p>Of the 10 sick people, 90% test positive: <strong>9 true positives</strong>.</p>\n"
+       },
+       {
+        "md": "Of the 990 healthy people, 9% test positive anyway: $0.09 \\times 990 \\approx$ **89 false positives**.",
+        "html": "<p>Of the 990 healthy people, 9% test positive anyway: <span class=\"katex-src\" data-display=\"0\">0.09 \\times 990 \\approx</span> <strong>89 false positives</strong>.</p>\n"
+       },
+       {
+        "md": "Everyone who tested positive: $9 + 89 = 98$ people.",
+        "html": "<p>Everyone who tested positive: <span class=\"katex-src\" data-display=\"0\">9 + 89 = 98</span> people.</p>\n"
+       },
+       {
+        "md": "Zoom in on the positives (chunk 1!): $P(\\text{sick} \\mid +) = 9/98 \\approx$ **9%** — not 90%.",
+        "html": "<p>Zoom in on the positives (chunk 1!): <span class=\"katex-src\" data-display=\"0\">P(\\text{sick} \\mid +) = 9/98 \\approx</span> <strong>9%</strong> — not 90%.</p>\n"
+       }
+      ]
+     },
+     {
+      "type": "markdown",
+      "md": ":::intuition Why the rare thing loses\nThe test is good, but healthy people outnumber sick ones 99 to 1. A small error rate applied to a huge group beats a high hit rate applied to a tiny one. That starting share — the **base rate** — is what intuition forgets.\n:::",
+      "html": "<aside class=\"callout callout-intuition\"><div class=\"callout-title\">Intuition<span class=\"t\">Why the rare thing loses</span></div><p>The test is good, but healthy people outnumber sick ones 99 to 1. A small error rate applied to a huge group beats a high hit rate applied to a tiny one. That starting share — the <strong>base rate</strong> — is what intuition forgets.</p>\n</aside>\n"
+     },
+     {
+      "type": "recall",
+      "cards": [
+       {
+        "id": "r1",
+        "kind": "definition",
+        "prompt": "In words, what does $P(A \\mid B)$ mean?",
+        "answer": "The probability of $A$ counting only the cases where $B$ happened.",
+        "prompt_html": "<p>In words, what does <span class=\"katex-src\" data-display=\"0\">P(A \\mid B)</span> mean?</p>\n",
+        "answer_html": "<p>The probability of <span class=\"katex-src\" data-display=\"0\">A</span> counting only the cases where <span class=\"katex-src\" data-display=\"0\">B</span> happened.</p>\n"
+       },
+       {
+        "id": "r2",
+        "kind": "why",
+        "prompt": "Why can a 90%-accurate test give mostly false alarms?",
+        "answer": "When the condition is rare, false positives from the many healthy people outnumber true positives from the few sick ones.",
+        "prompt_html": "<p>Why can a 90%-accurate test give mostly false alarms?</p>\n",
+        "answer_html": "<p>When the condition is rare, false positives from the many healthy people outnumber true positives from the few sick ones.</p>\n"
+       },
+       {
+        "id": "r3",
+        "kind": "compute",
+        "prompt": "1% prevalence, 90% sensitivity, 9% false-positive rate. $P(\\text{sick} \\mid +)$?",
+        "answer": "About 9% — 9 of the 98 positives.",
+        "prompt_html": "<p>1% prevalence, 90% sensitivity, 9% false-positive rate. <span class=\"katex-src\" data-display=\"0\">P(\\text{sick} \\mid +)</span>?</p>\n",
+        "answer_html": "<p>About 9% — 9 of the 98 positives.</p>\n"
+       }
+      ]
+     },
+     {
+      "type": "map",
+      "added": [
+       "sensitivity",
+       "false-positive",
+       "base-rate-fallacy"
+      ],
+      "mastered": [
+       "conditional"
+      ],
+      "note": "*Conditional probability* is mastered; three new ideas from the test example."
+     },
+     {
+      "type": "check",
+      "id": "k2",
+      "mode": "text",
+      "prompt": "Before we move on: in one sentence, why is the answer 9% and not 90%?",
+      "explain": "A good answer mentions that the disease is rare, so the healthy group is so large that even a 9% false-positive rate produces many more positives than the sick group does.",
+      "prompt_html": "<p>Before we move on: in one sentence, why is the answer 9% and not 90%?</p>\n",
+      "explain_html": "<p>A good answer mentions that the disease is rare, so the healthy group is so large that even a 9% false-positive rate produces many more positives than the sick group does.</p>\n",
+      "options": []
+     }
+    ],
+    "quick_replies": [
+     "I see it — continue",
+     "Show me with 10% prevalence",
+     "Why does this matter in real life?"
+    ]
+   }
+  ]
+ },
+ "catalog": [
+  {
+   "value": "map",
+   "label": "Knowledge map",
+   "hint": "A live map of the ideas and how they connect. It grows as you learn and marks what you have mastered.",
+   "group": "see",
+   "recommended": true
+  },
+  {
+   "value": "diagrams",
+   "label": "Diagrams",
+   "hint": "Flowcharts, trees and structure pictures whenever a picture beats a paragraph.",
+   "group": "see",
+   "recommended": true
+  },
+  {
+   "value": "interactive",
+   "label": "Interactive visualizations",
+   "hint": "Sliders and small simulations you can poke at to see how a change ripples through.",
+   "group": "see",
+   "recommended": true
+  },
+  {
+   "value": "compare",
+   "label": "Comparison tables",
+   "hint": "The idea side by side with the ones it is most often confused with.",
+   "group": "see",
+   "recommended": false
+  },
+  {
+   "value": "analogies",
+   "label": "Analogies",
+   "hint": "The new idea mapped onto something you already know, with where the analogy breaks.",
+   "group": "connect",
+   "recommended": true
+  },
+  {
+   "value": "real-world",
+   "label": "Real-world cases",
+   "hint": "Where the idea shows up in practice: products, decisions, headlines.",
+   "group": "connect",
+   "recommended": false
+  },
+  {
+   "value": "story",
+   "label": "History & stories",
+   "hint": "Who figured it out, what problem they were stuck on, and why it mattered.",
+   "group": "connect",
+   "recommended": false
+  },
+  {
+   "value": "levels",
+   "label": "Three levels",
+   "hint": "The same idea explained simply, then properly, then rigorously. Stop at the level you need.",
+   "group": "connect",
+   "recommended": false
+  },
+  {
+   "value": "worked-examples",
+   "label": "Worked examples",
+   "hint": "Step by step with real numbers, revealed one step at a time so you can try the next one first.",
+   "group": "do",
+   "recommended": true
+  },
+  {
+   "value": "socratic",
+   "label": "Socratic questions",
+   "hint": "Instead of telling you, the tutor asks the questions that lead you to the idea yourself.",
+   "group": "do",
+   "recommended": false
+  },
+  {
+   "value": "practice",
+   "label": "Practice problems",
+   "hint": "A short ladder from a warm-up to a stretch problem, with hints before solutions.",
+   "group": "do",
+   "recommended": false
+  },
+  {
+   "value": "code",
+   "label": "Code",
+   "hint": "Small snippets that make the idea run, in the language you use.",
+   "group": "do",
+   "recommended": false
+  },
+  {
+   "value": "teach-back",
+   "label": "Teach-back",
+   "hint": "You explain the idea in your own words; the tutor points out what is missing or off.",
+   "group": "do",
+   "recommended": false
+  },
+  {
+   "value": "checks",
+   "label": "Quick checks",
+   "hint": "One question after each chunk, so you know it stuck before you move on.",
+   "group": "keep",
+   "recommended": true
+  },
+  {
+   "value": "misconceptions",
+   "label": "Common traps",
+   "hint": "The mistakes people usually make with this idea, named before you make them.",
+   "group": "keep",
+   "recommended": false
+  },
+  {
+   "value": "recall",
+   "label": "Flashcards",
+   "hint": "A spaced-recall deck built as you go, to practise tomorrow and next week (exports to Anki).",
+   "group": "keep",
+   "recommended": false
+  },
+  {
+   "value": "mnemonics",
+   "label": "Memory hooks",
+   "hint": "Mnemonics and short rhymes for lists, orders and formulas worth memorising.",
+   "group": "keep",
+   "recommended": false
+  },
+  {
+   "value": "cheatsheet",
+   "label": "Cheat sheet",
+   "hint": "A one-screen summary at the end: the formulas, the rules of thumb, the traps.",
+   "group": "keep",
+   "recommended": false
+  },
+  {
+   "value": "formal",
+   "label": "Formal notation",
+   "hint": "The precise definitions and the maths, with derivations when they help.",
+   "group": "keep",
+   "recommended": false
+  },
+  {
+   "value": "resources",
+   "label": "Further reading",
+   "hint": "Where to go next: the best book chapter, course or article for your level.",
+   "group": "keep",
+   "recommended": false
+  }
+ ],
+ "groups": [
+  {
+   "key": "see",
+   "label": "See it"
+  },
+  {
+   "key": "connect",
+   "label": "Connect it"
+  },
+  {
+   "key": "do",
+   "label": "Do it"
+  },
+  {
+   "key": "keep",
+   "label": "Keep it"
+  }
+ ]
+}

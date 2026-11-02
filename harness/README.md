@@ -17,6 +17,7 @@ harness-specific glue in [adapters/](adapters/README.md).
 | `check.py` | Schema, content rules, HTML audit, and with `--browser` a headless Chromium render whose KaTeX / Mermaid / console errors become issues. |
 | `prefs.py` | The block catalogue (one `Toggle` per block with a plain-language blurb) and `<workdir>/prefs.json`. The upload panel's switches, its (i) tooltips and `--hide` all read it. |
 | `serve.py`, `ask.py` | A stdlib HTTP server for `output/` plus `/api/upload`, `/api/jobs` (one `harness study` subprocess at a time) and `/api/ask` (highlight-and-ask: one tool-less call, grounded in the enclosing card / section and the glossary). Localhost only, no auth. |
+| `general/` | Learner General, the chat tutor for any topic (`harness general`): its own server, session store, tutor turn and front end, in [general/](general/README.md). Reuses `runtime.py`, the adapters, `render.build_md` and `assets/`. |
 | `study.py`, `batch.py`, `upgrade.py`, `status.py` | ingest → chunk → run → check → report in one command; the same once per document for a folder; what an existing page is missing (the `FEATURES` registry); what a run left in `parts/` and `run/`. |
 | `runtime.py`, `config.py`, `tools.py` | `agent() / pipeline() / parallel() / phase()` with validation, one repair turn, a journal and `--resume`; `learner.toml`; the local tools the SDK adapter exposes. |
 | `emit.py`, `doctor.py` | Regenerate `.claude/agents`, `.codex/`, `.opencode/` from `agents/*.md`; verify every flag a profile uses against the installed CLI's `--help`. |
@@ -43,6 +44,7 @@ uv run harness run       <workdir> [--pipeline paper|book|graph|recall] [--depth
 uv run harness study     <file> [--type paper|book] [--chapter N|--pages a-b] [--depth d] [--graphs] [--no-recall] [--hide a,b] [--adapter a] [--browser] [--inline]
 uv run harness batch     <folder|files...> [--type paper|book] [--chapters all|N,M] [study options] [--parallel N] [--via study|claude] [--dry-run]
 uv run harness serve     [--port 8765] [--out output] [--work work] [--no-open]   # the site + upload panel + highlight-and-ask, localhost only
+uv run harness general   [--port 8766] [--work work] [--no-open] [--adapter a]   # Learner General, the chat tutor; --adapter mock = scripted, free; /?demo=1 = no server calls
 uv run harness emit      [--harness claude|codex|opencode|all] [--check]   # regenerate the generated front doors
 uv run harness doctor    [--json] [--smoke]   # which harnesses are installed, which flags they really have; --smoke = one tiny real call
 uv run harness fixture   paper|book --browser # render the hand-written fixture pages

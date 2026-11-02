@@ -13,9 +13,17 @@
 <body>
 <div class="progress" role="presentation"></div>
 <header class="topbar">
-<a class="brand" href="../../index.html">Learner</a>  <nav class="topnav">
+  <div class="top-left">
+    <a class="brand" href="../../index.html">Learner Research</a>
+    <nav class="app-switch" aria-label="Learner apps">
+      <a href="../../index.html" aria-current="page" title="Learner Research: papers and books turned into study pages">Research</a>
+      <a href="http://127.0.0.1:8766/" title="Learner General: learn any topic with a tutor (start it with: uv run harness general)">General</a>
+    </nav>
+  </div>
+  <nav class="topnav">
     <a href="../../index.html#papers">Papers</a>
     <a href="../../index.html#books">Books</a>
+    <button class="btn sound-btn" type="button" data-action="sound" aria-pressed="true" aria-label="Sound effects" title="Sound effects on (click to mute)"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7.5h2.8L10 4.5v11l-3.7-3H3.5z" fill="currentColor"/><path class="snd-on" d="M12.8 7.2a4 4 0 0 1 0 5.6M14.9 5.1a7 7 0 0 1 0 9.8" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/><path class="snd-off" d="M13 7.5l4.5 5M17.5 7.5l-4.5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
     <button class="btn" type="button" data-action="theme" title="Toggle dark mode">◐</button>
   </nav>
 </header>

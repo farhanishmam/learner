@@ -63,6 +63,8 @@ class ApiAdapter(AgentAdapter):
         messages: list[dict] = [{"role": "user", "content": req.prompt}]
         result_json, texts, tin, tout, nudged = None, [], 0, 0, False
         for _ in range(int(o.get("max_iterations", 80))):
+            if req.cancel is not None and req.cancel.is_set():          # Learner General's Stop: no further request
+                return AgentResult(ok=False, error="cancelled", tokens_in=tin, tokens_out=tout)
             kwargs = dict(model=model, max_tokens=max_tokens, messages=messages, tools=toolset)
             if req.system:
                 kwargs["system"] = req.system

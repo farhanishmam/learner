@@ -45,16 +45,20 @@ def _math_block(self, tokens, idx, options, env):
     return f'<div class="katex-src" data-display="1">{html.escape(tokens[idx].content)}</div>\n'
 
 
-def _make_container(kind: str):
+def _make_container(kind: str, md: MarkdownIt):
     def render(self, tokens, idx, options, env):
         tok = tokens[idx]
         if tok.nesting == 1:
             info = tok.info.strip()
             title = info[len(kind):].strip() if info.lower().startswith(kind) else ""
             label = CALLOUTS[kind]
-            t = f'<span class="t">{html.escape(title)}</span>' if title else ""
+            # the title is inline Markdown like body text ($maths$, `code`, *em*), through a parser of the same dialect that
+            # always escapes raw HTML (as titles always were: "vector<int>" stays text on a Research page too); its own
+            # env, so a title never touches the footnotes
+            title = md.renderInline(title, {}).strip() if title else ""
+            t = f'<span class="t">{title}</span>' if title else ""
             if kind == "hidden":
-                return f'<details class="reveal"><summary>{html.escape(title) or "Show"}</summary><div class="reveal-body">'
+                return f'<details class="reveal"><summary>{title or "Show"}</summary><div class="reveal-body">'
             if kind in COLLAPSED:
                 return f'<details class="callout callout-{kind}"><summary><div class="callout-title">{label}{t}</div></summary><div class="callout-body">'
             return f'<aside class="callout callout-{kind}"><div class="callout-title">{label}{t}</div>'
@@ -73,8 +77,9 @@ def build_md(allow_html: bool = True) -> MarkdownIt:
     md.use(amsmath_plugin)
     md.use(footnote_plugin)
     md.use(deflist_plugin)
+    titles = md if not allow_html else build_md(allow_html=False)   # callout titles: inline Markdown, raw HTML escaped
     for kind in CALLOUTS:
-        md.use(container_plugin, name=kind, render=_make_container(kind))
+        md.use(container_plugin, name=kind, render=_make_container(kind, titles))
     md.add_render_rule("math_inline", _math_inline)
     md.add_render_rule("math_inline_double", _math_block)
     md.add_render_rule("math_block", _math_block)
@@ -101,10 +106,21 @@ def md_inline(text: str | None) -> Markup:
 
 
 # --------------------------------------------------------------------------- env
+def general_url() -> str:
+    """Where Learner General runs (`[general] port` in learner.toml, default 8766), for the top bar's app switcher."""
+    from . import config
+    try:
+        port = int(config.load().general["port"])
+    except Exception:                                    # a broken learner.toml must not stop a page from rendering
+        port = int(config.GENERAL_DEFAULTS["port"])
+    return f"http://127.0.0.1:{port}/"
+
+
 def build_env() -> Environment:
     env = Environment(loader=FileSystemLoader(str(HERE / "templates")), autoescape=select_autoescape(["html"]), trim_blocks=True, lstrip_blocks=True)
     env.filters["md"] = md_to_html
     env.filters["md_inline"] = md_inline
+    env.globals["general_url"] = general_url()           # the app switcher's way to Learner General (base.html)
     return env
 
 
@@ -197,7 +213,7 @@ def build_media(page: dict, workdir: Path, outdir: Path, valid_placements: set[s
             if svg.exists():
                 s = svg.read_text(encoding="utf-8")
                 s = s[s.index("<svg"):] if "<svg" in s else s
-                item["html"] = s
+                item["html"] = mono_plot(s)
             else:
                 item["error"] = "plot not executed — run `harness diagrams <workdir>` first"
         pl = d.get("placement", "")
@@ -208,6 +224,25 @@ def build_media(page: dict, workdir: Path, outdir: Path, valid_placements: set[s
         else:
             leftovers.append(item)
     return media, leftovers
+
+
+# Plot colours -> the page's theme tokens (style.css --plot-*), so a baked matplotlib SVG is ink and greys in light and
+# in dark: the prologue's cycle (harness/diagrams.py), the cycle before it, matplotlib's tab10 (a script that names
+# "C0"…"C9" or "tab:blue") and the axis / text greys. Matplotlib writes colours in style="" properties, where var() works.
+_PLOT_SERIES = (("#111111", "#2f6fdf", "#1f77b4", "#9467bd"), ("#5c5c5c", "#d9480f", "#ff7f0e", "#8c564b"),
+                ("#9c9c9c", "#0f9d8a", "#2ca02c", "#e377c2"), ("#3a3a3a", "#7c5cff", "#d62728", "#17becf"),
+                ("#7c7c7c", "#9a6b2f", "#bcbd22"), ("#bdbdbd", "#4338ca", "#7f7f7f"))
+_PLOT_MAP = {c: f"var(--plot-{i})" for i, cs in enumerate(_PLOT_SERIES, 1) for c in cs}
+_PLOT_MAP.update({c: "var(--plot-text)" for c in ("#7a7f87", "#696969")})
+_PLOT_MAP.update({c: "var(--plot-axis)" for c in ("#8b939e", "#8a8a8a")})
+_PLOT_HEX = re.compile(r"(?<=[:\s])#[0-9a-fA-F]{6}\b")
+
+
+def mono_plot(svg: str) -> str:
+    """A plot SVG with its known colours (inside style properties) turned into theme tokens; others are left alone."""
+    def style(m: re.Match) -> str:
+        return 'style="' + _PLOT_HEX.sub(lambda h: _PLOT_MAP.get(h.group(0).lower(), h.group(0)), m.group(1)) + '"'
+    return re.sub(r'style="([^"]*)"', style, svg)
 
 
 def valid_placements_for(page: dict) -> set[str]:
@@ -326,7 +361,7 @@ def _update_site(out: Path, env: Environment) -> None:
     papers.sort(key=lambda x: (x.get("title") or "").lower())
     books.sort(key=lambda x: (x.get("title") or "").lower())
     (out / "index.html").write_text(env.get_template("site.html").render(
-        title="Learner", papers=papers, books=books, assets="assets", home="index.html", source_file=None,
+        title="Learner Research", papers=papers, books=books, assets="assets", home="index.html", source_file=None,
         catalog=prefs.for_form(), depths=list(prefs.DEPTHS),
         has_toc=False, has_reveal=False, is_home=True), encoding="utf-8")
 
