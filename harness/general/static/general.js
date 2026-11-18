@@ -178,7 +178,8 @@
       link: function (id) { return location.origin + location.pathname + "#s=" + enc(id); },
       now: function () { return Date.now() / 1000; },
       label: function () { var i = this.info || {}, m = i.model && i.model !== "(default)" ? i.model : i.tier; return [i.adapter, m].filter(Boolean).join(" · "); },   // "claude · frontier" when the CLI picks the model
-      researchUrl: function () { return (this.info && this.info.research_url) || ""; }
+      researchUrl: function () { return (this.info && this.info.research_url) || ""; },
+      projectsUrl: function () { return (this.info && this.info.projects_url) || ""; }
     };
   }
 
@@ -410,7 +411,8 @@
       rename: function (id, title) { (data.sessions || []).forEach(function (x) { if (x.id === id) x.title = title; }); if (id === base.id) base.title = title; return this.listSessions(); },
       now: now,
       label: function () { return "Demo · replies are scripted"; },
-      researchUrl: function () { return ""; }
+      researchUrl: function () { return ""; },
+      projectsUrl: function () { return ""; }
     };
   }
 
@@ -425,7 +427,8 @@
       createSession: no, send: no, stop: no, remove: no, pin: no, rename: no,
       now: function () { return Date.now() / 1000; },
       label: function () { return "Saved copy"; },
-      researchUrl: function () { return ""; }
+      researchUrl: function () { return ""; },
+      projectsUrl: function () { return ""; }
     };
   }
 
@@ -2094,11 +2097,15 @@
     var url = (App.src && App.src.researchUrl && App.src.researchUrl()) || "";
     var meta = doc.querySelector('meta[name="learner-research-url"]');
     if (!url && meta && meta.content) url = meta.content;
-    doc.querySelectorAll("[data-app='research']").forEach(function (a) {
-      if (url) { a.setAttribute("href", url); a.removeAttribute("aria-disabled"); a.title = "Learner Research: papers and books turned into study pages"; a.onclick = null; }
+    switcherLinks("research", url, "Learner Research: papers and books turned into study pages", "Learner Research runs as its own server: start it with uv run harness serve.", "uv run harness serve");
+    switcherLinks("projects", (App.src && App.src.projectsUrl && App.src.projectsUrl()) || "", "Learner Projects: your research project board", "Learner Projects runs as its own server: start it with uv run harness projects.", "uv run harness projects");
+  }
+  function switcherLinks(app, url, title, hint, cmd) {
+    doc.querySelectorAll("[data-app='" + app + "']").forEach(function (a) {
+      if (url) { a.setAttribute("href", url); a.removeAttribute("aria-disabled"); a.title = title; a.onclick = null; }
       else {
-        a.setAttribute("href", "#"); a.title = "Learner Research runs as its own server: uv run harness serve";
-        a.onclick = function (e) { e.preventDefault(); toast("Learner Research runs as its own server: start it with uv run harness serve."); };
+        a.setAttribute("href", "#"); a.title = title.split(":")[0] + " runs as its own server: " + cmd;
+        a.onclick = function (e) { e.preventDefault(); toast(hint); };
       }
     });
   }
@@ -2237,7 +2244,7 @@
       if (undo && (open || !doc.activeElement || doc.activeElement === doc.body)) undo.focus({ preventScroll: true });
     }).catch(function (e) { toast(e.message); });
   };
-  // the delete moved the folder to work/general/trash/; this moves the latest copy back
+  // the delete moved the folder to data/general/trash/; this moves the latest copy back
   App.restore = function (id, reopen) {
     App.src.restore(id).then(function (list) {
       App.sessions = list; renderSessionLists(); toast("Restored.");

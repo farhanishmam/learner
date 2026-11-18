@@ -1,10 +1,14 @@
-"""Learner General's sessions on disk: work/general/sessions/<id>/session.json, one folder per session.
+"""Learner General's sessions on disk: data/general/sessions/<id>/session.json, one folder per session.
+
+They live under data/, not work/: work/ is a cache that can be rebuilt from the input documents and is safe to delete, a
+conversation cannot be rebuilt. data/ is gitignored too (the sessions are personal) — back it up like any other folder.
+Sessions saved before this moved are carried over from work/general/ by `migrate`, which `harness general` runs at start.
 
 The file holds the *source* form (`md`, never rendered HTML — view.render_session renders on every GET), so a change to
 the renderer re-renders every old session. Writes are atomic (tmp file + os.replace) and every read-modify-write runs
 under the session's own lock, so the HTTP thread and the tutor's background thread never interleave a save. The tutor's
 call journal sits next to it (`<id>/run/journal.jsonl`, written by harness.runtime). Deleting moves the folder to
-work/general/trash/<id>-<unix seconds>/ (an `x` appended per collision) — nothing is ever removed for good from here, and
+data/general/trash/<id>-<unix seconds>/ (an `x` appended per collision) — nothing is ever removed for good from here, and
 `restore` moves the latest trashed copy of an id back. `pinned` and a learner-chosen `title` (`renamed`) live in session.json.
 
 Ids are `<slug of the topic>-<6 hex>` and every path that reaches the store goes through `check_id` (a strict regex,
@@ -60,6 +64,28 @@ def new_session(sid: str, topic: str, now: float | None = None) -> dict:
             "messages": [], "pending": None, "error": None, "usage": {"turns": 0, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0}}
 
 
+def migrate(old: Path | str, new: Path | str) -> list[str]:
+    """Move every session folder (and trashed copy) from `old` (work/general, where sessions lived before data/) into `new`.
+    A name that already exists under `new` stays where it is, so a run never overwrites a session. Returns what moved."""
+    old, new = Path(old), Path(new)
+    if not old.is_dir() or (new.exists() and old.resolve() == new.resolve()):
+        return []
+    moved = []
+    for sub in ("sessions", "trash"):
+        src, dst = old / sub, new / sub
+        for d in sorted(src.iterdir()) if src.is_dir() else []:
+            if d.is_dir() and not (dst / d.name).exists():
+                dst.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(d), str(dst / d.name))
+                moved.append(f"{sub}/{d.name}")
+    for d in (old / "sessions", old / "trash", old):                  # leave no empty shell behind (anything else stays)
+        try:
+            d.rmdir()
+        except OSError:
+            pass
+    return moved
+
+
 def progress(s: dict) -> tuple[int, int]:
     chunks = (s.get("plan") or {}).get("chunks") or []
     return sum(1 for c in chunks if c.get("status") == "done"), len(chunks)
@@ -67,7 +93,7 @@ def progress(s: dict) -> tuple[int, int]:
 
 class Store:
     def __init__(self, root: Path | str):
-        self.root = Path(root)                         # work/general
+        self.root = Path(root)                         # data/general
         self.sessions = self.root / "sessions"
         self.trash = self.root / "trash"
         self.sessions.mkdir(parents=True, exist_ok=True)

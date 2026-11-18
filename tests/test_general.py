@@ -93,6 +93,24 @@ def test_store_save_is_atomic_lists_newest_first_and_deletes_to_trash(tmp_path):
     assert not st.delete("alpha-aaaaaa")
 
 
+def test_migrate_carries_old_work_sessions_over_to_data_and_never_overwrites(tmp_path):
+    old, new = tmp_path / "work" / "general", tmp_path / "data" / "general"
+    assert store.migrate(old, new) == []                                # nothing there yet
+    o = store.Store(old)
+    o.save(store.new_session("alpha-aaaaaa", "Alpha"))
+    o.save(store.new_session("beta-bbbbbb", "Beta (old copy)"))
+    o.save(store.new_session("gamma-cccccc", "Gamma"))
+    o.delete("gamma-cccccc")                                           # a trashed copy comes along too
+    store.Store(new).save(store.new_session("beta-bbbbbb", "Beta (already here)"))
+    moved = store.migrate(old, new)
+    assert len(moved) == 2 and "sessions/alpha-aaaaaa" in moved and any(m.startswith("trash/gamma-cccccc-") for m in moved)
+    n = store.Store(new)
+    assert n.load("alpha-aaaaaa")["title"] == "Alpha" and n.load("beta-bbbbbb")["title"] == "Beta (already here)"
+    assert n.trashed("gamma-cccccc") and n.restore("gamma-cccccc")
+    assert (old / "sessions" / "beta-bbbbbb" / "session.json").is_file()   # the clash stays put, not lost
+    assert store.migrate(old, new) == [] and store.migrate(new, new) == []
+
+
 def test_restart_turns_a_pending_turn_into_an_error(tmp_path):
     st = store.Store(tmp_path / "work" / "general")
     s = store.new_session("x-abcdef", "X")
@@ -564,6 +582,7 @@ def test_http_api_round_trip(api):
     st, h = _call(base, "/api/health")
     assert st == 200 and h["app"] == "learner-general" and h["adapter"] == "mock" and h["demo_only"] is False
     assert len(h["catalog"]) == len(catalog.TOOLS) and [g["key"] for g in h["groups"]] == ["see", "connect", "do", "keep"] and h["research_url"]
+    assert h["projects_url"].startswith("http://127.0.0.1:") and h["projects_url"].endswith("/")      # the third switcher link
     assert {"model", "tier", "effort"} <= set(h)
     with urllib.request.urlopen(base + "/", timeout=5) as r:
         assert b"<html" in r.read().lower()
@@ -1117,6 +1136,15 @@ def test_a_widget_cannot_refresh_itself_away_or_read_the_bridge_nonce():
     assert 'e.origin !== "null"' in js and "cannot phone home" not in js
     page = (ROOT / "harness/general/static/index.html").read_text(encoding="utf-8")
     assert "img-src 'self' data: blob:; connect-src 'self'" in page                      # the page's own CSP backs it all up
+
+
+def test_the_app_switcher_has_three_links_wired_from_health():
+    page = (ROOT / "harness/general/static/index.html").read_text(encoding="utf-8")
+    assert page.count('data-app="research"') == 2 and page.count('data-app="projects"') == 2      # top bar + the narrow-width drawer
+    js = (ROOT / "harness/general/static/general.js").read_text(encoding="utf-8")
+    assert js.count("projectsUrl: function") == 3 and "info.projects_url" in js                    # live / demo / saved copy
+    assert "[data-app='" in js and 'switcherLinks("projects"' in js
+    assert server.health(None, None)["projects_url"].startswith("http://127.0.0.1:")                    # a server with no config still answers
 
 
 def test_session_titles_are_one_line(tmp_path):

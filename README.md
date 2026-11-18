@@ -1,8 +1,9 @@
 <h1 align="center">Learner</h1>
 
 <p align="center">
-  <i>Two apps, one harness: <b>Learner Research</b> turns a paper or a book chapter into a verified study page;
-  <b><a href="#learner-general-a-tutor-for-any-topic">Learner General</a></b> is a chat tutor for any topic.</i>
+  <i>Three apps, one harness: <b>Learner Research</b> turns a paper or a book chapter into a verified study page;
+  <b><a href="#learner-general-a-tutor-for-any-topic">Learner General</a></b> is a chat tutor for any topic;
+  <b><a href="#learner-projects-a-board-for-your-research-projects">Learner Projects</a></b> is a board for the papers you are writing.</i>
 </p>
 
 <p align="center">
@@ -197,11 +198,12 @@ own README with the detail:
 | [harness/pipelines/](harness/pipelines/README.md) | The orchestration: which agents run, in what phase, at which tier, with which schema. Agent counts per depth and what "verified" means. |
 | [harness/agents/](harness/agents/README.md) | One prompt per role, fourteen roles. The source that `.claude/agents/` and `.opencode/agent/` are generated from. |
 | [harness/general/](harness/general/README.md) | Learner General: the chat tutor's server, session store, turn merge, schema, catalogue and front end. [DESIGN.md](harness/general/DESIGN.md) is its spec. |
+| [harness/projects/](harness/projects/README.md) | Learner Projects: the research project board's server, board store (atomic, backed up), exports (Markdown, iCalendar, JSON) and front end. [DESIGN.md](harness/projects/DESIGN.md) is its spec. |
 | [harness/adapters/](harness/adapters/README.md) | How one agent call becomes one process on Claude Code, Codex, OpenCode, Gemini or the Anthropic SDK. |
 | [.claude/](.claude/README.md) | The `/paper`, `/book`, `/upgrade` skills and the frozen workflows the tests compare against. |
 | [output/](output/README.md) | The generated site and how to host or export it. |
 | [tests/](tests/README.md) | What the suite pins, without calling a model. |
-| `paper/`, `book/` | Your input documents. `work/` is a gitignored cache, safe to delete. |
+| `paper/`, `book/` | Your input documents. `work/` is a gitignored cache, safe to delete. `data/` (also gitignored) holds what you keep — the tutor's sessions, every highlight-and-ask question and answer, and the project board (`data/projects/`, with daily backups); it is not a cache, so back it up and never delete it to clean up. |
 | [plan.md](plan.md), [gameplan.md](gameplan.md), [research_scope.md](research_scope.md) | The full design, the portability design, and the learning science behind each block. |
 
 ## How it teaches
@@ -239,7 +241,7 @@ Nothing is lost: every session is saved on your computer after each turn (the he
 in the top bar takes it away: **the whole lesson as one HTML file** that opens offline (the turns with their diagrams,
 widgets and checks, plus the map, plan, deck and notes, read-only), **study notes in Markdown** (Obsidian-friendly, maths
 as `$…$`), the flashcards for Anki or as CSV, or a link back to the session. In the session list you can pin a session
-to the top, rename it, and undo a delete. Both apps share one black-and-white look (plots and diagrams included), with
+to the top, rename it, and undo a delete. All three apps share one black-and-white look (plots and diagrams included), with
 hover and press states on every control and an optional soft click sound (the speaker button in the top bar).
 
 ```bash
@@ -250,9 +252,28 @@ uv run harness general --adapter mock   # the whole app on scripted turns: no mo
 
 Every turn is one tool-less call on whichever harness `learner.toml` names. The `[general]` section sets the models:
 **Opus at high effort** (the frontier tier, the Claude Code CLI's default model) for the plan and the teaching, **Sonnet
-at high effort** (the mid tier) for the interview turn, which only writes questions. Sessions are JSON under `work/general/`. The top bar switches
-between the two apps. Details, the API and the merge rules are in [harness/general/](harness/general/README.md) and its
+at high effort** (the mid tier) for the interview turn, which only writes questions. Sessions are JSON under `data/general/` (kept, unlike the `work/` cache). The top bar switches
+between the three apps. Details, the API and the merge rules are in [harness/general/](harness/general/README.md) and its
 [DESIGN.md](harness/general/DESIGN.md).
+
+## Learner Projects: a board for your research projects
+
+A whiteboard of kanban columns, **one column per project**. Each column carries the project's name, its venue, and links
+(Overleaf, GitHub, anything else) at the top, then the action items that get it submitted: a to-do list where every item can
+name who is on it (you or a collaborator) and a date. Beside each list runs a quiet vertical line from the project's start to
+its deadline. It fills with ink as the days pass, with the stages (abstract, supplementary, rebuttal) and each item's date marked
+on it, so one glance shows how close the deadline is. A thin horizon strip above the board puts every project's deadline on one
+axis. Same black-and-white look as the other two apps; no model calls.
+
+```bash
+uv run harness projects                 # http://127.0.0.1:8768/, localhost only
+#   http://127.0.0.1:8768/?demo=1       # a sample board in memory, nothing saved
+```
+
+The board is one JSON file under `data/projects/` (kept, unlike the `work/` cache), written atomically with a dated backup
+each day and an Undo for deletes. The Export menu gives a Markdown checklist, an iCalendar file (deadlines, stages and open
+items with dates) and the JSON backup. Details and the API are in [harness/projects/](harness/projects/README.md) and its
+[DESIGN.md](harness/projects/DESIGN.md).
 
 ## Running on other harnesses
 

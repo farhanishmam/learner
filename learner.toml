@@ -19,12 +19,15 @@ interview_tier = "mid"     # the first turn only writes the interview questions
 interview_effort = "high"
 timeout_s = 900
 port = 8766
-research_url = "http://127.0.0.1:8765/"   # where the app switcher's "Research" points (`harness serve`'s default port)
+research_url = "http://127.0.0.1:8767/"   # where the app switchers' "Research" points (8765, `harness serve`'s default, is taken here)
 history_chars = 16000      # the condensed conversation each tutor prompt carries
 parallel = 2               # tutor turns running at once (across sessions)
 cwd = ""                   # where the calls run; "" = <tmp>/learner-general, outside this repo (no CLAUDE.md / AGENTS.md)
 claude_args = ["--strict-mcp-config", "--disable-slash-commands"]   # claude profile only: appended to its extra_args
 system_prompt = "replace"  # claude profile only: the tutor's role prompt replaces Claude Code's ("append" = on top of it)
+
+[projects]                 # Learner Projects, the research project board (`uv run harness projects`, harness/projects/); no model calls
+port = 8768
 
 # ------------------------------------------------------------------ Claude Code, headless (verified against 2.1.251)
 [profiles.claude]

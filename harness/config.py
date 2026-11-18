@@ -28,6 +28,9 @@ Claude Code profile that reproduces what the frozen workflows did (a call withou
                                                      #   the repo, so no CLAUDE.md / AGENTS.md reaches the tutor)
     claude_args = ["--strict-mcp-config", "--disable-slash-commands"]   # appended to a `claude` profile's extra_args
     system_prompt = "replace"                        # claude: the role prompt replaces Claude Code's own ("append" = on top)
+
+    [projects]                 # Learner Projects, the research project board (harness/projects/, `harness projects`)
+    port = 8768                                      # no model calls: this app has no adapter
 """
 from __future__ import annotations
 
@@ -58,6 +61,9 @@ GENERAL_DEFAULTS: dict = {"tier": "frontier", "effort": "high", "interview_tier"
                           "research_url": "http://127.0.0.1:8765/", "cwd": "",
                           "claude_args": ["--strict-mcp-config", "--disable-slash-commands"], "system_prompt": "replace"}
 
+# `[projects]` — Learner Projects (harness/projects/): a kanban board of research projects, no model calls.
+PROJECTS_DEFAULTS: dict = {"port": 8768}
+
 
 @dataclass(frozen=True)
 class Profile:
@@ -87,6 +93,7 @@ class Config:
     path: Path | None
     ask: dict = field(default_factory=lambda: dict(ASK_DEFAULTS))
     general: dict = field(default_factory=lambda: dict(GENERAL_DEFAULTS))
+    projects: dict = field(default_factory=lambda: dict(PROJECTS_DEFAULTS))
 
     def profile(self, name: str | None = None) -> Profile:
         name = name or self.adapter
@@ -112,6 +119,23 @@ def load(path: Path | str | None = None) -> Config:
     profiles = {n: _profile(n, r) for n, r in merged.items()}
     ask = {**ASK_DEFAULTS, **{k: v for k, v in dict(data.get("ask", {})).items() if k in ASK_DEFAULTS}}
     general = {**GENERAL_DEFAULTS, **{k: v for k, v in dict(data.get("general", {})).items() if k in GENERAL_DEFAULTS}}
+    projects = {**PROJECTS_DEFAULTS, **{k: v for k, v in dict(data.get("projects", {})).items() if k in PROJECTS_DEFAULTS}}
     return Config(adapter=os.environ.get("LEARNER_ADAPTER") or str(a.get("name", "claude")),
                   concurrency=int(a.get("concurrency", 6)), timeout_s=int(a.get("timeout_s", 3600)),
-                  profiles=profiles, path=p if p.exists() else None, ask=ask, general=general)
+                  profiles=profiles, path=p if p.exists() else None, ask=ask, general=general, projects=projects)
+
+
+def app_urls(cfg: Config | None = None, *, projects: str | None = None) -> dict[str, str]:
+    """Where the three apps live, for the app switchers: {research, general, projects}. `projects` is the asking server's own
+    URL when it knows it (a port picked on the command line wins over learner.toml). Never raises: a missing or broken
+    learner.toml falls back to the defaults."""
+    if cfg is None:
+        try:
+            cfg = load()
+        except Exception:  # noqa: BLE001 — a switcher link must not take a page down
+            cfg = None
+    gen = dict(getattr(cfg, "general", None) or GENERAL_DEFAULTS)
+    proj = dict(getattr(cfg, "projects", None) or PROJECTS_DEFAULTS)
+    return {"research": str(gen.get("research_url") or GENERAL_DEFAULTS["research_url"]),
+            "general": f"http://127.0.0.1:{gen.get('port') or GENERAL_DEFAULTS['port']}/",
+            "projects": projects or f"http://127.0.0.1:{proj.get('port') or PROJECTS_DEFAULTS['port']}/"}

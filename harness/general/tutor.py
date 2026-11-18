@@ -1,7 +1,7 @@
 """One tutor turn of Learner General: learner side effects -> prompt -> one schema-validated call -> merge -> save.
 
-    Tutor(cfg, work)            one per server (like ask.Asker): the adapter learner.toml names, a semaphore of
-                                `[general] parallel` turns, the store (work/general/sessions/<id>/session.json)
+    Tutor(cfg, data)            one per server (like ask.Asker): the adapter learner.toml names, a semaphore of
+                                `[general] parallel` turns, the store (data/general/sessions/<id>/session.json)
     create(topic) / send(id, payload) / stop(id) / delete(id) / get(id) / list()
 
 A turn never blocks a request: `send` appends the learner's turn, applies its deterministic side effects (interview
@@ -1024,9 +1024,9 @@ def make_adapter(cfg: cfgmod.Config, name: str | None = None):
 class Tutor:
     """One per server: the adapter, the store, the semaphore; every turn runs on its own background thread."""
 
-    def __init__(self, cfg: cfgmod.Config, work: Path | str, *, adapter_name: str | None = None, adapter=None, cwd: Path | None = None, log: bool = True):
+    def __init__(self, cfg: cfgmod.Config, data: Path | str, *, adapter_name: str | None = None, adapter=None, cwd: Path | None = None, log: bool = True):
         self.cfg, self.opts = cfg, {**cfgmod.GENERAL_DEFAULTS, **dict(cfg.general)}
-        self.store = Store(Path(work) / "general")
+        self.store = Store(Path(data) / "general")
         self.adapter = adapter or make_adapter(cfg, adapter_name)
         self.rcfg = replace(cfg, timeout_s=int(self.opts["timeout_s"]))
         self.cwd = Path(cwd) if cwd else neutral_cwd(self.opts)

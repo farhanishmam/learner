@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- The board talks only to this server; links open elsewhere but nothing is loaded from another host. -->
+<meta http-equiv="Content-Security-Policy" content="img-src 'self' data:; connect-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="description" content="Learner Projects: your research projects on one board, with deadlines, action items and a timeline beside each list.">
+<title>Learner Projects</title>
+<!-- Relative paths that work served (/ and /index.html both resolve them to /assets/ and /static/) and opened from disk
+     (harness/projects/static/ -> harness/assets/), so a page opened as a file still styles itself and explains that it
+     needs its server. -->
+<link rel="stylesheet" href="../../assets/style.css">
+<link rel="stylesheet" href="../static/projects.css">
+<script>try{var t=localStorage.getItem('learner-theme');if(t==='dark')document.documentElement.dataset.theme='dark';}catch(e){}</script>
+</head>
+<body class="pj">
+<a class="skip-link" href="#board">Skip to the board</a>
+
+<header class="topbar pj-top" id="topbar">
+  <div class="top-left">
+    <a class="brand" href="./" id="brand-link">Learner</a>
+    <nav class="app-switch" aria-label="Learner apps">
+      <a href="#" data-app="research">Research</a>
+      <a href="#" data-app="general">General</a>
+      <a href="./" aria-current="page" title="Learner Projects: your research projects on one board">Projects</a>
+    </nav>
+  </div>
+
+  <div class="pj-top-right">
+    <button class="btn new-btn" type="button" id="new-project" aria-label="New project" title="New project (P)">
+      <svg viewBox="0 0 20 20" width="13" height="13" aria-hidden="true" focusable="false"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span class="lbl">New project</span>
+    </button>
+    <button class="btn" type="button" id="export-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Export the board" title="Export the board">
+      <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><path d="M10 3.5v9M6 8.5l4 4 4-4M4 15.5h12" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="lbl">Export</span>
+    </button>
+    <button class="btn icon-btn" type="button" id="people-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="You and your collaborators" title="You and your collaborators">
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="7.6" cy="7.2" r="2.7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.8 16.2c.6-2.9 2.5-4.4 4.8-4.4s4.2 1.5 4.8 4.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12.6 4.8a2.4 2.4 0 1 1 0 4.6M14.4 11.9c1.5.4 2.5 1.7 2.9 3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </button>
+    <button class="btn icon-btn sound-btn" type="button" data-action="sound" aria-pressed="true" aria-label="Sound effects" title="Sound effects on (click to mute)"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 7.5h2.8L10 4.5v11l-3.7-3H3.5z" fill="currentColor"/><path class="snd-on" d="M12.8 7.2a4 4 0 0 1 0 5.6M14.9 5.1a7 7 0 0 1 0 9.8" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/><path class="snd-off" d="M13 7.5l4.5 5M17.5 7.5l-4.5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+    <button class="btn icon-btn" type="button" data-action="theme" aria-label="Toggle dark mode" title="Toggle dark mode">◐</button>
+  </div>
+</header>
+
+<main class="pj-main" id="main">
+  <section class="pj-header" aria-labelledby="pj-title">
+    <div class="pj-title-block">
+      <h1 class="pj-h1" id="pj-title">Projects</h1>
+      <p class="pj-summary" id="summary"></p>
+      <span class="pj-demo-pill" id="demo-pill" hidden>Demo — changes are not saved</span>
+    </div>
+    <div class="pj-toolbar" id="toolbar" hidden>
+      <label class="pj-search" for="search">
+        <svg class="pj-search-ic" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="8.8" cy="8.8" r="5.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12.7 12.7l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span class="sr-only">Search items and projects</span>
+        <input type="search" id="search" placeholder="Search items and projects" autocomplete="off" spellcheck="false" maxlength="120">
+        <kbd class="pj-search-key" aria-hidden="true">/</kbd>
+      </label>
+      <div class="pj-seg" id="people-filter" role="group" aria-label="Show items for"></div>
+      <label class="switch pj-hide">
+        <input type="checkbox" id="hide-done">
+        <span class="track" aria-hidden="true"><span class="knob"></span></span>
+        <span class="lbl">Hide done</span>
+      </label>
+      <button class="btn pj-arch" type="button" id="archived-btn" aria-pressed="false" hidden>Archived</button>
+    </div>
+  </section>
+
+  <div class="pj-horizon" id="horizon" aria-hidden="true" hidden></div>
+
+  <div class="pj-wb" id="wb">
+    <div class="pj-board" id="board" tabindex="-1" aria-label="Project board"></div>
+    <div class="pj-state" id="board-state" hidden></div>
+  </div>
+</main>
+
+<p class="sr-only" id="pj-item-help">Space or X ticks it off, Enter edits, A assigns, D sets a date, M opens more actions, Delete removes. The up and down arrows go to the next item; Alt with the arrow keys moves it.</p>
+<p class="sr-only" id="pj-name-help">Enter renames the project. Alt with the left or right arrow moves the column.</p>
+<div class="sr-only" id="live" aria-live="polite" aria-atomic="true"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="../../assets/app.js"></script>
+<script src="../static/projects.js"></script>
+</body>
+</html>

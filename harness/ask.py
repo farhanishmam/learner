@@ -13,8 +13,10 @@ The prompt is grounded in the page, deterministically and without tool calls, so
 - the passage the reader highlighted, sent by the browser (the paragraph and its neighbours, capped);
 - when the page's page.json can be found under work/ — the concept card / section / exercise the passage sits in
   (`anchor` is the id of the enclosing block) and the page's glossary entry for the term.
-Nothing is written to the page; the transcript lives in the reader's browser. Every question is journaled to
-work/ask/journal.jsonl (adapter, model, tokens, cost, ms) like any other agent call.
+Nothing is written to the page; the panel's transcript lives in the reader's browser (localStorage). The server keeps its
+own copy: every question is journaled to data/ask/journal.jsonl — the question, the highlighted text, the heading and
+block it sat in, the answer in full (or the error), plus adapter, model, tokens, cost, ms. data/ is kept data, not the
+work/ cache; `harness serve` first moves a journal left at work/ask/journal.jsonl over (`migrate_journal`).
 """
 from __future__ import annotations
 
@@ -199,8 +201,9 @@ def answer_html(markdown: str) -> str:
 class Asker:
     """One per server: the adapter learner.toml names, a small concurrency cap, and the journal."""
 
-    def __init__(self, cfg: cfgmod.Config, out: Path, work: Path, *, adapter_name: str | None = None, adapter=None, root: Path = Path("."), parallel: int = 2):
-        self.cfg, self.out, self.work, self.root = cfg, Path(out), Path(work), Path(root)
+    def __init__(self, cfg: cfgmod.Config, out: Path, work: Path, *, data: Path = Path("data"), adapter_name: str | None = None, adapter=None,
+                 root: Path = Path("."), parallel: int = 2):
+        self.cfg, self.out, self.work, self.data, self.root = cfg, Path(out), Path(work), Path(data), Path(root)
         self.adapter = adapter or adapters.make(adapter_name, cfg)
         self.opts = dict(cfg.ask)
         self.sem = threading.BoundedSemaphore(max(1, parallel))
@@ -240,7 +243,9 @@ class Asker:
         ms = int((time.time() - t0) * 1000)
         text = (res.text or "").strip()
         ok = bool(res.ok and text)
-        rec = {"kind": "ask", "ts": round(time.time(), 3), "page": req["page"], "term": req["term"], "question_chars": len(req["question"]),
+        rec = {"kind": "ask", "ts": round(time.time(), 3), "page": req["page"], "title": req["title"], "heading": req["heading"],
+               "anchor": req["anchor"], "term": req["term"], "question": req["question"], "context": req["context"],
+               "answer": text if ok else None, "question_chars": len(req["question"]),
                "prompt_chars": len(prompt), "adapter": self.adapter.name, "model": self.adapter.profile.model_for(tier) or "(default)",
                "tier": tier, "effort": effort, "ok": ok, "ms": ms, "tokens_in": res.tokens_in, "tokens_out": res.tokens_out, "cost_usd": res.cost_usd,
                "error": None if ok else (res.error or "the model returned nothing"),
@@ -256,12 +261,30 @@ class Asker:
 
     def _journal(self, rec: dict) -> None:
         try:
-            d = self.work / "ask"
+            d = self.data / "ask"
             d.mkdir(parents=True, exist_ok=True)
             with (d / "journal.jsonl").open("a", encoding="utf-8") as f:
                 f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
         except OSError:
             pass
+
+
+def migrate_journal(work: Path, data: Path) -> int:
+    """Move a journal left at work/ask/journal.jsonl (where it lived before data/) to data/ask/journal.jsonl, appending
+    when the new one exists already. The number of lines moved."""
+    old, new = Path(work) / "ask" / "journal.jsonl", Path(data) / "ask" / "journal.jsonl"
+    if not old.is_file() or (new.exists() and old.resolve() == new.resolve()):
+        return 0
+    text = old.read_text(encoding="utf-8")
+    new.parent.mkdir(parents=True, exist_ok=True)
+    with new.open("a", encoding="utf-8") as f:
+        f.write(text if not text or text.endswith("\n") else text + "\n")
+    old.unlink()
+    try:
+        old.parent.rmdir()
+    except OSError:
+        pass
+    return len(text.splitlines())
 
 
 class AskFailed(RuntimeError):

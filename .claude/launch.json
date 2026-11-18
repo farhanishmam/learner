@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "learner-research",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "harness", "serve", "--port", "8767", "--no-open"],
+      "port": 8767
+    },
+    {
+      "name": "learner-general",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "harness", "general", "--no-open"],
+      "port": 8766
+    },
+    {
+      "name": "learner-projects",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "harness", "projects", "--no-open"],
+      "port": 8768
+    }
+  ]
+}

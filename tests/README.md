@@ -15,5 +15,6 @@ the two prompt-parity tests need Node (they are skipped without it).
 | `test_export.py` | The single-file export and the deck's Anki / CSV files. |
 | `test_serve.py`, `test_ask.py` | The block catalogue and render-time visibility; the upload API; highlight-and-ask grounding and the HTTP round trip. |
 | `test_general.py` | Learner General with the `mock` adapter: the store, the turn merge guards, the API (status codes, Host / Origin / Content-Type), stop and re-send, the scripted Bayes session end to end. |
+| `test_projects.py` | Learner Projects: id and field validation, the board store (atomic writes, daily backups, corruption vs. a failed read, trash and restore, two processes on one folder), the exports (Markdown escaping, iCalendar times across DST), the HTTP guards and limits, `config.app_urls`, the `harness projects` command, the app switcher, the demo board, and the front end's pure functions in Chromium. |
 | `test_batch.py` | The batch runner: one `harness study` per document, skipping pages that exist. |
 | `conftest.py` | Synthetic chunk lists shaped like the real ingests, and the mock runner. |

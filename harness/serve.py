@@ -16,7 +16,8 @@ Serves `output/` (what every render writes) at http://127.0.0.1:8765 and adds a 
 Jobs run `harness study` as a subprocess exactly as a shell would (one at a time — each run already fans out to
 `concurrency` agent processes), and the log the panel shows is that process's stdout + stderr. The only model calls made
 from this process are the page questions (`/api/ask`, at most two at a time).
-State: work/uploads/<id>.pdf (+ .json), work/jobs/<id>/{job.json,log.txt}, work/ask/journal.jsonl. Localhost only, no auth — do not expose it.
+State: work/uploads/<id>.pdf (+ .json), work/jobs/<id>/{job.json,log.txt} (cache); data/ask/journal.jsonl (kept: every question and
+answer). Localhost only, no auth — do not expose it.
 """
 from __future__ import annotations
 
@@ -531,7 +532,7 @@ class _Server(ThreadingHTTPServer):
 
 
 def build(host: str, port: int, out: Path, work: Path, argv_prefix: list[str] | None = None, root: Path = Path("."),
-          ask_adapter=None) -> tuple[ThreadingHTTPServer, JobStore]:
+          ask_adapter=None, data: Path = Path("data")) -> tuple[ThreadingHTTPServer, JobStore]:
     """Everything `serve` needs, unstarted — the tests bind port 0 and drive it from a thread (and hand in a stub adapter
     for the questions instead of the one learner.toml names)."""
     from . import config as cfgmod
@@ -542,7 +543,7 @@ def build(host: str, port: int, out: Path, work: Path, argv_prefix: list[str] | 
     store = JobStore(Path(work) / "jobs", Path(out), Path(work), argv_prefix)
     uploads = Uploads(Path(work) / "uploads")
     try:
-        asker = Asker(cfg, Path(out), Path(work), adapter=ask_adapter, root=root)
+        asker = Asker(cfg, Path(out), Path(work), data=Path(data), adapter=ask_adapter, root=root)
     except KeyError as e:                                   # learner.toml names a profile that does not exist: the site still serves
         print(f"[serve] questions disabled: {e}", file=sys.stderr)
         asker = None
@@ -552,9 +553,13 @@ def build(host: str, port: int, out: Path, work: Path, argv_prefix: list[str] | 
     return httpd, store
 
 
-def serve(host: str = "127.0.0.1", port: int = 8765, out: Path = Path("output"), work: Path = Path("work"), open_browser: bool = True) -> int:
+def serve(host: str = "127.0.0.1", port: int = 8765, out: Path = Path("output"), work: Path = Path("work"), open_browser: bool = True,
+          data: Path = Path("data")) -> int:
+    from .ask import migrate_journal
+    if n := migrate_journal(Path(work), Path(data)):
+        print(f"[serve] moved {n} highlight-and-ask journal line(s) from {Path(work) / 'ask'}/ to {Path(data) / 'ask'}/", flush=True)
     try:
-        httpd, store = build(host, port, out, work)
+        httpd, store = build(host, port, out, work, data=data)
     except OSError as e:
         print(f"[serve] cannot listen on {host}:{port}: {e}   (try --port)", file=sys.stderr)
         return 1

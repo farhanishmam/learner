@@ -33,7 +33,7 @@ start ──► interview ──► plan ──► teach: chunk 1 ─► check �
 
 ## Layout
 
-- **Top bar** — the existing `.topbar`: brand **LEARNER**, an app switcher (*Research* · *General*, General
+- **Top bar** — the existing `.topbar`: brand **LEARNER**, an app switcher (*Research* · *General* · *Projects*, General
   active), then *New topic*, **Save** (while a session is open), the panel toggle and the theme toggle (◐).
 - **Save** — a menu button (`aria-haspopup="menu"`; Enter / Space / ↓ open it on the first item, ↑ on the last, arrows /
   Home / End move, Esc closes and returns focus to the button, Tab or a click outside closes it): *Download the lesson
@@ -121,14 +121,14 @@ with no ASCII letters or digits names both files after the session id.
 ## The API the front end talks to (live mode)
 
 ```
-GET  /api/health                         {ok, app, adapter, model, tier, effort, demo_only, reason?, catalog:[tools], groups:[...], research_url}
+GET  /api/health                         {ok, app, adapter, model, tier, effort, demo_only, reason?, catalog:[tools], groups:[...], research_url, projects_url}
 GET  /api/sessions                       {sessions:[{id, title, stage, done, total, updated}]}     newest first
 POST /api/sessions        {topic}        -> 201 {session}        the tutor's first turn starts at once (session.pending)
 GET  /api/sessions/<id>                  -> {session}            the whole rendered session (view.render_session)
 POST /api/sessions/<id>/messages  {text} | {answers:{qid: value}, text}   -> {session}   the learner's turn is
                                          appended and the tutor's reply starts (session.pending)
 POST /api/sessions/<id>/stop             -> {session}            abandon the pending turn
-POST /api/sessions/<id>/delete           -> {ok}                 the folder moves to work/general/trash/
+POST /api/sessions/<id>/delete           -> {ok}                 the folder moves to data/general/trash/
 POST /api/sessions/<id>/restore          -> {ok, sessions}       the latest trashed copy comes back; 409 if the id is live again;
                                          a turn deleted mid-call comes back stopped (error, not pending)
 POST /api/sessions/<id>/pin   {pinned}   -> {ok, sessions}       `pinned` must be a boolean
@@ -159,7 +159,7 @@ Two more rules the client relies on:
   question ids (`goal`, `level`, `time`, `tools`) updates `session.profile`, and the tutor acknowledges it. The Notes
   tab's "Tell my tutor" sends exactly that. There is no separate profile endpoint.
 
-`/api/health` carries `research_url` (where Learner Research runs, from `learner.toml [general]`), `tier` / `effort` (the
+`/api/health` carries `research_url` (where Learner Research runs, from `learner.toml [general]`) and `projects_url` (where Learner Projects runs, `config.app_urls()`; both are the switcher's hrefs, and the demo and a saved copy have neither), `tier` / `effort` (the
 teaching pair), and `demo_only: true` with a `reason` when the configured adapter cannot run here (not installed, or
 `learner.toml` names a profile that does not exist, in which case there is no tutor at all and `POST`s answer 503). The start
 screen then explains why and links to `?demo=1`.
@@ -168,7 +168,7 @@ screen then explains why and links to `?demo=1`.
 
 ```
 server.py     the HTTP server: static files + the API above; one Tutor per server (`harness general`, port from [general])
-store.py      sessions on disk: work/general/sessions/<id>/session.json (atomic writes), list, load, delete (→ work/general/trash/
+store.py      sessions on disk: data/general/sessions/<id>/session.json (atomic writes), list, load, delete (→ data/general/trash/
               <id>-<unix seconds>, an `x` per collision), restore (the latest copy), title validation; ids are
               `<topic slug>-<6 hex>`, checked by a strict regex before they reach a path
 exports.py    the Save menu's files: the lesson as one offline HTML file, study notes as Markdown
@@ -200,7 +200,8 @@ list's *Pinned* group; `renamed` marks a learner-chosen `title`, which the first
 changes `updated`, so the list order stays newest activity first). On disk `pending` is `{turn, started, kind, phases}`;
 the browser gets `{started, phase}`. `GET` returns
 `view.render_session(session)` plus `done` / `total` (chunks). The tutor's call journal goes to
-`work/general/sessions/<id>/run/journal.jsonl` (the runtime's journal, so cost and model per turn are on disk).
+`data/general/sessions/<id>/run/journal.jsonl` (the runtime's journal, so cost and model per turn are on disk). `data/` is
+kept data, never the regenerable `work/` cache; `harness general` moves sessions left in `work/general/` over at start.
 
 **One turn** (`POST /messages`, or the first turn after `POST /api/sessions`):
 

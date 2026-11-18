@@ -163,7 +163,7 @@ def server(tmp_path: Path):
     out, work = tmp_path / "out", tmp_path / "work"
     (out / "paper" / "x").mkdir(parents=True)
     (out / "paper" / "x" / "index.html").write_text("<html>a page</html>")
-    httpd, store = serve.build("127.0.0.1", 0, out, work, argv_prefix=[sys.executable, "-c", FAKE_STUDY], root=tmp_path)
+    httpd, store = serve.build("127.0.0.1", 0, out, work, argv_prefix=[sys.executable, "-c", FAKE_STUDY], root=tmp_path, data=tmp_path / "data")
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"

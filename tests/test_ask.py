@@ -112,8 +112,9 @@ def test_answer_html_renders_maths_and_escapes_raw_html():
 
 def test_asker_calls_the_adapter_with_the_role_and_journals(tmp_path: Path):
     work, out = _pages(tmp_path)
+    data = tmp_path / "data"
     stub = StubAdapter()
-    a = ask.Asker(config.load(), out, work, adapter=stub, root=tmp_path)
+    a = ask.Asker(config.load(), out, work, data=data, adapter=stub, root=tmp_path)
     assert a.describe() == {"adapter": "stub", "tier": "mid", "effort": "low", "model": "stub-mid"}
     r = a.ask({"page": "/paper/fixture-paper/index.html", "term": "multi-head attention", "question": "what is it?", "anchor": "concept-multi-head-attention"})
     assert r["answer"].startswith("**Attention**") and "katex-src" in r["answer_html"] and "&lt;b&gt;" in r["answer_html"]
@@ -121,12 +122,30 @@ def test_asker_calls_the_adapter_with_the_role_and_journals(tmp_path: Path):
     req = stub.requests[-1]
     assert req.role == "asker" and req.capabilities == frozenset() and req.schema is None and req.tier == "mid" and req.effort == "low"
     assert "You are the **asker**" in req.system and req.label == "ask:fixture-paper" and req.timeout_s == 240
-    line = json.loads((work / "ask" / "journal.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert not (work / "ask").exists()                                  # kept data, never the work/ cache
+    line = json.loads((data / "ask" / "journal.jsonl").read_text(encoding="utf-8").splitlines()[-1])
     assert line["kind"] == "ask" and line["ok"] and line["tokens_in"] == 120 and line["grounded"]["unit"]
+    assert line["question"] == "what is it?" and line["term"] == "multi-head attention" and line["anchor"] == "concept-multi-head-attention"
+    assert line["answer"] == r["answer"]                                # the conversation itself is on disk, not only its cost
     with pytest.raises(ask.AskFailed, match="configured failure"):
-        ask.Asker(config.load(), out, work, adapter=StubAdapter(fail=True), root=tmp_path).ask({"question": "q"})
+        ask.Asker(config.load(), out, work, data=data, adapter=StubAdapter(fail=True), root=tmp_path).ask({"question": "why?"})
+    failed = json.loads((data / "ask" / "journal.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert failed["question"] == "why?" and failed["answer"] is None and "configured failure" in failed["error"]
     with pytest.raises(ask.AdapterUnavailable, match="not installed"):
-        ask.Asker(config.load(), out, work, adapter=StubAdapter(unavailable=True), root=tmp_path).ask({"question": "q"})
+        ask.Asker(config.load(), out, work, data=data, adapter=StubAdapter(unavailable=True), root=tmp_path).ask({"question": "q"})
+
+
+def test_migrate_journal_moves_the_old_work_journal_to_data(tmp_path: Path):
+    work, data = tmp_path / "work", tmp_path / "data"
+    assert ask.migrate_journal(work, data) == 0                         # nothing to move
+    (work / "ask").mkdir(parents=True)
+    (work / "ask" / "journal.jsonl").write_text('{"kind": "ask", "n": 1}\n{"kind": "ask", "n": 2}', encoding="utf-8")
+    (data / "ask").mkdir(parents=True)
+    (data / "ask" / "journal.jsonl").write_text('{"kind": "ask", "n": 0}\n', encoding="utf-8")
+    assert ask.migrate_journal(work, data) == 2
+    lines = [json.loads(l)["n"] for l in (data / "ask" / "journal.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert lines == [0, 1, 2] and not (work / "ask").exists()
+    assert ask.migrate_journal(work, data) == 0                         # a second start moves nothing
 
 
 # --------------------------------------------------------------------------- the HTTP round trip
@@ -143,7 +162,8 @@ def _call(base: str, path: str, method: str = "GET", data: bytes | None = None):
 def server(tmp_path: Path):
     work, out = _pages(tmp_path)
     stub = StubAdapter()
-    httpd, store = serve.build("127.0.0.1", 0, out, work, argv_prefix=[sys.executable, "-c", "pass"], root=tmp_path, ask_adapter=stub)
+    httpd, store = serve.build("127.0.0.1", 0, out, work, argv_prefix=[sys.executable, "-c", "pass"], root=tmp_path, ask_adapter=stub,
+                               data=tmp_path / "data")
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}", stub
     store.shutdown()
@@ -151,7 +171,7 @@ def server(tmp_path: Path):
     httpd.server_close()
 
 
-def test_api_ask_round_trip(server):
+def test_api_ask_round_trip(server, tmp_path: Path):
     base, stub = server
     status, health = _call(base, "/api/health")
     assert status == 200 and health["ask"] == {"adapter": "stub", "tier": "mid", "effort": "low", "model": "stub-mid"}
@@ -163,6 +183,8 @@ def test_api_ask_round_trip(server):
     prompt = stub.requests[-1].prompt
     assert 'chapter 2 "Linear Algebra" of the book "Mathematics for Machine Learning"' in prompt and "## The section this passage belongs to" in prompt
     assert "**Inverse** — $A^{-1}$" in prompt
+    line = json.loads((tmp_path / "data" / "ask" / "journal.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert (line["question"], line["heading"], line["context"], line["answer"]) == (body["question"], body["heading"], body["context"], r["answer"])
     status, err = _call(base, "/api/ask", "POST", json.dumps({"term": "x"}).encode())
     assert status == 400 and "question" in err["error"]
     stub.fail = True

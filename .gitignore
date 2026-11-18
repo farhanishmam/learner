@@ -1,5 +1,8 @@
 # harness cache (regenerable)
 work/
+# your saved conversations: Learner General sessions + the highlight-and-ask journal (NOT a cache — personal, so not
+# committed; back this folder up)
+data/
 # knowledge graph (regenerable: `graphify update .`)
 graphify-out/
 # python

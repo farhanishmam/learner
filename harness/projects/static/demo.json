@@ -1,0 +1,113 @@
+{
+  "anchor": "2026-11-16",
+  "version": 1,
+  "rev": 1,
+  "me": "",
+  "people": ["Rahim", "Dr. Lee", "Mitra", "Nadia"],
+  "projects": [
+    {
+      "id": "p-0c1a2b3d",
+      "name": "Sparse attention for long video",
+      "venue": "CVPR 2027",
+      "links": [
+        {"label": "Overleaf", "url": "https://www.overleaf.com/project/000000000000000000demo"},
+        {"label": "GitHub", "url": "https://github.com/example/sparse-video-attention"},
+        {"label": "W&B", "url": "https://wandb.ai/example/sparse-video"}
+      ],
+      "deadline": {"label": "Paper submission", "date": "2026-11-21", "time": "23:59", "tz": "AoE"},
+      "stages": [
+        {"id": "s-1a000001", "label": "Abstract", "date": "2026-11-14"},
+        {"id": "s-1a000002", "label": "Supplementary", "date": "2026-11-28"}
+      ],
+      "start": "2026-09-01",
+      "archived": false,
+      "created": 1788220800.0,
+      "updated": 1794787200.0,
+      "tasks": [
+        {"id": "t-1a000001", "text": "Proofread the abstract and the introduction", "done": false, "done_at": null, "assignee": "me", "due": "2026-11-16", "note": "", "created": 1794700800.0},
+        {"id": "t-1a000002", "text": "Fix the FLOPs numbers in Table 3", "done": false, "done_at": null, "assignee": "Rahim", "due": "2026-11-15", "note": "The sparse rows still count the dense attention mask.", "created": 1794528000.0},
+        {"id": "t-1a000003", "text": "Rewrite the method section around the sparse router", "done": false, "done_at": null, "assignee": "me", "due": "2026-11-17", "note": "", "created": 1794441600.0},
+        {"id": "t-1a000004", "text": "Run the ablations on K400: router depth and top-k", "done": false, "done_at": null, "assignee": "me", "due": "2026-11-18", "note": "Use the 8-GPU node; the 4-GPU runs go out of memory at k = 64.", "created": 1794355200.0},
+        {"id": "t-1a000005", "text": "Related work: token merging and state-space video models", "done": false, "done_at": null, "assignee": "Dr. Lee", "due": "2026-11-19", "note": "", "created": 1794355200.0},
+        {"id": "t-1a000006", "text": "Re-render Figure 2 at print resolution", "done": false, "done_at": null, "assignee": "Mitra", "due": "2026-11-20", "note": "", "created": 1794268800.0},
+        {"id": "t-1a000007", "text": "Freeze the code release for the supplementary", "done": false, "done_at": null, "assignee": "Rahim", "due": "2026-11-27", "note": "", "created": 1794268800.0},
+        {"id": "t-1a000008", "text": "Check that the GitHub link is anonymised", "done": false, "done_at": null, "assignee": "", "due": null, "note": "", "created": 1794700800.0},
+        {"id": "t-1a000009", "text": "Submit the abstract on OpenReview", "done": true, "done_at": 1794614400.0, "assignee": "me", "due": "2026-11-14", "note": "", "created": 1793923200.0},
+        {"id": "t-1a00000a", "text": "Baseline: TimeSformer on K400", "done": true, "done_at": 1793232000.0, "assignee": "Rahim", "due": "2026-11-06", "note": "", "created": 1791936000.0},
+        {"id": "t-1a00000b", "text": "Set up the shared Overleaf and the bibliography", "done": true, "done_at": 1789689600.0, "assignee": "me", "due": null, "note": "", "created": 1788307200.0},
+        {"id": "t-1a00000c", "text": "Ask Dr. Lee for a final read", "done": false, "done_at": null, "assignee": "me", "due": "2026-11-20", "note": "She is travelling from the 19th: send the draft by the evening of the 18th.", "created": 1794700800.0}
+      ]
+    },
+    {
+      "id": "p-0c1a2b3e",
+      "name": "Calibrated uncertainty for retrieval-augmented QA",
+      "venue": "ACL 2027",
+      "links": [
+        {"label": "Overleaf", "url": "https://www.overleaf.com/project/000000000000000000rag0"},
+        {"label": "GitHub", "url": "https://github.com/example/calibrated-rag"},
+        {"label": "Notion", "url": "https://www.notion.so/example/calibrated-rag-notes"}
+      ],
+      "deadline": {"label": "ARR submission", "date": "2026-12-29", "time": "12:00", "tz": "UTC"},
+      "stages": [
+        {"id": "s-2b000001", "label": "Draft to advisor", "date": "2026-12-07"},
+        {"id": "s-2b000002", "label": "Internal review", "date": "2026-12-15"}
+      ],
+      "start": "2026-10-19",
+      "archived": false,
+      "created": 1792368000.0,
+      "updated": 1794700800.0,
+      "tasks": [
+        {"id": "t-2b000001", "text": "Write the calibration metrics section (ECE, selective accuracy)", "done": false, "done_at": null, "assignee": "me", "due": "2026-11-24", "note": "", "created": 1794355200.0},
+        {"id": "t-2b000002", "text": "Run the retrieval-noise sweep on NQ and TriviaQA", "done": false, "done_at": null, "assignee": "Nadia", "due": "2026-11-30", "note": "", "created": 1794355200.0},
+        {"id": "t-2b000003", "text": "Collect the conformal prediction baselines", "done": false, "done_at": null, "assignee": "Mitra", "due": "2026-12-02", "note": "", "created": 1794441600.0},
+        {"id": "t-2b000004", "text": "Set up the human evaluation form", "done": false, "done_at": null, "assignee": "Nadia", "due": "2026-12-04", "note": "", "created": 1794441600.0},
+        {"id": "t-2b000005", "text": "Draft the introduction", "done": false, "done_at": null, "assignee": "me", "due": "2026-12-05", "note": "", "created": 1794528000.0},
+        {"id": "t-2b000006", "text": "Pick the second LLM backbone", "done": false, "done_at": null, "assignee": "Dr. Lee", "due": null, "note": "Check the licence allows releasing the calibrated outputs.", "created": 1794528000.0},
+        {"id": "t-2b000007", "text": "Reproduce the Atlas RAG baseline", "done": true, "done_at": 1793836800.0, "assignee": "Nadia", "due": "2026-11-06", "note": "", "created": 1792540800.0},
+        {"id": "t-2b000008", "text": "Literature review: verbalised confidence", "done": true, "done_at": 1793404800.0, "assignee": "me", "due": null, "note": "", "created": 1792540800.0}
+      ]
+    },
+    {
+      "id": "p-0c1a2b3f",
+      "name": "Thesis chapter 3: efficient video transformers",
+      "venue": "PhD thesis",
+      "links": [
+        {"label": "Overleaf", "url": "https://www.overleaf.com/project/000000000000000000thes"}
+      ],
+      "deadline": null,
+      "stages": [],
+      "start": "2026-10-01",
+      "archived": false,
+      "created": 1790812800.0,
+      "updated": 1794614400.0,
+      "tasks": [
+        {"id": "t-3c000001", "text": "Outline the chapter's experiments", "done": false, "done_at": null, "assignee": "me", "due": "2026-11-27", "note": "", "created": 1794614400.0},
+        {"id": "t-3c000002", "text": "Fold the CVPR method into section 3.2", "done": false, "done_at": null, "assignee": "me", "due": null, "note": "", "created": 1794614400.0},
+        {"id": "t-3c000003", "text": "Send the outline to the committee", "done": false, "done_at": null, "assignee": "", "due": null, "note": "", "created": 1794614400.0},
+        {"id": "t-3c000004", "text": "Address the feedback on chapter 2", "done": true, "done_at": 1793318400.0, "assignee": "me", "due": null, "note": "", "created": 1791331200.0}
+      ]
+    },
+    {
+      "id": "p-0c1a2b40",
+      "name": "Tokenizers for low-resource Bengali",
+      "venue": "EMNLP 2026",
+      "links": [
+        {"label": "GitHub", "url": "https://github.com/example/bengali-tokenizers"},
+        {"label": "arXiv", "url": "https://arxiv.org/abs/0000.00000"}
+      ],
+      "deadline": {"label": "Paper submission", "date": "2026-05-19", "time": "23:59", "tz": "AoE"},
+      "stages": [
+        {"id": "s-4d000001", "label": "Camera-ready", "date": "2026-09-20"}
+      ],
+      "start": "2026-02-09",
+      "archived": true,
+      "created": 1770595200.0,
+      "updated": 1790035200.0,
+      "tasks": [
+        {"id": "t-4d000001", "text": "Upload the camera-ready", "done": true, "done_at": 1789862400.0, "assignee": "me", "due": "2026-09-20", "note": "", "created": 1787184000.0},
+        {"id": "t-4d000002", "text": "Answer reviewer 2 on the vocabulary sizes", "done": true, "done_at": 1784505600.0, "assignee": "Rahim", "due": "2026-07-14", "note": "", "created": 1783900800.0},
+        {"id": "t-4d000003", "text": "Poster for the conference", "done": true, "done_at": 1793750400.0, "assignee": "Mitra", "due": "2026-11-03", "note": "", "created": 1790380800.0}
+      ]
+    }
+  ]
+}

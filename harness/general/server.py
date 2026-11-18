@@ -5,13 +5,13 @@
   /assets/...       harness/assets/           style.css, app.js and the vendored libraries, shared with Learner Research
   /mock/...         work/general-ui/          design mockups, while they exist (development only)
 
-  GET  /api/health                      {ok, app, adapter, model, tier, effort, demo_only, reason?, catalog, groups, research_url}
+  GET  /api/health                      {ok, app, adapter, model, tier, effort, demo_only, reason?, catalog, groups, research_url, projects_url}
   GET  /api/sessions                    {sessions: [{id, title, stage, done, total, updated}]}   newest first
   POST /api/sessions          {topic}   -> 201 {session}   the interview turn starts at once (session.pending)
   GET  /api/sessions/<id>               -> {session}       view.render_session + done / total + pending {started, phase}
   POST /api/sessions/<id>/messages  {text} | {answers, text}  -> {session}   (409 while a turn is pending)
   POST /api/sessions/<id>/stop          -> {session}       abandon the pending turn (its late result is discarded)
-  POST /api/sessions/<id>/delete        -> {ok}            the folder moves to work/general/trash/
+  POST /api/sessions/<id>/delete        -> {ok}            the folder moves to data/general/trash/
   POST /api/sessions/<id>/restore       -> {ok, sessions}  the latest trashed copy comes back (409 if the id is live again)
   POST /api/sessions/<id>/pin  {pinned} -> {ok, sessions}  pinned sessions head the list (session.json `pinned`)
   POST /api/sessions/<id>/rename {title} -> {ok, sessions} one line, 1-80 characters
@@ -22,7 +22,7 @@ Status codes: 400 bad input, 403 a foreign Host / Origin, 404 unknown session or
 restore over a live id), 413
 a body over 256 KB, 415 a POST that is not application/json, 503 the configured adapter cannot run here (create / send
 only — reading old sessions still works). JSON only. One Tutor per server (harness/general/tutor.py); state lives in
-work/general/ (store.py).
+data/general/ (store.py) — kept data, not the work/ cache; `serve` first carries sessions over from work/general/.
 
 Every /api/ request must name this server in `Host` (127.0.0.1 / localhost / [::1] / the bound host, with the port), which
 shuts out DNS rebinding; a POST must be `application/json` (a cross-site page can only send a "simple" text/plain POST
@@ -61,11 +61,17 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
 
+def _projects_url(cfg) -> str:
+    """Where Learner Projects runs, for the app switcher (config.app_urls never raises)."""
+    from .. import config
+    return config.app_urls(cfg)["projects"]
+
+
 def health(tutor, cfg, reason: str | None = None) -> dict:
     """What the start screen needs: who answers, and whether anything can answer here at all (else: the demo)."""
     g = dict(cfg.general) if cfg else {}
     out = {"ok": True, "app": APP, "catalog": catalog.for_form(), "groups": [{"key": k, "label": v} for k, v in catalog.GROUPS],
-           "research_url": g.get("research_url") or ""}
+           "research_url": g.get("research_url") or "", "projects_url": _projects_url(cfg)}
     if tutor is None:
         return {**out, "adapter": None, "model": None, "tier": None, "effort": None, "demo_only": True, "reason": reason or "no tutor configured"}
     ok, detail = tutor.available()
@@ -245,24 +251,30 @@ def make_handler(mounts: dict[str, Path], tutor=None, cfg=None, reason: str | No
 
 def _inside(root: Path, rel: str) -> Path | None:
     """root/rel, or None when rel climbs out of root."""
+    if "\x00" in rel:                                  # an embedded NUL makes Path.resolve() raise instead of answering
+        return None
     root = root.resolve()
-    p = (root / rel.lstrip("/")).resolve()
+    try:
+        p = (root / rel.lstrip("/")).resolve()
+    except (ValueError, OSError):
+        return None
     return p if p == root or root in p.parents else None
 
 
-def build(host: str = "127.0.0.1", port: int = 8766, work: Path = Path("work"), *, adapter_name: str | None = None,
-          adapter=None, cfg=None, log: bool = True):
+def build(host: str = "127.0.0.1", port: int = 8766, data: Path = Path("data"), *, work: Path | None = None,
+          adapter_name: str | None = None, adapter=None, cfg=None, log: bool = True):
     """The server, unstarted, and its Tutor (None when learner.toml names a profile that does not exist — the app then
-    serves the demo only). The tests bind port 0 and hand in a mock adapter."""
+    serves the demo only); sessions under `data`/general, the mockups (if any) from `work`/general-ui. The tests bind
+    port 0, hand in a temporary `data` and a mock adapter."""
     from .. import config as cfgmod
     from .tutor import Tutor
     cfg = cfg or cfgmod.load()
     mounts = {"/static/": STATIC, "/assets/": ASSETS}
-    if (Path(work) / "general-ui").is_dir():
+    if work is not None and (Path(work) / "general-ui").is_dir():
         mounts["/mock/"] = Path(work) / "general-ui"
     tutor, reason = None, None
     try:
-        tutor = Tutor(cfg, Path(work), adapter_name=adapter_name, adapter=adapter, log=log)
+        tutor = Tutor(cfg, Path(data), adapter_name=adapter_name, adapter=adapter, log=log)
     except KeyError as e:
         reason = str(e).strip("'\"")
         print(f"[general] no tutor: {reason}", file=sys.stderr)
@@ -270,14 +282,19 @@ def build(host: str = "127.0.0.1", port: int = 8766, work: Path = Path("work"), 
     return httpd, tutor
 
 
-def serve(host: str = "127.0.0.1", port: int = 8766, work: Path = Path("work"), open_browser: bool = True, adapter_name: str | None = None) -> int:
+def serve(host: str = "127.0.0.1", port: int = 8766, data: Path = Path("data"), work: Path = Path("work"), open_browser: bool = True,
+          adapter_name: str | None = None) -> int:
+    from .store import migrate
+    moved = migrate(Path(work) / "general", Path(data) / "general")
+    if moved:
+        print(f"[general] moved {len(moved)} saved session folder(s) from {Path(work) / 'general'}/ to {Path(data) / 'general'}/", flush=True)
     try:
-        httpd, tutor = build(host, port, work, adapter_name=adapter_name)
+        httpd, tutor = build(host, port, data, work=work, adapter_name=adapter_name)
     except OSError as e:
         print(f"[general] cannot listen on {host}:{port}: {e}   (try --port)", file=sys.stderr)
         return 1
     url = f"http://{host}:{httpd.server_address[1]}/"
-    print(f"[general] Learner General at {url} — {url}?demo=1 plays the scripted demo; sessions in {Path(work) / 'general'}/; Ctrl-C stops", flush=True)
+    print(f"[general] Learner General at {url} — {url}?demo=1 plays the scripted demo; sessions in {Path(data) / 'general'}/; Ctrl-C stops", flush=True)
     if tutor:
         d = tutor.describe()
         ok, detail = tutor.available()

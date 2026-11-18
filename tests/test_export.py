@@ -72,6 +72,37 @@ def test_export_name_follows_the_site_file(tmp_path: Path):
     assert export_name(book, Path("output")) == "fixture-book-ch02-linear-algebra.html"
 
 
+# --------------------------------------------------------------------------- the app switcher
+def _switcher(html: str) -> list[tuple[str, str]]:
+    nav = re.search(r'<nav class="app-switch".*?</nav>', html, re.S).group(0)
+    return re.findall(r'<a href="([^"]*)"[^>]*>([^<]+)</a>', nav)
+
+
+@pytest.mark.parametrize("kind", ["paper", "book"])
+def test_rendered_pages_carry_the_three_app_switcher(tmp_path: Path, kind: str):
+    from harness import config
+    wd = _workdir(tmp_path, kind)
+    out = tmp_path / "out"
+    page = render(wd, out)
+    links = _switcher(page.read_text(encoding="utf-8"))
+    assert [name for _, name in links] == ["Research", "General", "Projects"]
+    urls = config.app_urls()
+    assert dict((n, h) for h, n in links)["General"] == urls["general"] and dict((n, h) for h, n in links)["Projects"] == urls["projects"]
+    assert "uv run harness projects" in page.read_text(encoding="utf-8")                   # the link's title says how to start it
+    inline = export(wd, out).read_text(encoding="utf-8")
+    assert 'class="app-switch"' not in inline and ">Projects</a>" not in inline            # a single file has nowhere to switch to
+
+
+def test_the_switcher_survives_a_broken_learner_toml(tmp_path: Path, monkeypatch):
+    from harness import config
+    def boom(*a, **k):
+        raise ValueError("learner.toml is broken")
+    monkeypatch.setattr(config, "load", boom)
+    html = render(_workdir(tmp_path, "paper"), tmp_path / "out").read_text(encoding="utf-8")
+    assert [n for _, n in _switcher(html)] == ["Research", "General", "Projects"]
+    assert f'href="http://127.0.0.1:{config.PROJECTS_DEFAULTS["port"]}/"' in html
+
+
 # --------------------------------------------------------------------------- the deck as Anki / CSV
 def test_render_writes_the_deck_files_and_links_them(tmp_path: Path):
     wd = _workdir(tmp_path, "paper")

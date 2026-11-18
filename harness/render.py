@@ -109,11 +109,13 @@ def md_inline(text: str | None) -> Markup:
 def general_url() -> str:
     """Where Learner General runs (`[general] port` in learner.toml, default 8766), for the top bar's app switcher."""
     from . import config
-    try:
-        port = int(config.load().general["port"])
-    except Exception:                                    # a broken learner.toml must not stop a page from rendering
-        port = int(config.GENERAL_DEFAULTS["port"])
-    return f"http://127.0.0.1:{port}/"
+    return config.app_urls()["general"]                  # never raises: a broken learner.toml falls back to the defaults
+
+
+def projects_url() -> str:
+    """Where Learner Projects runs (`[projects] port`, default 8768), for the same switcher."""
+    from . import config
+    return config.app_urls()["projects"]
 
 
 def build_env() -> Environment:
@@ -121,6 +123,7 @@ def build_env() -> Environment:
     env.filters["md"] = md_to_html
     env.filters["md_inline"] = md_inline
     env.globals["general_url"] = general_url()           # the app switcher's way to Learner General (base.html)
+    env.globals["projects_url"] = projects_url()         # ... and to Learner Projects
     return env
 
 

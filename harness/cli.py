@@ -32,9 +32,14 @@
                                       after another; pages that already exist are skipped unless --force; a table at the end
   serve    [--port 8765] [--out output] [--no-open]   the library in a browser with an upload panel: pick a PDF, choose paper/book,
                                       depth and the blocks you want, watch the run, open the page (localhost only); on every
-                                      page, highlight a term and ask about it — answered by the adapter learner.toml names
+                                      page, highlight a term and ask about it — answered by the adapter learner.toml names;
+                                      every question and answer is kept in data/ask/journal.jsonl (--data to move it)
   general  [--port 8766] [--no-open] [--adapter a]  Learner General: the chat tutor for any topic (interview -> plan -> chunked lessons,
-                                      knowledge map, diagrams, interactive visualizations, flashcards); /?demo=1 = scripted demo
+                                      knowledge map, diagrams, interactive visualizations, flashcards); /?demo=1 = scripted demo;
+                                      sessions are kept in data/general/ (--data to move them), never in the work/ cache
+  projects [--port 8768] [--data data] [--no-open] [--allow-remote]  Learner Projects: a kanban board, one column per research project (venue, links,
+                                      deadline, action items with owner and date, a timeline rail); /?demo=1 = sample board;
+                                      the board is kept in data/projects/board.json (--data to move it), with daily backups
   emit     [--harness claude|codex|opencode|all] [--check]   generate .claude/agents, .codex/, .opencode/ from harness/agents/*.md
   doctor   [--json] [--smoke [--adapter a]]                   which harnesses are installed and which flags they really have
 """
@@ -139,11 +144,19 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("serve"); s.add_argument("--host", default="127.0.0.1"); s.add_argument("--port", type=int, default=8765)
     s.add_argument("--out", default="output"); s.add_argument("--work", default="work"); s.add_argument("--no-open", action="store_true")
+    s.add_argument("--data", default="data", help="kept data, not cache: the highlight-and-ask journal (default: data)")
 
     s = sub.add_parser("general"); s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=None, help="default: learner.toml [general] port (8766)")
     s.add_argument("--work", default="work"); s.add_argument("--no-open", action="store_true")
+    s.add_argument("--data", default="data", help="where sessions are kept: <data>/general/ (default: data; never the work/ cache)")
     s.add_argument("--adapter", help="which learner.toml profile runs the tutor (mock = the scripted Bayes session, no model calls)")
+
+    s = sub.add_parser("projects"); s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=None, help="default: learner.toml [projects] port (8768)")
+    s.add_argument("--no-open", action="store_true")
+    s.add_argument("--allow-remote", action="store_true", help="listen on a non-loopback --host (the board has no sign-in: anyone who can reach the port can edit it)")
+    s.add_argument("--data", default="data", help="where the board is kept: <data>/projects/board.json (default: data)")
 
     s = sub.add_parser("emit"); s.add_argument("--harness", choices=["claude", "codex", "opencode", "all"], default="claude")
     s.add_argument("--check", action="store_true", help="fail if any generated file is out of date")
@@ -238,12 +251,17 @@ def main(argv: list[str] | None = None) -> int:
                    parallel=a.parallel, via=a.via, dry_run=a.dry_run, work=Path(a.work), out=Path(a.out))
     elif a.cmd == "serve":
         from .serve import serve
-        return serve(host=a.host, port=a.port, out=Path(a.out), work=Path(a.work), open_browser=not a.no_open)
+        return serve(host=a.host, port=a.port, out=Path(a.out), work=Path(a.work), open_browser=not a.no_open, data=Path(a.data))
     elif a.cmd == "general":
         from . import config as cfgmod
         from .general.server import serve as serve_general
         port = a.port if a.port is not None else int(cfgmod.load().general["port"])
-        return serve_general(host=a.host, port=port, work=Path(a.work), open_browser=not a.no_open, adapter_name=a.adapter)
+        return serve_general(host=a.host, port=port, data=Path(a.data), work=Path(a.work), open_browser=not a.no_open, adapter_name=a.adapter)
+    elif a.cmd == "projects":
+        from . import config as cfgmod
+        from .projects.server import serve as serve_projects
+        port = a.port if a.port is not None else int(cfgmod.load().projects["port"])
+        return serve_projects(host=a.host, port=port, data=Path(a.data), open_browser=not a.no_open, allow_remote=a.allow_remote)
     elif a.cmd == "emit":
         from .emit import run
         return run(a.harness, a.check)

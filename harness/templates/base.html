@@ -25,10 +25,11 @@
   {% if inline %}<span class="brand">Learner Research</span>{% else %}
   <div class="top-left">
     <a class="brand" href="{{ home }}">Learner Research</a>
-    {# the same Research · General switcher Learner General has; the single-file export is one page, it has nowhere to switch to #}
+    {# the same Research · General · Projects switcher the other two apps have; the single-file export is one page, it has nowhere to switch to #}
     <nav class="app-switch" aria-label="Learner apps">
       <a href="{{ home }}" aria-current="page" title="Learner Research: papers and books turned into study pages">Research</a>
       <a href="{{ general_url }}" title="Learner General: learn any topic with a tutor (start it with: uv run harness general)">General</a>
+      <a href="{{ projects_url }}" title="Learner Projects: your research project board (start it with: uv run harness projects)">Projects</a>
     </nav>
   </div>
   {% endif %}
