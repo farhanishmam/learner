@@ -14,8 +14,11 @@ validation, merge, store and API. The decision mirrors general.js's DemoSource a
   kind=check check=k1r verdict=right  -> chunk 2 (praise for the retry)
   kind=check check=k1r verdict=wrong  -> a worked answer, still on c1
   kind=teach chunk=c2                 -> chunk 2 without the praise (they continued past the check)
+  kind=teach chunk=c2 ahead=yes       -> chunk 2 written ahead: no word on chunk 1's check, nothing mastered
+  kind=check check=k1|k1r verdict=wrong advance=yes -> chunk 2 without the praise (they chose to move on)
   kind=check check=k1|k1r verdict=right-stay -> praise, conditional mastered, staying on the current chunk
-  anything else                       -> a short canned Markdown reply that stays on the current chunk
+  anything else                       -> a short canned Markdown reply that stays on the current chunk (a chunk or the
+                                         wrap-up written ahead past the script: the "script ends here" note)
 
 A latest learner text containing "fail" makes that turn fail once per session (ok=False), to exercise error / Retry.
 `scenario["general_delay_s"]` (default 1.5 s, like the demo) is how long a turn "thinks"; the tests set 0.
@@ -103,7 +106,8 @@ def chunk1() -> dict:
 
 
 def chunk2(how: str = "praise") -> dict:
-    """how: praise (k1 right) | retry (k1r right) | plain (they continued without passing the check)."""
+    """how: praise (k1 right) | retry (k1r right) | plain (they continued without passing the check) | ahead (written
+    before they answered it: no word on it, and `conditional` left as it is)."""
     t = _turn(7)
     md = t["blocks"][0]["md"]
     head, _, rest = md.partition("\n\n")
@@ -111,9 +115,14 @@ def chunk2(how: str = "praise") -> dict:
         md = "That's it: 16 of the 40 cloudy days were dry. You fixed the frame before counting. **Conditional probability: mastered.**\n\n" + rest
     elif how == "plain":
         md = "Let's carry on. Conditional probability is not ticked off yet; it comes back in chunk 3.\n\n" + rest
+    elif how == "ahead":
+        md = rest
     t["blocks"][0]["md"] = md
-    t["map_nodes"] = _nodes({"conditional": "learning" if how == "plain" else "mastered", "base-rate": "learning", "sensitivity": "learning",
-                             "false-positive": "learning", "base-rate-fallacy": "learning"})
+    nodes = {"conditional": "learning" if how == "plain" else "mastered", "base-rate": "learning", "sensitivity": "learning",
+             "false-positive": "learning", "base-rate-fallacy": "learning"}
+    if how == "ahead":
+        del nodes["conditional"]
+    t["map_nodes"] = _nodes(nodes)
     t["map_edges"] = _edges()
     t["recall"] = copy.deepcopy(_demo()["recall"])
     t["glossary"] = copy.deepcopy(_demo()["glossary"])
@@ -134,7 +143,7 @@ def remediation1(pick: str) -> dict:
         {"type": "check", "id": "k1r", "mode": "single", "prompt": "Same tree: of the **cloudy** days, what share were dry?", "answer": "a",
          "options": [{"value": "a", "label": "$16/40$"}, {"value": "b", "label": "$16/100$"}, {"value": "c", "label": "$16/73$"}],
          "explain": "Zoom in on the 40 cloudy days, then count the dry ones: 16. So $P(\\text{dry} \\mid \\text{cloudy}) = 16/40 = 0.4$. "
-                    "The 73 is every dry day, cloudy or clear: that would be the other frame."}],
+                    "The 73 is every dry day, cloudy or clear: that would be the other frame.", "node": "conditional"}],
         "quick_replies": ["Explain it differently", "Show me the tree again"],
         "map_nodes": _nodes({"conditional": "learning"})}
 
@@ -217,7 +226,9 @@ def decide(prompt: str, failed: set | None = None) -> dict | None:
     if kind == "teach" and d.get("chunk") == "c1":
         return chunk1()
     if kind == "teach" and d.get("chunk") == "c2":
-        return chunk2("plain")
+        return chunk2("ahead" if d.get("ahead") == "yes" else "plain")
+    if kind == "check" and check in ("k1", "k1r") and verdict == "wrong" and d.get("advance") == "yes" and d.get("chunk") == "c2":
+        return chunk2("plain")                                         # wrong, but they chose to move on
     if kind == "check" and check in ("k1", "k1r") and verdict == "right-stay":
         return praise_stay(d, cur)                                     # right, but they had already moved past chunk 1
     if kind == "check" and check == "k1":

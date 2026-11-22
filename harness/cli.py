@@ -34,9 +34,10 @@
                                       depth and the blocks you want, watch the run, open the page (localhost only); on every
                                       page, highlight a term and ask about it — answered by the adapter learner.toml names;
                                       every question and answer is kept in data/ask/journal.jsonl (--data to move it)
-  general  [--port 8766] [--no-open] [--adapter a]  Learner General: the chat tutor for any topic (interview -> plan -> chunked lessons,
+  general  [--port 8766] [--no-open] [--adapter a] [--out output]  Learner General: the chat tutor for any topic (interview -> plan -> chunked lessons,
                                       knowledge map, diagrams, interactive visualizations, flashcards); /?demo=1 = scripted demo;
-                                      sessions are kept in data/general/ (--data to move them), never in the work/ cache
+                                      sessions are kept in data/general/ (--data to move them), never in the work/ cache;
+                                      Save → library writes a lesson's map + cheat sheet to <out>/topic/<id>/ (the library's Topics)
   projects [--port 8768] [--data data] [--no-open] [--allow-remote]  Learner Projects: a kanban board, one column per research project (venue, links,
                                       deadline, action items with owner and date, a timeline rail); /?demo=1 = sample board;
                                       the board is kept in data/projects/board.json (--data to move it), with daily backups
@@ -151,6 +152,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--work", default="work"); s.add_argument("--no-open", action="store_true")
     s.add_argument("--data", default="data", help="where sessions are kept: <data>/general/ (default: data; never the work/ cache)")
     s.add_argument("--adapter", help="which learner.toml profile runs the tutor (mock = the scripted Bayes session, no model calls)")
+    s.add_argument("--out", default="output", help="the Research library that Save → library writes topics into (default: output)")
 
     s = sub.add_parser("projects"); s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=None, help="default: learner.toml [projects] port (8768)")
@@ -256,7 +258,8 @@ def main(argv: list[str] | None = None) -> int:
         from . import config as cfgmod
         from .general.server import serve as serve_general
         port = a.port if a.port is not None else int(cfgmod.load().general["port"])
-        return serve_general(host=a.host, port=port, data=Path(a.data), work=Path(a.work), open_browser=not a.no_open, adapter_name=a.adapter)
+        return serve_general(host=a.host, port=port, data=Path(a.data), work=Path(a.work), open_browser=not a.no_open, adapter_name=a.adapter,
+                             out=Path(a.out))
     elif a.cmd == "projects":
         from . import config as cfgmod
         from .projects.server import serve as serve_projects

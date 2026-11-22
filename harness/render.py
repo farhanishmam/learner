@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
 import shutil
+import threading
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -353,20 +355,28 @@ def _update_book_index(page: dict, outdir: Path, html_path: Path, env: Environme
     return chapters
 
 
+def _cards(folder: Path) -> list[dict]:
+    out = []
+    for c in sorted(folder.glob("*/card.json")) if folder.exists() else []:
+        try:
+            out.append(json.loads(c.read_text(encoding="utf-8")))
+        except (OSError, ValueError):                  # a card half-written by another process: skip it this time
+            continue
+    return sorted(out, key=lambda x: (x.get("title") or "").lower())
+
+
 def _update_site(out: Path, env: Environment) -> None:
-    """The base site: output/index.html lists every paper and book (from the card.json each render writes) under the
-    upload panel (`harness serve` makes it live; opened from disk it explains how)."""
-    papers, books = [], []
-    for c in sorted((out / "paper").glob("*/card.json")) if (out / "paper").exists() else []:
-        papers.append(json.loads(c.read_text(encoding="utf-8")))
-    for c in sorted((out / "book").glob("*/card.json")) if (out / "book").exists() else []:
-        books.append(json.loads(c.read_text(encoding="utf-8")))
-    papers.sort(key=lambda x: (x.get("title") or "").lower())
-    books.sort(key=lambda x: (x.get("title") or "").lower())
-    (out / "index.html").write_text(env.get_template("site.html").render(
-        title="Learner Research", papers=papers, books=books, assets="assets", home="index.html", source_file=None,
+    """The base site: output/index.html lists every paper and book (from the card.json each render writes) and every topic
+    saved from Learner General (topic/<id>/card.json, harness/general/library.py) under the upload panel (`harness serve`
+    makes it live; opened from disk it explains how)."""
+    papers, books, topics = _cards(out / "paper"), _cards(out / "book"), _cards(out / "topic")
+    page = env.get_template("site.html").render(
+        title="Learner Research", papers=papers, books=books, topics=topics, assets="assets", home="index.html", source_file=None,
         catalog=prefs.for_form(), depths=list(prefs.DEPTHS),
-        has_toc=False, has_reveal=False, is_home=True), encoding="utf-8")
+        has_toc=False, has_reveal=False, is_home=True)
+    tmp = out / f".index.html.{os.getpid()}.{threading.get_ident()}.tmp"   # two apps may rebuild it at once (render, General's Save)
+    tmp.write_text(page, encoding="utf-8")
+    os.replace(tmp, out / "index.html")
 
 
 def build_site(out: Path = Path("output")) -> Path:

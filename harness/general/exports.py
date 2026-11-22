@@ -23,7 +23,7 @@
 
 File names: <slug of the title>-<yyyy-mm-dd>.html|md (ASCII only, so the Content-Disposition needs no encoding); a
 title with no ASCII letters or digits falls back to the session id. The HTML copy leaves out the run's metadata (usage,
-adapter, model, pinned / renamed).
+adapter, model, pinned / renamed, library).
 """
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ def uses(rendered: dict) -> dict:
             "code": "<pre><code" in text or "<code class=" in text, "mermaid": mermaid}
 
 
-PRIVATE = ("usage", "adapter", "model", "pinned", "renamed", "version")    # how it was made, not what was taught
+PRIVATE = ("usage", "adapter", "model", "pinned", "renamed", "version", "next", "prefetch", "library")    # how it was made, not what was taught
 
 
 def lesson_html(rendered: dict, now: float) -> str:

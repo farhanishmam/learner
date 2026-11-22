@@ -1,5 +1,5 @@
 {
-  "$comment": "One tutor turn of Learner General (the general-tutor role's answer). Flat on purpose: one block shape with a `type` and optional fields, so every harness's structured output accepts it; harness/general/tutor.py checks each block's own required fields, repairs what it can and drops what it cannot. Map and recall marker blocks are added by the server from the diffs, never by the model.",
+  "$comment": "One tutor turn of Learner General (the general-tutor role's answer). Flat on purpose: one block shape with a `type` and optional fields, so every harness's structured output accepts it; harness/general/tutor.py checks each block's own required fields, repairs what it can and drops what it cannot. Map and recall marker blocks are added by the server from the diffs, never by the model. A check's `node` is the map node id it tests: the server marks it mastered when a single check is answered right.",
   "type": "object",
   "required": ["stage", "blocks", "quick_replies"],
   "properties": {
@@ -43,6 +43,7 @@
           "recommend": {"type": "array", "items": {"type": "string"}},
           "answer": {"type": "string"},
           "explain": {"type": "string"},
+          "node": {"type": "string"},
           "steps": {
             "type": "array",
             "items": {"type": "object", "required": ["md"], "properties": {"md": {"type": "string"}}}

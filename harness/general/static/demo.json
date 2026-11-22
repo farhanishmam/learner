@@ -786,6 +786,7 @@
       ],
       "answer": "b",
       "explain": "Zoom in on rainy days first: $24 + 3 = 27$ of them. Three were clear, so $P(\\text{clear} \\mid \\text{rain}) = 3/27 \\approx 0.11$. $3/60$ is the other direction, $P(\\text{rain} \\mid \\text{clear})$.",
+      "node": "conditional",
       "prompt_html": "<p>Using the tree above: of the <strong>rainy</strong> days, what share were clear?</p>\n",
       "explain_html": "<p>Zoom in on rainy days first: <span class=\"katex-src\" data-display=\"0\">24 + 3 = 27</span> of them. Three were clear, so <span class=\"katex-src\" data-display=\"0\">P(\\text{clear} \\mid \\text{rain}) = 3/27 \\approx 0.11</span>. <span class=\"katex-src\" data-display=\"0\">3/60</span> is the other direction, <span class=\"katex-src\" data-display=\"0\">P(\\text{rain} \\mid \\text{clear})</span>.</p>\n"
      },

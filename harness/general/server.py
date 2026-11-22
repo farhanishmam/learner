@@ -9,14 +9,21 @@
   GET  /api/sessions                    {sessions: [{id, title, stage, done, total, updated}]}   newest first
   POST /api/sessions          {topic}   -> 201 {session}   the interview turn starts at once (session.pending)
   GET  /api/sessions/<id>               -> {session}       view.render_session + done / total + pending {started, phase}
-  POST /api/sessions/<id>/messages  {text} | {answers, text}  -> {session}   (409 while a turn is pending)
-  POST /api/sessions/<id>/stop          -> {session}       abandon the pending turn (its late result is discarded)
+                                        + next {kind, chunk, n, of, title, ready, writing} (what moving on shows)
+  POST /api/sessions/<id>/messages  {text} | {answers, text} [+ advance]  -> {session}   (409 while a turn is pending);
+                                        `advance: true` = move on (also after a wrong answer); a chunk written ahead
+                                        comes back in this very answer, already merged (pending null)
+  POST /api/sessions/<id>/stop          -> {session}       abandon the pending turn (its late result is discarded; a turn
+                                        waiting on the chunk written ahead stops waiting, that call goes on)
   POST /api/sessions/<id>/delete        -> {ok}            the folder moves to data/general/trash/
   POST /api/sessions/<id>/restore       -> {ok, sessions}  the latest trashed copy comes back (409 if the id is live again)
   POST /api/sessions/<id>/pin  {pinned} -> {ok, sessions}  pinned sessions head the list (session.json `pinned`)
   POST /api/sessions/<id>/rename {title} -> {ok, sessions} one line, 1-80 characters
   GET  /api/sessions/<id>/export?format=html|md   an attachment: the lesson as one offline HTML file, or study notes in
                                         Markdown (harness/general/exports.py), named <title slug>-<yyyy-mm-dd>.html|md
+  POST /api/sessions/<id>/library       -> {ok, library, url}   the knowledge map + cheat sheet as a page in the Research
+                                        library (`--out`, default output/): topic/<id>/index.html, listed on its home under
+                                        Topics (harness/general/library.py); again = rewrite. 400 while there is neither yet
 
 Status codes: 400 bad input, 403 a foreign Host / Origin, 404 unknown session or path, 409 a turn is already pending (or a
 restore over a live id), 413
@@ -168,6 +175,9 @@ def make_handler(mounts: dict[str, Path], tutor=None, cfg=None, reason: str | No
                         return self._json({"ok": True, "sessions": tutor.pin(sid, self._body())})
                     if parts[2] == "rename":
                         return self._json({"ok": True, "sessions": tutor.rename(sid, self._body())})
+                    if parts[2] == "library":
+                        self._body()
+                        return self._json({"ok": True, **tutor.to_library(sid)})
                 return self._json({"error": "not found"}, 404)
             except NotFound as e:
                 return self._json({"error": str(e) or "no such session"}, 404)
@@ -262,10 +272,10 @@ def _inside(root: Path, rel: str) -> Path | None:
 
 
 def build(host: str = "127.0.0.1", port: int = 8766, data: Path = Path("data"), *, work: Path | None = None,
-          adapter_name: str | None = None, adapter=None, cfg=None, log: bool = True):
+          adapter_name: str | None = None, adapter=None, cfg=None, log: bool = True, out: Path = Path("output")):
     """The server, unstarted, and its Tutor (None when learner.toml names a profile that does not exist — the app then
-    serves the demo only); sessions under `data`/general, the mockups (if any) from `work`/general-ui. The tests bind
-    port 0, hand in a temporary `data` and a mock adapter."""
+    serves the demo only); sessions under `data`/general, the mockups (if any) from `work`/general-ui, saved topics into
+    the Research library at `out`. The tests bind port 0, hand in a temporary `data` / `out` and a mock adapter."""
     from .. import config as cfgmod
     from .tutor import Tutor
     cfg = cfg or cfgmod.load()
@@ -274,7 +284,7 @@ def build(host: str = "127.0.0.1", port: int = 8766, data: Path = Path("data"), 
         mounts["/mock/"] = Path(work) / "general-ui"
     tutor, reason = None, None
     try:
-        tutor = Tutor(cfg, Path(data), adapter_name=adapter_name, adapter=adapter, log=log)
+        tutor = Tutor(cfg, Path(data), adapter_name=adapter_name, adapter=adapter, log=log, library=Path(out))
     except KeyError as e:
         reason = str(e).strip("'\"")
         print(f"[general] no tutor: {reason}", file=sys.stderr)
@@ -283,13 +293,13 @@ def build(host: str = "127.0.0.1", port: int = 8766, data: Path = Path("data"), 
 
 
 def serve(host: str = "127.0.0.1", port: int = 8766, data: Path = Path("data"), work: Path = Path("work"), open_browser: bool = True,
-          adapter_name: str | None = None) -> int:
+          adapter_name: str | None = None, out: Path = Path("output")) -> int:
     from .store import migrate
     moved = migrate(Path(work) / "general", Path(data) / "general")
     if moved:
         print(f"[general] moved {len(moved)} saved session folder(s) from {Path(work) / 'general'}/ to {Path(data) / 'general'}/", flush=True)
     try:
-        httpd, tutor = build(host, port, data, work=work, adapter_name=adapter_name)
+        httpd, tutor = build(host, port, data, work=work, adapter_name=adapter_name, out=out)
     except OSError as e:
         print(f"[general] cannot listen on {host}:{port}: {e}   (try --port)", file=sys.stderr)
         return 1

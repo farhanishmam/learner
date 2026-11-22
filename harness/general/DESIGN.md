@@ -26,8 +26,13 @@ start ──► interview ──► plan ──► teach: chunk 1 ─► check �
    The knowledge map is seeded with the ideas on the route (all *upcoming* except what the learner already knows).
 4. **Teach.** One tutor turn per chunk: a chunk header ("Chunk 2 of 5 · The base-rate trap · ~9 min"), prose with
    callouts, diagrams, an interactive widget, a worked example revealed step by step, a quick check, flashcards
-   added, map changes. Quick-reply chips under the latest turn ("Continue", "Explain it differently", …). A wrong
-   check answer gets an explanation and, from the tutor, a remediation turn instead of the next chunk.
+   added, map changes. Quick-reply chips under the latest turn ("Explain it differently", …), led by the app's own
+   **Next: chunk 3** (or *Wrap up*). Moving on is always the learner's choice: a right single-choice answer offers
+   *Continue to chunk 3*; a wrong one shows the explanation and offers **Move on to chunk 3** or *Go over it again*
+   (a remediation turn); a text answer is judged in place, then they move on when they choose.
+   **Written ahead:** while the learner reads a chunk, the server already writes the next one (after the plan: chunk
+   1; after the last chunk: the wrap-up) in the background, so moving on usually shows it at once. The stub for that
+   chunk says *Ready* (or *Writing ahead* while it is being written).
 5. **Wrap-up.** The tutor's closing turn: a cheat sheet, the traps, "practise your deck". The deck exports as Anki / CSV
    from the Deck tab (built in the browser from the session's cards).
 
@@ -38,8 +43,10 @@ start ──► interview ──► plan ──► teach: chunk 1 ─► check �
 - **Save** — a menu button (`aria-haspopup="menu"`; Enter / Space / ↓ open it on the first item, ↑ on the last, arrows /
   Home / End move, Esc closes and returns focus to the button, Tab or a click outside closes it): *Download the lesson
   (HTML)*, *Download notes (Markdown)*, *Flashcards for Anki*, *Flashcards as CSV* (the same files as the Deck tab's
-  export), *Copy link to this session* (the `#s=<id>` URL). An item that cannot work here stays in the menu, disabled, with
-  a one-line reason (no cards yet; in the demo, no server). The session header carries a quiet **Saved ✓** line (the time of
+  export), *Save map & cheat sheet to library* (*Update … in library* once saved; the line under it says when, and
+  "now with the cheat sheet" when the wrap-up came after the last save; the toast that confirms it has **Open**, the page
+  on Research's URL), *Copy link to this session* (the `#s=<id>` URL). An item that cannot work here stays in the menu, disabled, with
+  a one-line reason (no cards yet; nothing for the library before the plan; in the demo, no server). The session header carries a quiet **Saved ✓** line (the time of
   the last turn on hover or focus, always shown on a touch screen): the server writes the session after every turn.
 - **Sessions rail (left)** — *+ New topic*, then each session: title, stage, a thin progress bar (chunks done /
   total), relative time. A drawer on narrow screens. Each row has **pin** (pinned sessions sit in a *Pinned* group on
@@ -75,7 +82,7 @@ start ──► interview ──► plan ──► teach: chunk 1 ─► check �
 | `diagram` | a figure: Mermaid (`pre.mermaid`, rendered by `LearnerUI.renderMermaid`) or sanitised inline SVG, caption below (`.figure figcaption`); in SVG a `font-size` attribute wins, unsized `d-text` / `d-label` text is 18 / 16 units, and a `d-muted` shape is a faded box, not a solid one; a diagram (Mermaid or SVG) whose text would shrink below ~11px at the column's width keeps that size and scrolls sideways in its own box, with a fade and a "scroll sideways" line |
 | `widget` | an interactive visualization: a titled frame around a sandboxed `<iframe sandbox="allow-scripts" srcdoc>`; the host injects the theme tokens (`--bg --surface --surface-2 --text --text-2 --muted --border --border-2 --accent --accent-soft --c-ok --c-pitfall --c-history --c-warn --sans --serif --mono`) as a `:root{}` style plus `body{background:transparent}`; height from `height`, then from `postMessage({type:"learner-widget-height", height})`. Reset and full-screen buttons; the title wraps rather than being cut off on a phone. |
 | `question` | interview card (`single` = option cards, `scale` = a 4-step segmented scale with hints, `multi`/`tools` = grouped chips with (i) hints and *suggested* marks, `text` = textarea, `optional` adds Skip, `allow_other` adds "Something else…") |
-| `check` | quick check card: `single` = options, instant right/wrong with `explain_html` revealed; `text` = textarea + "Check my answer" (sent to the tutor); a check the server re-asks (`again`) gets the eyebrow "Back to the question you left open", and the unanswered original above it says "Asked again below" with its options listed but not clickable |
+| `check` | quick check card: `single` = options, instant right/wrong with `explain_html` revealed, then *Continue to chunk N* (right) or *Move on to chunk N* / *Go over it again* (wrong) on the current chunk's check; `text` = textarea + "Check my answer" (sent to the tutor, judged in place); `node` (no UI) is the map node it tests; a check the server re-asks (`again`) gets the eyebrow "Back to the question you left open", and the unanswered original above it says "Asked again below" with its options listed but not clickable |
 | `steps` | worked example: step 1 shown, "Next step" reveals one more, "Show all", a counter; the title is inline Markdown (its `$…$` goes through KaTeX) |
 | `plan` | the roadmap card (statuses from `session.plan`) |
 | `map` | a slim marker row in the chat: "Knowledge map · +3 ideas · 1 mastered — open" (opens the Map tab, flashes the nodes) |
@@ -86,7 +93,9 @@ Learner messages have `text` (and `text_html`), or `answers` (`{question id: val
 ## Demo mode
 
 `/?demo=1` loads `/static/demo.json` (`fixtures/build_demo.py`) and renders it with no server calls. Sending a
-message in demo mode shows the pending row for ~1.5 s, then a canned tutor reply. `&screen=start|interview|plan|teach`
+message in demo mode shows the pending row for ~1.5 s, then a canned tutor reply; moving on to a chunk the script has
+(Start → chunk 1, an answer or *Move on* → chunk 2) shows it at once, the way the live app serves a chunk written ahead,
+and `next` marks those two *Ready*. `&screen=start|interview|plan|teach`
 jumps to that stage (messages cut after the first turn of that stage) — used for screenshots and design review.
 
 ## Saved copies (`exports.py`)
@@ -115,8 +124,23 @@ nothing when opened in Obsidian or an editor preview: raw HTML the model wrote i
 an image that is not a `data:` URI becomes a plain link, and code spans, fences and maths stay as written. A hand-drawn
 SVG gets its `d-*` classes' look written onto the elements in `currentColor` (the app's CSS is not there), so it reads
 in a light or a dark theme. A check the tutor asked again appears once, where it was asked last (under the "question
-below" pointer). The HTML copy leaves out the run's metadata (`usage`, `adapter`, `model`, `pinned`, `renamed`); a title
+below" pointer). The HTML copy leaves out the run's metadata (`usage`, `adapter`, `model`, `pinned`, `renamed`, `library`); a title
 with no ASCII letters or digits names both files after the session id.
+
+## Saved to the library (`library.py`)
+
+*Save map & cheat sheet to library* writes a page into Learner Research's library — `<out>/topic/<session id>/index.html`,
+`out` = `harness general --out` (default `output/`, the folder `harness serve` serves) — rendered with Research's own
+templates (`templates/topic.html`): a header (title, goal, level, *n of m chunks done*, saved / started, *Open in Learner
+General* = `<general url>#s=<id>`), the **knowledge map** through the `concept_graph` macro (the same ConceptGraph widget as
+the Map tab: each idea's status drawn the same way — the status rules and the ✓ live in `style.css` / `app.js` for both — and
+a legend with the mastered / learning / upcoming counts), and the **cheat sheet**: the body of the last top-level
+`:::kind Cheat sheet` container a tutor turn wrote (the wrap-up's), in Research's `.cheat` box. Before the wrap-up the page
+says the cheat sheet comes with it; before the plan there is nothing to save (400). The model's Markdown goes through
+`view.md` (raw HTML escaped, only inline raster images). A `card.json` beside the page lists the topic on the library home
+(*Topics*, after Papers and Books; the top bar of every Research page links `#topics`). Saving again rewrites both and the
+home; deleting the session leaves the library copy. `session.library = {saved, path, cheat_sheet, ideas}` records the last
+save (written with `touch=False`, left out of the saved HTML copy).
 
 ## The API the front end talks to (live mode)
 
@@ -135,6 +159,8 @@ POST /api/sessions/<id>/pin   {pinned}   -> {ok, sessions}       `pinned` must b
 POST /api/sessions/<id>/rename {title}   -> {ok, sessions}       one line, 1–80 characters after trimming
 GET  /api/sessions/<id>/export?format=html|md   an attachment (Content-Disposition, `<title slug>-<yyyy-mm-dd>.html|md`,
                                          `Content-Security-Policy: sandbox`, `nosniff`): the saved copy or the notes above
+POST /api/sessions/<id>/library          -> {ok, library, url}   the map + cheat sheet into the Research library (above);
+                                         `url` = Research's URL for the page; 400 before the plan
 ```
 
 Status codes (JSON bodies `{error}`): 400 bad input (a bad `format`, title or `pinned` too), 403 a foreign `Host` /
@@ -159,6 +185,22 @@ Two more rules the client relies on:
   question ids (`goal`, `level`, `time`, `tools`) updates `session.profile`, and the tutor acknowledges it. The Notes
   tab's "Tell my tutor" sends exactly that. There is no separate profile endpoint.
 
+**Moving on and the chunk written ahead.** `POST /messages` takes an optional `advance: true`: the learner chooses to
+move on, so the reply is the next chunk (or the wrap-up) — with `answers` for a single check that is the "Move on"
+button, right or wrong (a wrong answer is recorded in `grades` and masters nothing); with no answers it is the *Next*
+chip (an unanswered check is simply left). The learner message keeps `advance: true`, so *Send it again* repeats it. Every
+session the API returns carries
+
+```
+next: null | {kind: "teach" | "wrapup", chunk: "c3" | null, n: 3 | null, of: 5, title: "…" | null, ready, writing}
+```
+
+— what moving on shows (`null` in the interview, once `done`, with no plan; chunk 1 while the plan is on screen):
+`ready` = written ahead already, `writing` = being written in the background now. When moving on is served from a chunk
+written ahead, the answer to the `POST` already holds the new tutor turn with `pending: null`; when that chunk is still
+being written, `pending.phase` is "Finishing chunk 3…" and the turn lands when that one call ends. A saved copy has no
+`next`.
+
 `/api/health` carries `research_url` (where Learner Research runs, from `learner.toml [general]`) and `projects_url` (where Learner Projects runs, `config.app_urls()`; both are the switcher's hrefs, and the demo and a saved copy have neither), `tier` / `effort` (the
 teaching pair), and `demo_only: true` with a `reason` when the configured adapter cannot run here (not installed, or
 `learner.toml` names a profile that does not exist, in which case there is no tutor at all and `POST`s answer 503). The start
@@ -172,6 +214,7 @@ store.py      sessions on disk: data/general/sessions/<id>/session.json (atomic 
               <id>-<unix seconds>, an `x` per collision), restore (the latest copy), title validation; ids are
               `<topic slug>-<6 hex>`, checked by a strict regex before they reach a path
 exports.py    the Save menu's files: the lesson as one offline HTML file, study notes as Markdown
+library.py    Save → library: the knowledge map + cheat sheet as a Research topic page (topic/<id>/) and its card
 tutor.py      one tutor turn: learner side effects → prompt → adapter call (schema-validated, one repair turn) → merge → save
 turn.schema.json   what the model returns (the contract for harness/agents/general-tutor.md)
 view.py       rendering for the browser (Markdown → HTML, SVG sanitising); the store keeps the source form (`md`, not `html`)
@@ -186,7 +229,8 @@ The tutor's role prompt is `harness/agents/general-tutor.md` (`capabilities: []`
 generates its `.claude/agents/` and `.opencode/agent/` copies. Configuration is `[general]` in `learner.toml`
 (`config.GENERAL_DEFAULTS`): `tier` / `effort` for plan, teaching and answers (frontier / high: Opus on Claude Code),
 `interview_tier` / `interview_effort` for the first turn (mid / high: Sonnet), `timeout_s` 900, `history_chars` 16000,
-`parallel` 2 (a semaphore over turns running at once, across sessions), `port` 8766, `research_url`, and, for a `claude`
+`parallel` 2 (a semaphore over turns running at once, across sessions), `prefetch` true (write the next chunk ahead) and
+`prefetch_parallel` 2 (its own semaphore), `port` 8766, `research_url`, and, for a `claude`
 profile, `claude_args` (`--strict-mcp-config --disable-slash-commands`) and `system_prompt` (`replace`: the role prompt
 replaces Claude Code's own instead of riding on it). The calls run from `cwd` (default `<tmp>/learner-general`), outside
 this repo, so neither `CLAUDE.md` nor `AGENTS.md` reaches the tutor.
@@ -195,11 +239,11 @@ this repo, so neither `CLAUDE.md` nor `AGENTS.md` reaches the tutor.
 `{id, topic, title, created, updated, version, stage, profile, plan: {chunks: [{id, title, goal, minutes, tools, status}]},
 map: {nodes: [{id, label, kind, status, summary, taught_in?, mastered_in?}], edges: [{id, source, target, kind, relation, summary}]},
 recall: [{id, kind, prompt, answer, ref}], glossary: [{term, definition}], messages: [...], pending, error: {message},
-followups, adapter, model, usage: {turns, tokens_in, tokens_out, cost_usd}, pinned?, renamed?}` (`pinned` puts it in the
+prefetch?, followups, adapter, model, usage: {turns, tokens_in, tokens_out, cost_usd}, pinned?, renamed?, library?}` (`pinned` puts it in the
 list's *Pinned* group; `renamed` marks a learner-chosen `title`, which the first turn's title then leaves alone; neither
-changes `updated`, so the list order stays newest activity first). On disk `pending` is `{turn, started, kind, phases}`;
-the browser gets `{started, phase}`. `GET` returns
-`view.render_session(session)` plus `done` / `total` (chunks). The tutor's call journal goes to
+changes `updated`, so the list order stays newest activity first). On disk `pending` is `{turn, started, kind, phases}` (plus `ctx` / `ahead` while it waits on a
+turn written ahead); the browser gets `{started, phase}`. `GET` returns
+`view.render_session(session)` (without `prefetch`) plus `done` / `total` (chunks) and `next`. The tutor's call journal goes to
 `data/general/sessions/<id>/run/journal.jsonl` (the runtime's journal, so cost and model per turn are on disk). `data/` is
 kept data, never the regenerable `work/` cache; `harness general` moves sessions left in `work/general/` over at start.
 
@@ -213,14 +257,16 @@ kept data, never the regenerable `work/` cache; `harness general` moves sessions
      `time_label`; labels from the question's options; "Something else…" text kept as the value and the label);
    - after the interview, answers keyed `goal` / `level` / `time` / `tools` → update the profile;
    - a `single` check id → graded on the server against the stored `answer`; the learner message gets
-     `grades: {k1: {correct, picked, answer}}`. `text` checks are judged by the tutor.
+     `grades: {k1: {correct, picked, answer}}`. `text` checks are judged by the tutor;
+   - `advance: true` → kept on the learner message (see *Moving on* above).
 3. `pending = {turn, started, kind, phases}` with a list of phase sentences for this kind of turn (they advance with
    elapsed time, 8 s each; the last one holds), saved, and the call starts on a background thread (at most `parallel` run at
    once; a turn stopped while it waited for a slot makes no call).
 4. The prompt is built deterministically. It opens with a machine-readable tag line `[turn kind=… session=… chunk=… check=…
    verdict=…]` (what the mock reads; `tutor.parse_directive`) and then: what this turn must do (an explicit directive — write the interview / plan
    from these answers / teach chunk c2 "…" / the learner answered check k1 with "a", which is WRONG, the right
-   answer is "b": re-teach, do not advance / answer this question and stay on chunk c2 / wrap up), the profile, the
+   answer is "b": re-teach, do not advance / … WRONG, and they chose to move on: two sentences on the slip, then teach
+   chunk c3 / answer this question and stay on chunk c2 / wrap up), the profile, the
    plan with statuses, the map (ids, labels, statuses, edges), the ids already used (checks, cards, nodes), the
    glossary terms, and the recent conversation condensed (tutor prose truncated, a widget as `[widget: title]`, a
    check with its options and answer, learner turns with their answers and grades) within `history_chars`.
@@ -240,7 +286,9 @@ kept data, never the regenerable `work/` cache; `harness general` moves sessions
      of the latest teaching turn is `current`, earlier taught chunks are `done`, the rest `upcoming`; `stage: done`
      marks every chunk done;
    - `map_nodes` / `map_edges` upsert (edges whose ends do not exist are dropped). A node is never newly marked
-     `mastered` in a turn that answers a **wrong** graded check. `taught_in` / `mastered_in` record the chunk;
+     `mastered` in a turn that answers a **wrong** graded check. A **right** single-check answer masters the node the
+     check names in `node` (or, without one, the one node its chunk taught that is still `learning`), whoever writes
+     the reply. `taught_in` / `mastered_in` record the chunk;
    - `recall` cards appended (ids made unique, `ref` = the chunk), `glossary` upserted by term;
    - the server appends the marker blocks: `{type: "recall", cards}` when cards were added and
      `{type: "map", added, mastered, note}` when the map changed — inserted before a trailing check so the check
@@ -249,9 +297,10 @@ kept data, never the regenerable `work/` cache; `harness general` moves sessions
      start / continue message begins or advances the lesson, but not one that negates or delays it ("don't move on yet",
      "not ready", "wait", "before we continue…"); a question stays on the chunk): the first turn is `interview` (a plan or check block in
      it is dropped); before anything is taught a turn is `plan` (a plan reply may begin, with the first chunk only);
-     `done` only for a wrap-up or the last chunk's text check; a teaching turn's `chunk` is the one it was told (or the
-     current one); questions, profile edits and answers to a check — right or wrong, also an earlier chunk's — stay on the
-     current chunk (no rewind, no skip); a text check from an earlier chunk, or one answered after the wrap-up, is judged
+     `done` only for a wrap-up; a teaching turn's `chunk` is the one it was told (or the current one); a right answer to
+     the current chunk's check, `advance`, or a plain go-ahead moves to the next chunk (also from a check asked with the
+     plan: then to chunk 1); questions, profile edits, text checks, a wrong answer without `advance` and any answer to an
+     earlier chunk's check without `advance` (right-stay) stay on the current chunk (no rewind, no skip); a text check from an earlier chunk, or one answered after the wrap-up, is judged
      where the learner is (tag `stay=yes`): it never advances the route and never takes a `done` session back to `teach`; question ids never reuse a check's id; `title` from the first turn names the session.
    - a question (or "explain it differently") while the current chunk's last check is unanswered: the tag carries
      `open=<id>`, the directive says to add no check, and the server drops any check the model sent and asks the open
@@ -269,13 +318,35 @@ kept data, never the regenerable `work/` cache; `harness general` moves sessions
    shuts fetches and loads, but CSP cannot stop a document navigating itself: the server strips `<meta http-equiv=refresh>`,
    and a widget that navigates away anyway is replaced by a note (its ping nonce is hidden from the widget's code), after
    the request has gone out.
-8. Stop: `pending = null` at once and the call is cancelled (a CLI adapter's process group is killed, the SDK adapter
+8. **Writing ahead** (`[general] prefetch = true`, the default): after every turn lands — and right after a turn
+   written ahead is shown — the server works out the next item (`tutor.next_item`: the chunk after the current one;
+   chunk 1 while the plan is on screen; the wrap-up after the last chunk; nothing before a plan or once `done`) and
+   starts ONE background call that writes it ahead: the tag carries `ahead=yes` and the directive says the learner is
+   still on the previous chunk — answer nothing, no praise or grading, no word on how a check went, heading first,
+   nothing mastered. It is kept in `session.prefetch = {turn, target, basis, started, status: running | ready | failed,
+   obj?, error?}` (never sent to the browser, left out of saved copies). `basis` hashes the target, the whole plan and
+   the profile: a revised plan or a profile edit drops it (a running call is cancelled) and a fresh one starts after the
+   next turn; a question in between keeps it; a failed one stays on record (`failed`, also when it failed while waited
+   on) and is not written again for the same target and basis, and a turn that fails starts no new one. With
+   `prefetch = false` nothing new is written ahead, but one already `ready` (from before a restart) is still shown. These calls
+   use the teaching tier, run on their own semaphore (`prefetch_parallel`, default 2, apart from `parallel`), add their
+   tokens and cost to `usage` when they end (a turn counts in `usage.turns` only once shown), and are journaled as
+   `general:ahead-teach` / `general:ahead-wrapup`. When the learner's turn asks for exactly that item (`tutor.wanted`:
+   teach that chunk, a right answer that moves on, `advance`, the wrap-up) and the basis still matches: `ready` → merged
+   inside the `POST` (no call at all); `running` with its call begun → `pending = {turn: <its turn>, phases: ["Finishing
+   chunk 3…"], ctx}` and the turn lands when that call ends (if it fails, a normal call starts at once, no Retry
+   needed); still queued for a slot, failed, or stale → a normal call. Merging a turn written ahead (`merge(…, ahead=True)`)
+   lands it exactly on the chunk asked for, drops any plan block in it, ignores its own mastery claims (and never takes a
+   mastered node back to `learning`); mastery comes from the learner's answers (step 6). A server restart drops a
+   prefetch still `running` and keeps a `ready` one; a delete cancels a running one, and an Undo never brings it back.
+9. Stop: `pending = null` at once and the call is cancelled (a CLI adapter's process group is killed, the SDK adapter
    sends no further request), so a stopped turn frees its `parallel` slot and stops costing; anything that still comes
    back is discarded (turn ids differ). A server restart turns
    any persisted `pending` into `error: {message: "The server stopped during this turn — send it again."}`. Deleting a
-   session mid-turn discards the result too, and the stray journal folder goes to the trash.
-9. Cost bookkeeping: every call's tokens and cost add to `session.usage`; the server prints one line per turn
-   (`[general] <id> <kind> 12.3s 4.1k tok $0.062 ✓`).
+   session mid-turn discards the result too, and the stray journal folder goes to the trash. Stop on a turn that waits for
+   the chunk written ahead only stops the waiting: that call goes on, and *Send it again* shows it once it is ready.
+10. Cost bookkeeping: every call's tokens and cost add to `session.usage`; the server prints one line per turn
+   (`[general] <id> <kind> 12.3s 4.1k tok $0.062 ✓`; a call written ahead: `[general] <id> ahead c3 … ✓ ready`).
 
 **Mock**: `LEARNER_ADAPTER=mock uv run harness general` (or `--adapter mock`) runs the whole app with scripted turns
 from `fixtures/demo-session.json` — the same Bayes session as `?demo=1`, but through the real store, tutor, merge and

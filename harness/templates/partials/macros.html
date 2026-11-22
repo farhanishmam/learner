@@ -83,12 +83,14 @@
 
 {% macro concept_graph(g, lead) -%}
 {% if g %}
+{# g.heading / g.noun / g.status: a Learner General map saved to the library (harness/general/library.py) — its title, what a
+   node is called, and how many ideas are mastered / learning / upcoming (each node carries its status, styled by style.css) #}
 <section id="concept-graph">
-  <h2>Concept map</h2>
+  <h2>{{ g.heading or 'Concept map' }}</h2>
   {% if g.summary %}{{ g.summary | safe }}{% else %}<p>{{ lead }}</p>{% endif %}
   <div class="cgraph" id="cgraph">
     <div class="cgraph-toolbar">
-      <div class="cgraph-legend">{% for k in g.kinds %}<span class="cg-key" data-kind="{{ k }}">{{ k }}</span>{% endfor %}</div>
+      <div class="cgraph-legend">{% if g.status %}<span class="st-legend">{% for k, n in g.status.items() %}<span class="st-key" data-status="{{ k }}"><b>{{ n }}</b> {{ k }}</span>{% endfor %}</span>{% endif %}{% for k in g.kinds %}<span class="cg-key" data-kind="{{ k }}">{{ k }}</span>{% endfor %}</div>
       <div class="cgraph-tools">
         <span class="cgraph-hint">click a node or an arrow · drag to move · ⌘/ctrl + scroll to zoom</span>
         <button class="btn" type="button" data-cg="fit" title="Fit the whole map in view">fit</button>
@@ -98,12 +100,12 @@
       </div>
     </div>
     <div class="cgraph-body">
-      <svg class="cgraph-svg" role="application" aria-label="Interactive concept map: {{ g.nodes | length }} concepts, {{ g.edges | length }} relationships"></svg>
+      <svg class="cgraph-svg" role="application" aria-label="Interactive {{ (g.heading or 'concept map') | lower }}: {{ g.nodes | length }} {{ g.noun or 'concepts' }}, {{ g.edges | length }} relationships"></svg>
       <aside class="cgraph-panel" aria-live="polite">
-        <div class="cgp-kind">{{ g.nodes | length }} concepts · {{ g.edges | length }} relationships</div>
-        <p class="cgp-muted">Click a concept to read what it is, or an arrow to read how two concepts connect. Drag nodes to tidy the map.</p>
+        <div class="cgp-kind">{{ g.nodes | length }} {{ g.noun or 'concepts' }} · {{ g.edges | length }} relationships</div>
+        <p class="cgp-muted">{{ 'Click an idea to read what it is, or an arrow to read how two ideas connect.' if g.noun == 'ideas' else 'Click a concept to read what it is, or an arrow to read how two concepts connect.' }} Drag nodes to tidy the map.</p>
         <ol class="cgraph-index">
-        {% for n in g.nodes %}<li data-kind="{{ n.kind }}"><a href="{{ n.href or '#concept-graph' }}" data-cg-node="{{ n.id }}">{{ n.label }}</a></li>
+        {% for n in g.nodes %}<li data-kind="{{ n.kind }}"{% if n.status %} data-status="{{ n.status }}"{% endif %}><a href="{{ n.href or '#concept-graph' }}" data-cg-node="{{ n.id }}">{{ n.label }}</a></li>
         {% endfor %}</ol>
       </aside>
     </div>

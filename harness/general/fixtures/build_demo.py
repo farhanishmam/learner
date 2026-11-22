@@ -123,7 +123,7 @@ def session() -> dict:
         {"type": "markdown", "md": ":::pitfall Order matters\n$P(\\text{rain} \\mid \\text{cloudy}) = 0.6$, but $P(\\text{cloudy} \\mid \\text{rain}) = 24/27 \\approx 0.89$. Same overlap, different frame. Swapping the two is the most common mistake in probability — and Bayes' theorem is exactly the tool for converting one into the other.\n:::"},
         {"type": "check", "id": "k1", "mode": "single", "prompt": "Using the tree above: of the **rainy** days, what share were clear?",
          "options": [{"value": "a", "label": "$3/60$"}, {"value": "b", "label": "$3/27$"}, {"value": "c", "label": "$3/100$"}],
-         "answer": "b", "explain": "Zoom in on rainy days first: $24 + 3 = 27$ of them. Three were clear, so $P(\\text{clear} \\mid \\text{rain}) = 3/27 \\approx 0.11$. $3/60$ is the other direction, $P(\\text{rain} \\mid \\text{clear})$."},
+         "answer": "b", "explain": "Zoom in on rainy days first: $24 + 3 = 27$ of them. Three were clear, so $P(\\text{clear} \\mid \\text{rain}) = 3/27 \\approx 0.11$. $3/60$ is the other direction, $P(\\text{rain} \\mid \\text{clear})$.", "node": "conditional"},
         {"type": "map", "added": ["joint"], "note": "Added *joint probability* — the overlap in the numerator."},
     ], quick_replies=["Continue", "Explain it differently", "Another example"])
     add("learner", 6.5, answers={"k1": "b"}, text="$3/27$")

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% import "partials/macros.html" as m with context %}
+{# A topic saved from Learner General (harness/general/library.py): the session's knowledge map and its cheat sheet #}
+{% block content %}
+<header class="hero" id="top">
+  <div class="eyebrow">Topic · saved from Learner General</div>
+  <h1>{{ t.title }}</h1>
+  {% if t.goal %}<p class="one-liner">{{ t.goal }}</p>{% endif %}
+  <dl class="byline">
+    {% if t.level %}<div><dt>Level</dt><dd>{{ t.level }}</dd></div>{% endif %}
+    {% if t.total %}<div><dt>Route</dt><dd>{{ t.done }} of {{ t.total }} chunk{{ 's' if t.total != 1 else '' }} done</dd></div>{% endif %}
+    <div><dt>Saved</dt><dd>{{ t.saved }}{% if t.started != t.saved %} · started {{ t.started }}{% endif %}</dd></div>
+    {% if t.lesson_url %}<div><dt>Lesson</dt><dd><a href="{{ t.lesson_url }}" title="Opens the whole session while Learner General runs (uv run harness general)">Open in Learner General</a></dd></div>{% endif %}
+  </dl>
+</header>
+
+{% if graph %}
+{{ m.concept_graph(graph, 'Every idea on the route, filled in as you mastered it. Click an idea for what it is, or an arrow for how two connect.') }}
+{% else %}
+<section id="concept-graph">
+  <h2>Knowledge map</h2>
+  <p class="empty">No map yet: the tutor draws it with the plan.</p>
+</section>
+{% endif %}
+
+<section id="cheat-sheet">
+  <h2>Cheat sheet</h2>
+  {% if cheat %}<div class="cheat">{{ cheat }}</div>
+  {% else %}<p class="empty">No cheat sheet yet: the tutor writes it in the wrap-up, after the last chunk. Save the lesson to your library again then and it appears here.</p>{% endif %}
+</section>
+{% endblock %}

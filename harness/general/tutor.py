@@ -25,6 +25,7 @@ the profile with `claude_args` appended (no MCP servers, no slash commands) and 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import re
 import secrets
@@ -140,9 +141,12 @@ def validate_payload(body: dict) -> dict:
             clean[k] = [x.strip() for x in v if x.strip()]
         else:
             raise ValueError(f"the answer to {k} must be a string or a list of strings")
+    advance = body.get("advance", False)
+    if not isinstance(advance, bool):
+        raise ValueError("advance must be true or false")
     if not text and not clean:
         raise ValueError("say something first")
-    return {"text": text, "answers": clean}
+    return {"text": text, "answers": clean, "advance": advance}
 
 
 # =========================================================================== reading a session
@@ -218,6 +222,52 @@ def chunk_by_id(s: dict, cid: str | None) -> tuple[int, dict | None]:
         if c["id"] == cid:
             return i + 1, c
     return 0, None
+
+
+WRAPUP = "wrapup"                                                     # the prefetch target that is not a chunk
+
+
+def next_item(s: dict) -> str | None:
+    """What moving on would show next: the chunk after the current one (the first chunk while the plan is on screen and
+    nothing is taught), `WRAPUP` after the last chunk, None before a plan exists or once the session is done."""
+    if not plan_chunks(s) or s.get("stage") not in ("plan", "teach"):
+        return None
+    cur = current_chunk(s)
+    nx = next_chunk(s, cur)
+    if nx:
+        return nx["id"]
+    return WRAPUP if cur else None
+
+
+def basis(s: dict, target: str) -> str:
+    """What a turn written ahead depends on: its target, the whole plan and the profile. A plan revision or a profile edit
+    changes it, so a chunk written for the old route is never shown on the new one."""
+    plan = [[c.get("id"), c.get("title"), c.get("goal"), c.get("minutes"), list(c.get("tools") or [])] for c in plan_chunks(s)]
+    raw = json.dumps([target, plan, s.get("profile") or {}], sort_keys=True, ensure_ascii=False)
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def wanted(ctx: dict) -> str | None:
+    """The item a classified learner turn asks the tutor to write from scratch, if it is one a prefetch can serve: a chunk
+    (teach, a right answer that moves on, any answer with `advance`) or the wrap-up."""
+    kind = ctx.get("kind")
+    if kind == "wrapup":
+        return WRAPUP
+    if kind == "teach" or (kind == "check" and (ctx.get("verdict") == "right" or ctx.get("advance"))):
+        return ctx.get("chunk") or None
+    return None
+
+
+def tested_nodes(s: dict, check: dict) -> list[str]:
+    """The map node a check tests: its `node` when that node exists, else the one node taught in the check's chunk that is
+    still `learning` (none when that is not exactly one)."""
+    nodes = (s.get("map") or {}).get("nodes") or []
+    nid = check.get("node")
+    if nid and any(n["id"] == nid for n in nodes):
+        return [nid]
+    ch = check.get("_chunk")
+    cands = [n["id"] for n in nodes if ch and n.get("taught_in") == ch and n.get("status") == "learning"]
+    return cands if len(cands) == 1 else []
 
 
 def refresh_statuses(s: dict) -> None:
@@ -298,11 +348,19 @@ def classify(s: dict, msg: dict) -> dict:
         base = {"session": sid, "stage": "done", "chunk": cur}
     else:
         base = {"session": sid, "stage": "teach", "chunk": cur}
+    adv = bool(msg.get("advance")) and s.get("stage") != "done"     # "move on": the learner's choice, right or wrong
     if grades:
         k = list(grades)[-1]
         g = grades[k]
         ch = cs[k].get("_chunk") or cur
-        if not g["correct"]:                                          # remediate where the learner is, also for an older chunk's
+        if adv:                                                       # answered, read the explanation, chose to move on
+            out = {**base, "check": k, "verdict": "right" if g["correct"] else "wrong", "advance": "yes", **({"from": ch} if ch != cur else {})}
+            nx = next_chunk(s, cur)
+            if nx is None:
+                return {**out, "kind": "wrapup", "stage": "done"}
+            n, _ = chunk_by_id(s, nx["id"])
+            return {**out, "kind": "check", "chunk": nx["id"], "n": n, "of": total}
+        if not g["correct"]:                                        # remediate where the learner is, also for an older chunk's
             out = {**base, "kind": "check", "check": k, "verdict": "wrong"}   # check (no rewind: the chunk in progress stays current)
             return {**out, "from": ch} if ch != cur else out
         if ch == cur and s.get("stage") != "done":
@@ -313,24 +371,23 @@ def classify(s: dict, msg: dict) -> dict:
             return {**base, "kind": "check", "check": k, "verdict": "right", "chunk": nx["id"], "n": n, "of": total}
         return {**base, "kind": "check", "check": k, "verdict": "right-stay"}
     texts = [k for k in answers if k in cs and k not in grades]
-    if texts:
-        k = texts[-1]
+    if texts:                                                        # a text check is judged where the learner is, never with
+        k = texts[-1]                                                # the next chunk: moving on stays their own click
         ch = cs[k].get("_chunk") or cur
+        out = {**base, "kind": "text-check", "check": k}
         if ch != cur or s.get("stage") == "done":                   # an older chunk's text check, or one answered after the
-            out = {**base, "kind": "text-check", "check": k, "stay": "yes"}   # wrap-up: judged where they are, no skip, no rewind
-            return {**out, "from": ch} if ch != cur else out
-        nx = next_chunk(s, cur)
-        return {**base, "kind": "text-check", "check": k, "next": nx["id"] if nx else ""}
+            out["stay"] = "yes"                                      # wrap-up: no skip, no rewind, `done` stays done
+        return {**out, "from": ch} if ch != cur else out
     if any(k in PROFILE_KEYS for k in answers):
         return {**base, "kind": "profile", "stage": s.get("stage") if cur is None else base["stage"]}
     if cur is None:                                                  # the plan is on screen, nothing taught yet
-        if (says_go(text, START_RE) or says_go(text, CONTINUE_RE)) and not REVISE_RE.search(text):
+        if adv or ((says_go(text, START_RE) or says_go(text, CONTINUE_RE)) and not REVISE_RE.search(text)):
             nx = next_chunk(s, None)
             if nx:
                 n, _ = chunk_by_id(s, nx["id"])
                 return {"kind": "teach", "session": sid, "stage": "teach", "chunk": nx["id"], "n": n, "of": total}
         return {"kind": "plan-reply", "session": sid, "stage": "plan"}
-    if s.get("stage") != "done" and says_go(text, CONTINUE_RE) and "?" not in text:
+    if adv or (s.get("stage") != "done" and says_go(text, CONTINUE_RE) and "?" not in text):
         nx = next_chunk(s, cur)
         if nx is None:
             return {**base, "kind": "wrapup", "stage": "done"}
@@ -341,7 +398,7 @@ def classify(s: dict, msg: dict) -> dict:
 
 
 def tag(ctx: dict) -> str:
-    keys = ("kind", "session", "stage", "chunk", "n", "of", "check", "verdict", "from", "next", "stay", "followup", "open")
+    keys = ("kind", "session", "stage", "chunk", "n", "of", "check", "verdict", "from", "next", "stay", "followup", "open", "advance", "ahead")
     vals = [f"{k}={_TAGVAL.sub('-', str(ctx[k]))}" for k in keys if ctx.get(k) not in (None, "")]
     return "[turn " + " ".join(vals) + "]"
 
@@ -388,6 +445,15 @@ def directive(s: dict, ctx: dict, msg: dict) -> str:
                 'Mark `mastered` only what a check or teach-back confirmed; no map node or glossary entry for what to learn next. '
                 f'Return stage "done"{", chunk " + _q(ctx["chunk"]) if ctx.get("chunk") else ""}.')
 
+    if ctx.get("ahead"):                                             # a prefetch: written now, shown when they move on
+        cur = current_chunk(s)
+        n, c = chunk_by_id(s, cur)
+        where = f'chunk {n} ({_q((c or {}).get("title"))})' if c else "the plan (nothing is taught yet)"
+        head = (f'You are writing this turn AHEAD. The learner is still on {where}; this turn is shown the moment they move on, '
+                'whatever they do before that (answer its check right or wrong, skip it, ask something). So: do not answer or '
+                'refer to their latest turn, no praise, no grading, no mention of how any check went, and mark nothing '
+                '`mastered` this turn (the app records that from their answers). ')
+        return head + (wrap() if kind == "wrapup" else teach(ctx["chunk"]))
     if kind == "interview":
         opening = (msg.get("text") or "").strip()
         extra = f" Their opening message was: {_q(opening)}." if opening and opening.lower() != str(s.get("topic", "")).lower() else ""
@@ -427,6 +493,13 @@ def directive(s: dict, ctx: dict, msg: dict) -> str:
         c = checks_in(s).get(ctx["check"]) or {}
         g = (msg.get("grades") or {}).get(ctx["check"]) or {}
         said = f'check {ctx["check"]} ({_q(c.get("prompt", ""))}) with {_q(_opt_label(c, g.get("picked")))} (value "{g.get("picked")}")'
+        if ctx.get("verdict") == "wrong" and ctx.get("advance"):
+            older = " (a check from an earlier chunk)" if ctx.get("from") else ""
+            slip = (f'The learner answered {said}{older}, which is WRONG — the right answer is {_q(_opt_label(c, g.get("answer")))} '
+                    f'(value "{g.get("answer")}"). They have read its explanation and chose to move on: in at most two sentences name '
+                    'the slip kindly and give the right answer (no re-teaching, no check about it), and do not mark the idea it tested '
+                    '`mastered`. Then move on. ')
+            return slip + (wrap() if kind == "wrapup" else teach(ctx["chunk"]))
         if ctx.get("verdict") == "wrong":
             older = (f' That check was from an earlier chunk ({ctx["from"]}): re-explain that earlier point briefly, then carry on '
                      f'where they are.' if ctx.get("from") else "")
@@ -456,11 +529,11 @@ def directive(s: dict, ctx: dict, msg: dict) -> str:
                     f'and mark the idea `mastered`. If it is wrong or partial, name exactly what is missing and re-explain that point '
                     f'briefly. Either way do not start a new chunk and do not reopen the route: stay on chunk "{ctx.get("chunk")}" '
                     f'(stage "{stage}").')
-        nxt = (f'teach the next chunk: {teach(ctx["next"])}' if ctx.get("next") else f"wrap up: {wrap()}")
         return (f'The learner answered the text check {ctx["check"]}: {_q(c.get("prompt", ""))}. The key points to look for: {key}. '
-                f'Their answer: {_q(mine)}. Judge it. If it captures the key points, say what was right in one line, mark the idea '
-                f'`mastered`, and {nxt} If it is wrong or partial, name exactly what is missing, re-teach that point differently and '
-                f'ask a fresh check with a new id; do not advance: stage "teach", chunk "{ctx.get("chunk")}".')
+                f'Their answer: {_q(mine)}. Judge it. If it captures the key points, say what was right in one line and mark the idea '
+                '`mastered`. If it is wrong or partial, name exactly what is missing and re-teach that point once from one new angle; '
+                'you may end with a fresh check with a new id. Either way do not start the next chunk: the app offers moving on and '
+                f'they choose when. Stay on chunk "{ctx.get("chunk")}" (stage "teach").')
     if kind == "profile":
         changed = {k: v for k, v in (msg.get("answers") or {}).items() if k in PROFILE_KEYS}
         where = f'stay on chunk "{ctx["chunk"]}" (stage "{ctx.get("stage") or "teach"}")' if ctx.get("chunk") else f'stage "{ctx.get("stage") or "plan"}"'
@@ -523,6 +596,8 @@ def condense(m: dict, md_chars: int = 700) -> str:
         out += " | answers: " + _cut(json.dumps(m["answers"], ensure_ascii=False), 700)
     for k, g in (m.get("grades") or {}).items():
         out += f" | check {k}: {'right' if g.get('correct') else 'WRONG'} (picked {g.get('picked')}, answer {g.get('answer')})"
+    if m.get("advance"):
+        out += " | chose to move on"
     return out
 
 
@@ -578,9 +653,15 @@ def _profile_lines(p: dict | None) -> list[str]:
     return out
 
 
-def build_prompt(s: dict, ctx: dict, msg: dict, *, history_chars: int = 16000, how_to_return: str = "") -> str:
+def build_prompt(s: dict, ctx: dict, msg: dict | None, *, history_chars: int = 16000, how_to_return: str = "") -> str:
+    """The whole prompt for one turn. With `ctx["ahead"]` (a prefetch) there is no learner turn to answer: `msg` is None and
+    the history runs to the latest tutor turn."""
+    ahead = bool(ctx.get("ahead"))
+    msg = msg or {}
     lines = [tag(ctx), "", "# What this turn must do", directive(s, ctx, msg)]
-    if ctx["kind"] != "interview":
+    if ahead:
+        lines.append("Use new ids only (the ones already used are listed below).")
+    elif ctx["kind"] != "interview":
         lines.append("Answer their latest turn first. Use new ids only (the ones already used are listed below).")
     lines += ["",
              "# The session", f"Topic: {s.get('topic')}", f"Title: {s.get('title') or s.get('topic')}", "",
@@ -608,12 +689,15 @@ def build_prompt(s: dict, ctx: dict, msg: dict, *, history_chars: int = 16000, h
     if ctx["kind"] == "interview":
         lines += ["", "## The learning-tools catalogue (keys for `recommend`)"]
         lines += [f"- {t['key']} — {t['label']}: {t['blurb']}" for t in catalog.TOOLS]
-    prev = (s.get("messages") or [])[:-1]
+    prev = (s.get("messages") or []) if ahead else (s.get("messages") or [])[:-1]
     if prev:
         lines += ["", "## The conversation so far (condensed, oldest first)", history(settle_interview(prev), history_chars)]
-    latest = {k: msg[k] for k in ("text", "answers", "grades") if msg.get(k)}
-    lines += ["", "## Their latest turn", json.dumps(latest, ensure_ascii=False), "",
-              "Return the next tutor turn " + (how_to_return or "as ONE JSON object that matches the schema") + "."]
+    if ahead:
+        lines += ["", "## Their latest turn", "(none to answer: you are writing ahead, see the directive)"]
+    else:
+        latest = {k: msg[k] for k in ("text", "answers", "grades", "advance") if msg.get(k)}
+        lines += ["", "## Their latest turn", json.dumps(latest, ensure_ascii=False)]
+    lines += ["", "Return the next tutor turn " + (how_to_return or "as ONE JSON object that matches the schema") + "."]
     return "\n".join(lines)
 
 
@@ -631,7 +715,7 @@ def phases_for(s: dict, ctx: dict) -> list[str]:
         return ["Updating your profile…", "Adjusting the route…"]
     if kind == "wrapup":
         return (["Checking your answer…"] if ctx.get("check") else []) + ["Writing your cheat sheet…", "Wrapping up…"]
-    if kind == "check" and ctx.get("verdict") == "wrong":
+    if kind == "check" and ctx.get("verdict") == "wrong" and not ctx.get("advance"):
         return ["Checking your answer…", "Finding another way in…", "Writing a fresh check…"]
     if kind == "text-check":
         return ["Reading your answer…", "Comparing it with the key idea…", "Writing the reply…"]
@@ -660,6 +744,11 @@ def _sid(v, n: int = 40) -> str:
 
 def _text(v, n: int = CAP_MD) -> str:
     return str(v)[:n].strip() if isinstance(v, str) else ""
+
+
+def _node_id(v) -> str:
+    """A map node id as merge_map keys it (kebab-case, at most 60 characters); "" for anything else."""
+    return _sid(v, 60).replace("_", "-").strip("-") if isinstance(v, str) else ""
 
 
 def _options(raw) -> list[dict]:
@@ -775,6 +864,9 @@ def clean_blocks(raw: list, *, used_ids: set, first: bool, interviewing: bool = 
             elif ans and b.get("mode") != "single":                   # a text check: `answer` = the key points to judge against
                 c["answer"] = ans                                      # (a single check without a valid answer becomes text)
             c["explain"] = _text(b.get("explain"), 4000)
+            node = _node_id(b.get("node"))
+            if node:
+                c["node"] = node                                       # the map node it tests (mastered on a right pick)
             out.append(c)
         elif t == "steps":
             steps = [{"md": _text(x.get("md"))} for x in b.get("steps") or [] if isinstance(x, dict) and _text(x.get("md"))]
@@ -805,9 +897,10 @@ def clean_blocks(raw: list, *, used_ids: set, first: bool, interviewing: bool = 
     return out
 
 
-def merge_map(s: dict, nodes, edges, chunk: str | None, no_mastery: bool) -> tuple[list[str], list[str]]:
+def merge_map(s: dict, nodes, edges, chunk: str | None, no_mastery: bool, keep_mastered: bool = False) -> tuple[list[str], list[str]]:
     """Upsert nodes and edges; returns (added ids, newly mastered ids). No node is newly mastered when `no_mastery`
-    (a turn answering a wrong graded check); no node falls back to `upcoming` once taught."""
+    (a turn answering a wrong graded check, or one written ahead); no node falls back to `upcoming` once taught; with
+    `keep_mastered` (a turn written ahead, blind to what the learner did since) no mastered node goes back to `learning`."""
     mp = s.setdefault("map", {"nodes": [], "edges": []})
     mp.setdefault("nodes", [])
     mp.setdefault("edges", [])
@@ -825,6 +918,8 @@ def merge_map(s: dict, nodes, edges, chunk: str | None, no_mastery: bool) -> tup
         if no_mastery and status == "mastered" and was != "mastered":
             status = "learning"
         if was in ("learning", "mastered") and status == "upcoming":
+            status = was
+        if keep_mastered and was == "mastered":
             status = was
         n = old if old is not None else {"id": nid}
         n["label"] = _text(raw.get("label"), 80) or n.get("label") or nid
@@ -910,12 +1005,16 @@ def _map_note(s: dict, added: list[str], mastered: list[str]) -> str:
     return note[:1].upper() + note[1:] + "." if note else ""
 
 
-def merge(s: dict, obj: dict, ctx: dict, turn_id: str, now: float | None = None) -> dict:
-    """Fold one validated tutor turn into the session (in place) and return the tutor message it became."""
+def merge(s: dict, obj: dict, ctx: dict, turn_id: str, now: float | None = None, *, ahead: bool = False) -> dict:
+    """Fold one validated tutor turn into the session (in place) and return the tutor message it became. `ctx` is the
+    learner turn's own (classify); `ahead` = `obj` was written ahead (a prefetch), blind to what the learner did since: it
+    lands exactly on the chunk `ctx` names, keeps the plan, and its own mastery claims are ignored."""
     now = time.time() if now is None else now
     first = not tutor_messages(s)
     used_ids = set(checks_in(s)) | set(questions_in(s))
     blocks = clean_blocks(obj.get("blocks") or [], used_ids=used_ids, first=first, interviewing=not plan_chunks(s))
+    if ahead:
+        blocks = [b for b in blocks if b["type"] != "plan"]            # written for the route as it was: never a new plan
     if not blocks:
         raise ValueError("the tutor's turn had no block the app can show")
     # the plan block -> session.plan (statuses kept for the ids that survive)
@@ -936,23 +1035,16 @@ def merge(s: dict, obj: dict, ctx: dict, turn_id: str, now: float | None = None)
     elif kind == "wrapup":
         stage, chunk = "done", here
     elif not started:                                                  # the plan is on screen, nothing taught yet
-        if kind == "teach" or (kind == "plan-reply" and stage == "teach"):   # plan-reply may begin, only with the first chunk
+        if (kind == "teach" or (kind == "check" and (ctx.get("verdict") == "right" or ctx.get("advance")))
+                or (kind == "plan-reply" and stage == "teach")):          # plan-reply may begin, only with the first chunk
             stage, chunk = "teach", ctx.get("chunk") if ctx.get("chunk") in ids else here
         else:
             stage, chunk = "plan", None                                # a plan / plan-reply / profile turn: never `done`
-    elif kind == "teach" or (kind == "check" and ctx.get("verdict") == "right"):
-        allowed = [c for c in (ctx.get("chunk"), cur) if c in ids]     # the chunk it was told to teach (or staying put)
-        stage, chunk = "teach", chunk if chunk in allowed else (allowed[0] if allowed else here)
-    elif kind == "text-check" and ctx.get("stay"):                     # an older chunk's, or after the wrap-up: where they are
-        stage, chunk = ("done" if s.get("stage") == "done" else "teach"), here
-    elif kind == "text-check":                                         # the model judges: next chunk, stay, or (last) wrap up
-        nxt = ctx.get("next") or ""
-        if stage == "done" and not nxt:
-            stage, chunk = "done", here
-        else:
-            stage, chunk = "teach", chunk if chunk in ids and chunk in (cur, nxt) else here
-    else:                                                              # question, profile, right-stay, a wrong answer: the
-        stage, chunk = ("done" if s.get("stage") == "done" else "teach"), here   # directive keeps them on the current chunk
+    elif kind == "teach" or (kind == "check" and (ctx.get("verdict") == "right" or ctx.get("advance"))):
+        allowed = [c for c in ((ctx.get("chunk"),) if ahead else (ctx.get("chunk"), cur)) if c in ids]   # the chunk it was told
+        stage, chunk = "teach", chunk if chunk in allowed else (allowed[0] if allowed else here)        # to teach (or staying put)
+    else:                                                              # question, profile, right-stay, a wrong answer, a text
+        stage, chunk = ("done" if s.get("stage") == "done" else "teach"), here   # check: the directive keeps them where they are
     # a question while a check is open: the open check is asked again at the end (the model's own check, if any, dropped)
     oc = checks_in(s).get(ctx["open"]) if kind == "question" and ctx.get("open") else None
     if oc:
@@ -961,11 +1053,23 @@ def merge(s: dict, obj: dict, ctx: dict, turn_id: str, now: float | None = None)
         k = 1 + max([int(x[1:]) for x in used if re.fullmatch(r"k\d+", x)] or [0])
         while f"k{k}" in used:
             k += 1
-        blocks.append({**{f: oc[f] for f in ("mode", "prompt", "options", "answer", "explain") if f in oc},
+        blocks.append({**{f: oc[f] for f in ("mode", "prompt", "options", "answer", "explain", "node") if f in oc},
                        "type": "check", "id": f"k{k}", "again": oc.get("again") or oc["id"]})
     # map, deck, glossary
-    no_mastery = ctx.get("verdict") == "wrong" or bool(oc)
-    added, mastered = merge_map(s, obj.get("map_nodes"), obj.get("map_edges"), chunk, no_mastery)
+    no_mastery = ctx.get("verdict") == "wrong" or bool(oc) or ahead
+    # a right single-check answer masters the node the check tests, whoever writes the reply (the model, or a turn written
+    # ahead); which node is decided on the map as the learner answered, before the reply's own changes land
+    ck = checks_in(s).get(ctx["check"]) if ctx.get("check") and ctx.get("verdict") in ("right", "right-stay") else None
+    tested = tested_nodes(s, ck) if ck else []
+    added, mastered = merge_map(s, obj.get("map_nodes"), obj.get("map_edges"), chunk, no_mastery, keep_mastered=ahead)
+    for nid in tested:
+        n = next(x for x in s["map"]["nodes"] if x["id"] == nid)
+        if n.get("status") != "mastered":
+            n["status"] = "mastered"
+            if chunk:
+                n["mastered_in"] = chunk
+                n.setdefault("taught_in", ck.get("_chunk") or chunk)
+            mastered.append(nid)
     cards = merge_recall(s, obj.get("recall"), chunk)
     merge_glossary(s, obj.get("glossary"))
     markers = []
@@ -1024,9 +1128,11 @@ def make_adapter(cfg: cfgmod.Config, name: str | None = None):
 class Tutor:
     """One per server: the adapter, the store, the semaphore; every turn runs on its own background thread."""
 
-    def __init__(self, cfg: cfgmod.Config, data: Path | str, *, adapter_name: str | None = None, adapter=None, cwd: Path | None = None, log: bool = True):
+    def __init__(self, cfg: cfgmod.Config, data: Path | str, *, adapter_name: str | None = None, adapter=None, cwd: Path | None = None,
+                 log: bool = True, prefetch: bool | None = None, library: Path | str = "output"):
         self.cfg, self.opts = cfg, {**cfgmod.GENERAL_DEFAULTS, **dict(cfg.general)}
         self.store = Store(Path(data) / "general")
+        self.library = Path(library)                                    # the Research library (output/) that Save → library writes into
         self.adapter = adapter or make_adapter(cfg, adapter_name)
         self.rcfg = replace(cfg, timeout_s=int(self.opts["timeout_s"]))
         self.cwd = Path(cwd) if cwd else neutral_cwd(self.opts)
@@ -1035,6 +1141,12 @@ class Tutor:
         self._ready: tuple[bool, str] | None = None
         self._threads: dict[str, threading.Thread] = {}
         self._cancels: dict[str, threading.Event] = {}                  # session id -> its running turn's cancel event
+        # writing ahead: one background call per session for the next chunk / the wrap-up, on its own semaphore
+        self.prefetch = bool(self.opts.get("prefetch", True)) if prefetch is None else bool(prefetch)
+        self.psem = threading.BoundedSemaphore(max(1, int(self.opts.get("prefetch_parallel") or 1)))
+        self._pthreads: dict[str, threading.Thread] = {}
+        self._pcancels: dict[str, threading.Event] = {}                 # session id -> its prefetch's cancel event
+        self._pcalls: set[str] = set()                                  # prefetch turn ids whose call has begun
         self.recovered = self.store.recover()
 
     # ---- info
@@ -1064,10 +1176,25 @@ class Tutor:
 
     # ---- reads
     def public(self, s: dict) -> dict:
-        out = view.render_session({k: v for k, v in s.items() if k != "pending"})
+        out = view.render_session({k: v for k, v in s.items() if k not in ("pending", "prefetch")})
         out["done"], out["total"] = progress(s)
         out["pending"] = pending_view(s.get("pending"))
+        out["next"] = self.next_view(s)
         return out
+
+    def next_view(self, s: dict) -> dict | None:
+        """What moving on shows next, for the browser: {kind: teach|wrapup, chunk, n, of, title, ready, writing} or None.
+        `ready` = written ahead already (moving on is instant); `writing` = being written in the background now."""
+        target = next_item(s)
+        if not target:
+            return None
+        n, c = (0, None) if target == WRAPUP else chunk_by_id(s, target)
+        p = s.get("prefetch") or {}
+        live = p.get("target") == target and p.get("basis") == basis(s, target)
+        waited = live and (s.get("pending") or {}).get("turn") == p.get("turn")
+        return {"kind": "wrapup" if target == WRAPUP else "teach", "chunk": None if target == WRAPUP else target, "n": n or None,
+                "of": len(plan_chunks(s)), "title": (c or {}).get("title"), "ready": bool(live and p.get("status") == "ready"),
+                "writing": bool(live and p.get("status") == "running" and not waited)}
 
     def _load(self, sid: str) -> dict:
         try:
@@ -1119,12 +1246,19 @@ class Tutor:
             msg = {"id": "u" + secrets.token_hex(4), "role": "learner", "ts": time.time(), "text": payload["text"]}
             if payload["answers"]:
                 msg["answers"] = payload["answers"]
+            if payload["advance"]:
+                msg["advance"] = True
             learner_effects(s, msg)
             ms.append(msg)
-            self._start(s, msg)
+            ctx = classify(s, msg)
+            self._reconcile(s, start=False)                            # a profile edit can leave the turn written ahead stale
+            if not self._serve_ahead(s, ctx):
+                self._start(s, msg, ctx)
             return self.public(s)
 
     def stop(self, sid: str) -> dict:
+        """Abandon the pending turn. A turn that was waiting on the chunk written ahead only stops waiting: that call goes on
+        in the background (it is the prefetch's, not this turn's), and sending again picks it up."""
         with self._lock(sid):
             s = self._load(sid)
             if s.get("pending"):
@@ -1137,8 +1271,14 @@ class Tutor:
         with self._lock(sid):
             s = self._load(sid)
             self._cancel(sid)
+            self._pcancel(sid)
+            dirty = False
             if s.get("pending"):                                       # the turn dies with the delete: an Undo must not bring
                 s["pending"], s["error"] = None, {"message": DELETED}   # back a session that spins on a call nobody runs
+                dirty = True
+            if (s.get("prefetch") or {}).get("status") == "running":   # nor one that waits on a prefetch nobody runs
+                s["prefetch"], dirty = None, True
+            if dirty:
                 self.store.save(s, touch=False)
             return self.store.delete(sid)
 
@@ -1179,22 +1319,42 @@ class Tutor:
         s = self._load(sid)
         return exports.build(s, fmt, self.public(s))
 
+    def to_library(self, sid: str) -> dict:
+        """POST /api/sessions/<id>/library: the knowledge map and the cheat sheet as a page in the Research library
+        (library.py), listed on its home under Topics. Saving again rewrites it. `session.library` records when (and
+        where) it was last saved, without touching `updated`. Returns {library, url} — url = where Research serves it."""
+        from . import library
+        urls = cfgmod.app_urls(self.cfg)
+        with self._lock(sid):
+            s = self._load(sid)
+            card = library.save(s, self.library, general_url=urls["general"])
+            s["library"] = {"saved": card["saved"], "path": card["file"], "cheat_sheet": card["cheat_sheet"], "ideas": card["ideas"]}
+            self.store.save(s, touch=False)                            # saving a copy is not activity: the list order stays
+        if self.log:
+            print(f"[general] {sid} saved to the library: {self.library / card['file']}", flush=True)
+        return {"library": s["library"], "url": urls["research"].rstrip("/") + "/" + card["file"]}
+
     def _cancel(self, sid: str) -> None:
         ev = self._cancels.pop(sid, None)
         if ev:
             ev.set()
 
     def wait(self, sid: str, timeout: float = 10.0) -> bool:
-        """Tests and scripts: block until the session's latest turn thread has finished."""
-        t = self._threads.get(sid)
-        if t:
-            t.join(timeout)
-            return not t.is_alive()
-        return True
+        """Tests and scripts: block until the session's turn thread and its prefetch thread have finished (and any thread
+        those started in turn: a prefetch that lands starts the next one, a failed one waited on starts a normal call)."""
+        end = time.time() + timeout
+        while True:
+            alive = [t for t in (self._threads.get(sid), self._pthreads.get(sid)) if t is not None and t.is_alive()]
+            if not alive:
+                return True
+            if time.time() >= end:
+                return False
+            for t in alive:
+                t.join(max(0.0, end - time.time()))
 
     # ---- one turn
-    def _start(self, s: dict, msg: dict) -> None:
-        ctx = classify(s, msg)
+    def _start(self, s: dict, msg: dict, ctx: dict | None = None) -> None:
+        ctx = ctx or classify(s, msg)
         turn_id = "t" + secrets.token_hex(4)
         tier, effort = self.tier_effort(ctx["kind"])
         how = Runtime(self.adapter, self.rcfg, self.store.dir(s["id"]), progress="none", journal=False).how_to_return
@@ -1256,9 +1416,164 @@ class Tutor:
                         err = f"the tutor's turn could not be used: {e}"
                 if err:
                     s["error"] = {"message": str(err)[:600]}
+                self._reconcile(s, start=err is None)                  # write the next chunk ahead while they read this one
             self.store.save(s)
         if self.log:
             tok = int(rec.get("tokens_in") or 0) + int(rec.get("tokens_out") or 0)
             mark = "discarded (stopped)" if stale else ("✓" if not err else f"✗ — {err}")
             print(f"[general] {sid} {ctx['kind']} {secs:.1f}s" + (f" {tok / 1000:.1f}k tok" if tok else "")
                   + (f" ${rec['cost_usd']:.3f}" if rec.get("cost_usd") else "") + (" (repaired)" if rec.get("repaired") else "") + f" {mark}", flush=True)
+
+    # ---- writing ahead (the prefetch)
+    def _pcancel(self, sid: str) -> None:
+        ev = self._pcancels.pop(sid, None)
+        if ev:
+            ev.set()
+
+    def _reconcile(self, s: dict, *, start: bool = True) -> None:
+        """Under the session's lock, before the caller saves: drop a prefetch that is no longer the next item (or was written
+        for another plan / profile) and, with `start`, begin writing the next item ahead. The one the learner is waiting on is
+        never touched; a failed one is not retried for the same target and basis."""
+        p = s.get("prefetch")
+        target = next_item(s)                                          # (switched off: nothing new starts, but one written
+        if p:                                                          # already, e.g. before a restart, is still shown)
+            if (s.get("pending") or {}).get("turn") == p.get("turn"):
+                return
+            if target and p.get("target") == target and p.get("basis") == basis(s, target):
+                return
+            self._pcancel(s["id"])
+            s["prefetch"] = None
+        if start and self.prefetch and target and not s.get("pending") and self.available()[0]:
+            self._start_prefetch(s, target)
+
+    def _start_prefetch(self, s: dict, target: str) -> None:
+        sid = s["id"]
+        if target == WRAPUP:
+            ctx = {"kind": "wrapup", "session": sid, "stage": "done", "chunk": current_chunk(s), "ahead": "yes"}
+        else:
+            n, _ = chunk_by_id(s, target)
+            ctx = {"kind": "teach", "session": sid, "stage": "teach", "chunk": target, "n": n, "of": len(plan_chunks(s)), "ahead": "yes"}
+        turn_id = "t" + secrets.token_hex(4)
+        tier, effort = self.tier_effort(ctx["kind"])
+        how = Runtime(self.adapter, self.rcfg, self.store.dir(sid), progress="none", journal=False).how_to_return
+        prompt = build_prompt(s, ctx, None, history_chars=int(self.opts["history_chars"]), how_to_return=how)
+        s["prefetch"] = {"turn": turn_id, "target": target, "basis": basis(s, target), "started": time.time(), "status": "running"}
+        cancel = self._pcancels[sid] = threading.Event()
+        t = threading.Thread(target=self._run_prefetch, args=(sid, turn_id, prompt, tier, effort, ctx, cancel), daemon=True,
+                             name=f"general-ahead-{sid}")
+        self._pthreads[sid] = t
+        t.start()                                                      # it waits for the caller's lock, so the save lands first
+
+    def _serve_ahead(self, s: dict, ctx: dict) -> bool:
+        """The learner's turn asks for the item written ahead: show it now (ready), or wait on its call (running). False =
+        nothing to serve, the caller makes a normal call."""
+        target = wanted(ctx)
+        p = s.get("prefetch")
+        if not target or not p or p.get("target") != target or p.get("basis") != basis(s, target):
+            return False
+        sid = s["id"]
+        if p.get("status") == "ready":
+            s["prefetch"] = None
+            try:
+                merge(s, p["obj"], ctx, p["turn"], ahead=True)
+            except Exception:  # noqa: BLE001 — unusable: a normal call writes the turn instead
+                traceback.print_exc()
+                return False
+            u = s.setdefault("usage", {"turns": 0, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0})
+            u["turns"] = int(u.get("turns") or 0) + 1
+            self._reconcile(s)
+            self.store.save(s)
+            if self.log:
+                print(f"[general] {sid} {ctx['kind']} {target}: written ahead, shown at once ✓", flush=True)
+            return True
+        if p.get("status") == "running" and p.get("turn") in self._pcalls:
+            n, _ = chunk_by_id(s, target)
+            phase = "Finishing your wrap-up…" if target == WRAPUP else f"Finishing chunk {n}…"
+            s["pending"] = {"turn": p["turn"], "started": time.time(), "kind": ctx["kind"], "phases": [phase], "ctx": ctx, "ahead": True}
+            self.store.save(s)
+            return True
+        if p.get("status") == "failed":                                # kept, so it is not written again for this target
+            return False
+        self._pcancel(sid)                                             # still waiting for a slot: a normal call now beats
+        s["prefetch"] = None                                           # queueing behind another session's
+        return False
+
+    def _pstale(self, sid: str, turn_id: str) -> bool:
+        s = self.store.load(sid)
+        return not s or ((s.get("prefetch") or {}).get("turn") != turn_id and (s.get("pending") or {}).get("turn") != turn_id)
+
+    def _run_prefetch(self, sid: str, turn_id: str, prompt: str, tier, effort, ctx: dict, cancel: threading.Event) -> None:
+        t0, obj, rec = time.time(), None, {}
+        label = f"general:ahead-{ctx['kind']}"
+        with self.psem:
+            if cancel.is_set():
+                return                                                 # dropped while it waited for a slot
+            with self.store.lock(sid):
+                if self._pstale(sid, turn_id):
+                    return
+                rt = Runtime(self.adapter, self.rcfg, self.store.dir(sid), progress="none", cwd=self.cwd, concurrency=1)
+                self._pcalls.add(turn_id)                              # from here a learner who moves on waits for this call
+            try:
+                obj = asyncio.run(rt.agent(prompt, role=ROLE, schema=SCHEMA, tier=tier, effort=effort, label=label, cancel=cancel))
+                rec = rt.records[-1] if rt.records else {}
+            except Exception as e:  # noqa: BLE001
+                if not self.store.exists(sid):
+                    self._pcalls.discard(turn_id)
+                    self.store.sweep(sid)
+                    return
+                traceback.print_exc()
+                rec = {"error": f"{type(e).__name__}: {e}"}
+        self._finish_prefetch(sid, turn_id, obj, rec, ctx, time.time() - t0)
+
+    def _finish_prefetch(self, sid: str, turn_id: str, obj, rec: dict, ctx: dict, secs: float) -> None:
+        with self.store.lock(sid):
+            self._pcalls.discard(turn_id)
+            s = self.store.load(sid)
+            if not s:
+                self.store.sweep(sid)                                  # deleted mid-call
+                return
+            u = s.setdefault("usage", {"turns": 0, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0})
+            u["tokens_in"] = int(u.get("tokens_in") or 0) + int(rec.get("tokens_in") or 0)
+            u["tokens_out"] = int(u.get("tokens_out") or 0) + int(rec.get("tokens_out") or 0)
+            u["cost_usd"] = round(float(u.get("cost_usd") or 0) + float(rec.get("cost_usd") or 0), 6)
+            p, pend = s.get("prefetch") or {}, s.get("pending") or {}
+            err = None if obj is not None else (rec.get("error") or "the tutor returned nothing")
+            if pend.get("turn") == turn_id:                            # the learner moved on and is waiting for this one
+                pctx = pend.get("ctx") or {}
+                s["pending"] = None
+                if err is None:
+                    try:
+                        merge(s, obj, pctx, turn_id, ahead=True)
+                    except Exception as e:  # noqa: BLE001
+                        traceback.print_exc()
+                        err = f"the tutor's turn could not be used: {e}"
+                if p.get("turn") == turn_id:                           # shown: gone; failed: kept, so it is not retried
+                    s["prefetch"] = None if err is None else {**p, "status": "failed", "error": str(err)[:600], "obj": None}
+                last = (s.get("messages") or [{}])[-1]
+                if err is None:
+                    u["turns"] = int(u.get("turns") or 0) + 1
+                    self._reconcile(s)
+                    self.store.save(s)
+                    mark = "✓ shown"
+                elif last.get("role") == "learner" and pctx.get("kind"):
+                    self._start(s, last, pctx)                         # they are already waiting: write it now, no Retry needed
+                    mark = f"✗ — {err} (writing it now)"
+                else:
+                    s["error"] = {"message": str(err)[:600]}
+                    self.store.save(s)
+                    mark = f"✗ — {err}"
+            elif p.get("turn") == turn_id:                             # written ahead, kept until they move on
+                if err is None:
+                    p.update(status="ready", obj=obj)
+                else:
+                    p.update(status="failed", error=str(err)[:600])
+                self.store.save(s, touch=False)                        # not activity: the list order stays
+                mark = "✓ ready" if err is None else f"✗ — {err}"
+            else:
+                self.store.save(s, touch=False)                        # its cost still counts
+                mark = "discarded (no longer next)"
+        if self.log:
+            tok = int(rec.get("tokens_in") or 0) + int(rec.get("tokens_out") or 0)
+            what = "wrap-up" if ctx.get("kind") == "wrapup" else ctx.get("chunk")
+            print(f"[general] {sid} ahead {what} {secs:.1f}s" + (f" {tok / 1000:.1f}k tok" if tok else "")
+                  + (f" ${rec['cost_usd']:.3f}" if rec.get("cost_usd") else "") + f" {mark}", flush=True)

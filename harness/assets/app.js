@@ -650,6 +650,11 @@
       var t = svgEl("text", { "text-anchor": "middle", y: -n.h / 2 + 20 }, n.g);
       n.lines.forEach(function (l, i) { svgEl("tspan", { x: 3, dy: i ? 16 : 0 }, t).textContent = l; });
       svgEl("title", {}, n.g).textContent = n.label;
+      if (n.status === "mastered") {                             // a ✓ on the corner (style.css .cg-tick): mastered is never colour alone
+        var tick = svgEl("g", { "class": "cg-tick", transform: "translate(" + r1(n.w / 2 - 3) + "," + r1(-n.h / 2 + 3) + ")" }, n.g);
+        svgEl("circle", { r: 7.5, cx: 0, cy: 0 }, tick);
+        svgEl("path", { d: "M-3.4 0.2 l2.3 2.3 4.4-4.6" }, tick);
+      }
       placeNode(n);
     });
     edges.forEach(routeEdge);

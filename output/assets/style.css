@@ -748,3 +748,33 @@ details.reveal > summary:active, .advanced > summary:active, .job-logbox > summa
 .sound-btn[aria-pressed="false"] .snd-off { display: inline; }
 .sound-btn[aria-pressed="false"] { color: var(--muted); }
 .topnav .sound-btn, .topnav [data-action="theme"] { min-height: 28px; }
+
+/* ---------- knowledge-map status (Learner General; library topics saved from it) ---------- */
+/* status legend with counts (map pane, sheet, snapshot) */
+.st-legend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .9rem; }
+.st-key { display: inline-flex; align-items: center; gap: .4em; font: 500 .76rem var(--sans); color: var(--text-2); white-space: nowrap; }
+.st-key b { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; margin-right: -.15em; }
+.st-key::before { content: ""; width: 12px; height: 10px; border-radius: 3px; border: 1.4px solid var(--border-2); background: var(--surface); }
+.st-key[data-status="mastered"]::before { border-color: var(--c-ok); background: var(--c-ok); }
+.st-key[data-status="learning"]::before { border-color: var(--accent); background: var(--surface); }
+.st-key[data-status="upcoming"]::before { border-style: dashed; }
+/* node status (data-status, set by ConceptGraph from a node's `status`): Learner General's map and the topics it saves to the
+   library. Mastered = solid ink + a ✓ tick (drawn by ConceptGraph), learning = ink outline, upcoming = grey dashed. */
+.cg-node[data-status="mastered"] rect:first-child { fill: var(--c-ok); stroke: var(--c-ok); stroke-width: 1.4; }
+.cg-node[data-status="mastered"] text { fill: var(--bg); }
+.cg-node[data-status="mastered"] .cg-stripe { fill: var(--bg); opacity: .45; }
+.cg-node[data-status="learning"] rect:first-child { fill: var(--surface); stroke: var(--accent); stroke-width: 1.6; }
+.cg-node[data-status="upcoming"] rect:first-child { fill: var(--surface); stroke: var(--ui-line); stroke-dasharray: 4 3; }
+.cg-node[data-status="upcoming"] text { fill: var(--text-2); }
+.cg-node[data-status="upcoming"] .cg-stripe { opacity: .45; }
+.cg-node[data-status].selected rect:first-child { stroke-dasharray: none; stroke-width: 2.2; }
+/* hover / press after the status rules (same specificity as the shared ones above, which these would otherwise beat) */
+@media (hover: hover) {
+  .cg-node[data-status]:hover rect:first-child { stroke: var(--text); stroke-width: 2.4; }
+  .cg-node[data-status="mastered"]:hover rect:first-child { fill: var(--accent-hover); stroke: var(--accent-hover); }
+  .cg-node[data-status="upcoming"]:hover rect:first-child { stroke-dasharray: none; }
+}
+.cg-node[data-status]:active rect:first-child { stroke-width: 3; }
+.cg-node[data-status="mastered"]:active rect:first-child { fill: var(--accent-press); }
+.cg-tick circle { fill: var(--c-ok); stroke: var(--bg); stroke-width: 1.5; }
+.cg-tick path { fill: none; stroke: var(--bg); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

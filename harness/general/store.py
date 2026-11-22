@@ -86,6 +86,11 @@ def migrate(old: Path | str, new: Path | str) -> list[str]:
     return moved
 
 
+def _writing(s: dict) -> bool:
+    """A prefetch (the next chunk written ahead, tutor.py) whose call was still running when this copy was saved."""
+    return (s.get("prefetch") or {}).get("status") == "running"
+
+
 def progress(s: dict) -> tuple[int, int]:
     chunks = (s.get("plan") or {}).get("chunks") or []
     return sum(1 for c in chunks if c.get("status") == "done"), len(chunks)
@@ -189,8 +194,11 @@ class Store:
                 return False
             shutil.move(str(copies[-1]), str(self.dir(sid)))
             s = self.load(sid)
-            if s and s.get("pending"):
-                s["pending"], s["error"] = None, {"message": DELETED}
+            if s and (s.get("pending") or _writing(s)):
+                if s.get("pending"):
+                    s["pending"], s["error"] = None, {"message": DELETED}
+                if _writing(s):
+                    s["prefetch"] = None                   # its call died with the delete; a finished one comes back usable
                 self.save(s, touch=False)
         return True
 
@@ -202,13 +210,17 @@ class Store:
                 self.delete(sid)
 
     def recover(self) -> int:
-        """At startup: a turn that was pending when the last server died will never finish — say so instead of spinning."""
+        """At startup: a turn that was pending when the last server died will never finish — say so instead of spinning.
+        A chunk that was being written ahead is dropped (no thread will finish it); one written already stays usable."""
         n = 0
         for x in self.list():
             with self.lock(x["id"]):
                 s = self.load(x["id"])
-                if s and s.get("pending"):
-                    s["pending"], s["error"] = None, {"message": STOPPED}
+                if s and (s.get("pending") or _writing(s)):
+                    if s.get("pending"):
+                        s["pending"], s["error"] = None, {"message": STOPPED}
+                        n += 1
+                    if _writing(s):
+                        s["prefetch"] = None
                     self.save(s, touch=False)
-                    n += 1
         return n

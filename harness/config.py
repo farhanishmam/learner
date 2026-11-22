@@ -24,7 +24,8 @@ Claude Code profile that reproduces what the frozen workflows did (a call withou
     interview_tier = "mid"  interview_effort = "high"   # the first turn (the interview questions only)
     timeout_s = 900  port = 8766  research_url = "http://127.0.0.1:8765/"
     history_chars = 16000  parallel = 2              # condensed conversation in each prompt; turns running at once
-    cwd = ""                                         # where the tutor's calls run ("" = <tmp>/learner-general: outside
+    prefetch = true  prefetch_parallel = 2           # write the next chunk / the wrap-up in the background (calls at once)
+    cwd = ""                                       # where the tutor's calls run ("" = <tmp>/learner-general: outside
                                                      #   the repo, so no CLAUDE.md / AGENTS.md reaches the tutor)
     claude_args = ["--strict-mcp-config", "--disable-slash-commands"]   # appended to a `claude` profile's extra_args
     system_prompt = "replace"                        # claude: the role prompt replaces Claude Code's own ("append" = on top)
@@ -57,7 +58,7 @@ ASK_DEFAULTS: dict = {"tier": "mid", "effort": "low", "timeout_s": 240, "context
 # `[general]` — Learner General (harness/general/): one tool-less tutor call per turn on the same adapter. The interview
 # turn only writes questions, so it gets its own (cheaper) tier; `research_url` is where the app switcher points.
 GENERAL_DEFAULTS: dict = {"tier": "frontier", "effort": "high", "interview_tier": "mid", "interview_effort": "high",
-                          "timeout_s": 900, "history_chars": 16000, "parallel": 2, "port": 8766,
+                          "timeout_s": 900, "history_chars": 16000, "parallel": 2, "prefetch": True, "prefetch_parallel": 2, "port": 8766,
                           "research_url": "http://127.0.0.1:8765/", "cwd": "",
                           "claude_args": ["--strict-mcp-config", "--disable-slash-commands"], "system_prompt": "replace"}
 

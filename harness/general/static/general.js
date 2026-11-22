@@ -175,6 +175,7 @@
       pin: function (id, on) { return api("/api/sessions/" + enc(id) + "/pin", { pinned: !!on }).then(function (j) { return j.sessions || []; }); },
       rename: function (id, title) { return api("/api/sessions/" + enc(id) + "/rename", { title: title }).then(function (j) { return j.sessions || []; }); },
       exportUrl: function (id, fmt) { return "/api/sessions/" + enc(id) + "/export?format=" + fmt; },     // an attachment (exports.py)
+      library: function (id) { return api("/api/sessions/" + enc(id) + "/library", {}); },   // map + cheat sheet -> the Research library (library.py)
       link: function (id) { return location.origin + location.pathname + "#s=" + enc(id); },
       now: function () { return Date.now() / 1000; },
       label: function () { var i = this.info || {}, m = i.model && i.model !== "(default)" ? i.model : i.tier; return [i.adapter, m].filter(Boolean).join(" · "); },   // "claude · frontier" when the CLI picks the model
@@ -185,8 +186,10 @@
 
   // The scripted demo: plays static/demo.json forward. A learner turn gets the next scripted tutor turn only when it is
   // the turn the script expects (the interview answers, "start", the right check answer); otherwise a canned reply.
-  // A wrong check answer gets a remediation turn and a retry, never the next chunk's praise. Replies land ~1.5 s later,
-  // exactly as a live turn arrives by polling. "simulate an error" makes the next turn fail once (to show Retry).
+  // A wrong check answer gets a remediation turn and a retry, never the next chunk's praise; "advance" (move on anyway)
+  // gets chunk 2 without the praise. A turn that moves on to a scripted chunk lands at once, as a chunk the live server
+  // wrote ahead does (session.next says it is ready); other replies land ~1.5 s later, exactly as a live turn arrives by
+  // polling. "simulate an error" makes the next turn fail once (to show Retry).
   function DemoSource(url, screen) {
     var data, base, script, st = null, seq = 0, t0 = Date.now(), now0 = 0;
     var REPLY_MS = 1500;
@@ -232,8 +235,22 @@
         id: base.id, topic: base.topic, title: base.title, created: base.created, updated: now(), stage: stage,
         adapter: "demo", model: "scripted", profile: profile, plan: { chunks: chunks }, map: map, recall: recall,
         glossary: stage === "teach" ? base.glossary : [], messages: msgs.slice(), done: done, total: chunks.length,
-        pending: st.pending ? { started: st.pending.started, phase: phaseNow() } : null, error: st.error
+        pending: st.pending ? { started: st.pending.started, phase: phaseNow() } : null, error: st.error,
+        next: nextOf(stage, chunks)
       };
+    }
+    // session.next as the live server reports it: chunk 1 at the plan, the first chunk after the current one while teaching,
+    // the wrap-up after the last; "ready" when the script has that turn (it plays at once, like a chunk written ahead)
+    function nextOf(stage, chunks) {
+      var at = -1, c = null, i;
+      if (!chunks.length || (stage !== "plan" && stage !== "teach")) return null;
+      for (i = 0; i < chunks.length; i++) if (chunks[i].status === "current") at = i;
+      if (stage === "plan") c = chunks[0];
+      else for (i = at + 1; i < chunks.length && !c; i++) if (chunks[i].status !== "done") c = chunks[i];
+      if (stage === "teach" && at < 0 && !c) return null;
+      if (!c) return { kind: "wrapup", chunk: null, n: null, of: chunks.length, title: null, ready: false, writing: false };
+      var k = nextScripted();
+      return { kind: "teach", chunk: c.id, n: chunks.indexOf(c) + 1, of: chunks.length, title: c.title, ready: k >= 0 && script[k].chunk === c.id, writing: false };
     }
     function phaseNow() {
       var p = st.pending, el = Date.now() - p.t;
@@ -252,7 +269,7 @@
     }
     function learnerMsg(payload) {
       var text = payload.text || "";
-      return { id: "u" + (++seq), role: "learner", ts: now(), text: text, text_html: "<p>" + mdInline(text) + "</p>", answers: payload.answers || undefined, local: true };
+      return { id: "u" + (++seq), role: "learner", ts: now(), text: text, text_html: "<p>" + mdInline(text) + "</p>", answers: payload.answers || undefined, advance: payload.advance ? true : undefined, local: true };
     }
     function k(tex, display) { return display ? '<div class="katex-src" data-display="1">' + esc(tex) + "</div>" : '<span class="katex-src" data-display="0">' + esc(tex) + "</span>"; }
     function remediation1(pick) {
@@ -332,7 +349,7 @@
       } else if (/real|life|matter/.test(t)) {
         phases = ["Looking for real cases…"];
         md = "<p>Three places this exact trap shows up:</p><ul><li><strong>Screening.</strong> Mammograms and PSA tests on people with no symptoms, where the condition is rare, so most positives are false alarms that need a second test.</li><li><strong>Spam filters.</strong> A filter is judged by how often a flagged email is really spam, which depends on how much spam you get.</li><li><strong>Security screening.</strong> Rare threats plus a small false-alarm rate means almost every alarm is innocent.</li></ul>";
-      } else if (/continue|next|start|see it/.test(t)) {
+      } else if (payload.advance || /continue|next|start|see it/.test(t)) {     // moving on past what the script has
         phases = ["Writing the next chunk…"];
         md = '<aside class="callout callout-note"><div class="callout-title">Demo<span class="t">The script ends here</span></div><p>In the live app this is where the next chunk would arrive. The demo only scripts the first two; run <code>uv run harness general</code> to keep going with a real tutor.</p></aside>';
         qr = ["Explain it differently", "Why does this matter in real life?"];
@@ -348,6 +365,7 @@
       if (prev.text) return /start|looks good|begin|let'?s go|go ahead/.test(t);
       return true;
     }
+    function deliver(reply) { reply.id = reply.id || "t" + (++seq); reply.ts = now(); delete reply._phases; st.messages.push(reply); }
     function begin(reply, payload, fail) {
       st.pending = { t: Date.now(), started: now(), reply: reply, fail: !!fail, phases: fail ? ["Writing your answer…", "Waiting for the model…"] : phasesFor(reply || {}, payload) };
     }
@@ -374,7 +392,7 @@
         if (st.pending && Date.now() - st.pending.t >= REPLY_MS) {
           var p = st.pending; st.pending = null;
           if (p.fail) st.error = { message: "The model did not answer within 60 s (simulated in the demo)." };
-          else { var r = p.reply; r.id = r.id || "t" + (++seq); r.ts = now(); delete r._phases; st.messages.push(r); }
+          else deliver(p.reply);
         }
         return Promise.resolve(derive());
       },
@@ -393,15 +411,26 @@
         st.messages.push(learnerMsg(payload));
         var a = payload.answers || {}, reply = null, t = (payload.text || "").toLowerCase();
         if (/simulate (an )?error/.test(t) && !st.failedOnce) { st.failedOnce = true; begin(null, payload, true); return Promise.resolve(derive()); }
-        var i = nextScripted();
-        if (a.k1 !== undefined && a.k1 !== "b") reply = remediation1(a.k1);
-        else if (a.k1r !== undefined && a.k1r !== "a") { st.remediated = true; st.noPraise = true; reply = remediation2(); }
-        else if (i >= 0 && expects(i, payload)) {
+        var i = nextScripted(), nx = derive().next, adv = !!payload.advance, scripted = false;
+        var right = a.k1 === "b" || a.k1r === "a", wrong = (a.k1 !== undefined && a.k1 !== "b") || (a.k1r !== undefined && a.k1r !== "a");
+        if (adv && i >= 0 && nx && script[i].chunk === nx.chunk) {
+          // "advance": moving on past a wrong answer or an unanswered check, to the chunk the script has next
+          if (!right && script[i].chunk === "c2") st.noPraise = true;   // chunk 2 opens with praise for chunk 1's check
+          scripted = true;
+        }
+        else if (adv) reply = canned({ advance: true });    // no scripted turn to move on to: "the script ends here"
+        else if (a.k1 !== undefined && a.k1 !== "b") reply = remediation1(a.k1);
+        else if (wrong) { st.remediated = true; st.noPraise = true; reply = remediation2(); }
+        else if (i >= 0 && expects(i, payload)) scripted = true;
+        else reply = canned(payload);
+        if (scripted) {
           if (a.k1r === "a") st.retryRight = true;
           reply = clone(script[i]); st.pos = i;
           if (reply.chunk === "c2") reply = adaptChunk2(reply);
-        } else reply = canned(payload);
-        begin(reply, payload);
+        }
+        // a scripted turn that moves on to a chunk lands at once, the way the live app serves a chunk it wrote ahead;
+        // everything else (the plan, remediation, canned replies) takes ~1.5 s, as a live turn does
+        if (scripted && reply.chunk) deliver(reply); else begin(reply, payload);
         return Promise.resolve(derive());
       },
       stop: function () { st.pending = null; return Promise.resolve(derive()); },
@@ -513,11 +542,29 @@
   // =========================================================================== app state shared by the renderers
   var App = {
     src: null, session: null, sessions: [], catalog: {}, groups: [], rendered: {}, refreshers: [], frames: [],
-    lastPayload: null, pollT: null, tickT: null, view: "start", draft: null, chunkHeads: {}, deckSeen: -1, mapSeen: "",
+    lastPayload: null, pollT: null, tickT: null, aheadT: null, aheadFor: null, aheadGen: 0, sending: false, sends: 0, view: "start", draft: null, chunkHeads: {}, deckSeen: -1, mapSeen: "",
     dockPref: lsGet("lg:dock") !== "0"
   };
   function toolLabel(k) { return (App.catalog[k] && App.catalog[k].label) || titleCase(k); }
-  function isPending() { return !!(App.session && App.session.pending); }
+  // a send in flight counts as pending: a reply can now arrive inside the POST's answer, and a double click must not move on twice
+  function isPending() { return !!(App.sending || (App.session && App.session.pending)); }
+  // session.next (what the server writes ahead: the next chunk or the wrap-up), when tutor turn `m` is on the chunk being
+  // learnt now; null for an older chunk's turn, outside teaching, or when the server says nothing (demo before it, a saved copy)
+  function nextAfter(m) {
+    var s = App.session, nx = s && s.next, cur = null;
+    if (!nx || s.stage !== "teach" || !m) return null;
+    routeOf(s).forEach(function (c) { if (c.status === "current") cur = c; });
+    return cur && m.chunk === cur.id ? nx : null;
+  }
+  function nextNames(nx) {
+    var wrap = nx.kind === "wrapup", c = nx.n ? "chunk " + nx.n : "the next chunk";
+    return {
+      chip: wrap ? "Wrap up" : nx.n ? "Next: chunk " + nx.n : "Next chunk",
+      cont: wrap ? "Wrap up" : "Continue to " + c,
+      move: wrap ? "Move on to the wrap-up" : "Move on to " + c,
+      ready: wrap ? "Your wrap-up is ready." : (nx.n ? "Chunk " + nx.n : "The next chunk") + " is ready."
+    };
+  }
   // the actions of tutor turn `m` are live while nothing answered it, or while its answer got no reply (Stop / error)
   function actionsLive(m) {
     var ms = (App.session && App.session.messages) || [], at = ms.indexOf(m), k;
@@ -682,17 +729,36 @@
         result.appendChild(h("div", { class: "qc-explain prose", html: b.explain_html || mdInline(b.explain) }));
         finish(result);
       }
-      // the next step stays explicit: read the explanation, then decide (and it comes back after a Stop)
-      var live = local != null ? !isPending() && !App.readOnly : ctx.actionsLive();
+      // the next step stays explicit: read the explanation, then decide (and it comes back after a Stop). Once the server
+      // has the answer, the turn decides; until then (picked here, the send in flight or failed) the pick does
+      var live = ctx.answersFor(b.id) !== undefined ? ctx.actionsLive() : !isPending() && !App.readOnly;
       actions.textContent = "";
       if (!live) { actions.hidden = true; return; }
       actions.hidden = false;
       var opt = (b.options || []).filter(function (o) { return o.value === v; })[0];
       var label = opt ? (opt.label || stripTags(opt.label_html)) : String(v);
-      var go = h("button", { class: "btn primary lg-btn", type: "button" }, [h("span", { text: right ? "Continue" : "Tell the tutor, go over it again" }), icon("arrow", 13)]);
-      go.addEventListener("click", function () { App.send({ answers: keyed(b.id, v), text: label }); local = null; });
-      actions.appendChild(go);
-      actions.appendChild(h("span", { class: "qc-note", text: right ? "Your answer goes to the tutor, who moves you on." : "Your tutor explains it another way before moving on." }));
+      var nx = nextAfter(ctx.msg), say = nx && nextNames(nx);
+      function act(text, primary, payload) {
+        var bt = h("button", { class: "btn lg-btn" + (primary ? " primary" : ""), type: "button" }, [h("span", { text: text }), primary ? icon("arrow", 13) : null]);
+        bt.addEventListener("click", function () {
+          Array.prototype.forEach.call(actions.querySelectorAll("button"), function (x) { x.disabled = true; });   // one click moves on once
+          // not sent (or failed): draw the buttons again, unless the card left with its session (404, another one opened)
+          App.send(payload).then(function (ok) { if (ok) local = null; else if (App.session && card.isConnected) paint(); });
+        });
+        actions.appendChild(bt);
+      }
+      var answer = { answers: keyed(b.id, v), text: label };
+      if (nx && right) {                                    // on the chunk being learnt: say where the answer leads
+        act(say.cont, true, answer);
+        actions.appendChild(h("span", { class: "qc-note", text: nx.ready ? say.ready : "Your answer goes to the tutor, who moves you on." }));
+      } else if (nx) {                                      // wrong: moving on is the learner's call; going over it stays one click away
+        act(say.move, true, { answers: answer.answers, text: label, advance: true });
+        act("Go over it again", false, answer);
+        actions.appendChild(h("span", { class: "qc-note", text: "Or have your tutor go over it again first." }));
+      } else {
+        act(right ? "Continue" : "Tell the tutor, go over it again", true, answer);
+        actions.appendChild(h("span", { class: "qc-note", text: right ? "Your answer goes to the tutor, who moves you on." : "Your tutor explains it another way before moving on." }));
+      }
     }
     paint();
     ctx.refresh(paint);
@@ -778,8 +844,9 @@
     function paint() {
       var byId = chunkIndex(App.session);
       var chunks = (b.chunks || []).map(function (c) { var s = byId[c.id] || {}; return { id: c.id, title: c.title || s.title, goal: c.goal || s.goal, minutes: c.minutes || s.minutes, tools: c.tools || s.tools || [], status: s.status || "upcoming" }; });
-      var live = ctx.actionsLive();
-      var next = JSON.stringify(chunks.map(function (c) { return c.status; })) + live;
+      var live = ctx.actionsLive(), nx = App.session.next;
+      var ready1 = !!(live && nx && nx.ready && nx.kind === "teach" && (nx.n === 1 || (chunks.length && nx.chunk === chunks[0].id)));   // chunk 1 is written already
+      var next = JSON.stringify(chunks.map(function (c) { return c.status; })) + live + ready1;
       if (next === sig) return; sig = next;
       var total = 0, done = 0;
       chunks.forEach(function (c) { total += c.minutes || 0; if (c.status === "done") done++; });
@@ -793,7 +860,7 @@
         start.addEventListener("click", function () { App.send({ text: "Looks good — start" }); });
         var adj = h("button", { class: "btn lg-btn big", type: "button", text: "Adjust" });
         adj.addEventListener("click", function () { Composer.prime("Make it shorter, skip a chunk, more maths…", "Adjusting the plan"); });
-        card.appendChild(h("div", { class: "route-actions" }, [start, adj, h("span", { class: "route-note", text: "You can change course at any point by just saying so." })]));
+        card.appendChild(h("div", { class: "route-actions" }, [start, adj, h("span", { class: "route-note", text: (ready1 ? "Chunk 1 is ready. " : "") + "You can change course at any point by just saying so." })]));
       }
       finish(card);
     }
@@ -1144,6 +1211,7 @@
     ctxFor: function (s, i, timeline) {
       var msgs = s.messages, m = msgs[i];
       return {
+        msg: m,
         answersFor: function (qid) {
           var ms = App.session.messages, at = ms.indexOf(m); if (at < 0) at = i;
           for (var k = at + 1; k < ms.length; k++) { var x = ms[k]; if (x.role === "learner" && x.answers && x.answers[qid] !== undefined) return x.answers[qid]; }
@@ -1319,7 +1387,7 @@
           status.appendChild(h("div", { class: "err-row", role: "alert" }, [h("span", { class: "err-text" }, [h("b", { text: "Your tutor could not finish that turn. " }), h("span", { text: String(s.error.message || s.error) })]), h("span", { class: "spacer" }), retry]));
         }
       }
-      var sig = JSON.stringify([routeOf(s).map(function (c) { return c.status; }), s.stage, s.pending && s.pending.phase]);
+      var sig = JSON.stringify([routeOf(s).map(function (c) { return c.status; }), s.stage, s.pending && s.pending.phase, s.next || null]);
       if (stubs._sig !== sig) { stubs._sig = sig; stubs.textContent = ""; Stubs.render(s, stubs); }
     }
   };
@@ -1330,11 +1398,14 @@
       if (!(s.stage === "teach" || s.stage === "done")) return;
       var chunks = routeOf(s).filter(function (c) { return c.status === "upcoming"; });
       if (!chunks.length) return;
-      var list = h("ol", { class: "stubs", "aria-label": "Still to write" });
+      var list = h("ol", { class: "stubs", "aria-label": "Still to write" }), nx = App.readOnly ? null : s.next;   // a saved copy writes nothing ahead
       chunks.forEach(function (c, i) {
         var writing = i === 0 && s.pending && /chunk\s*\d/i.test(s.pending.phase || "") && String(s.pending.phase).indexOf(String(c.n)) >= 0;
-        list.appendChild(h("li", { class: "stub", id: "stub-" + c.id }, [
-          h("div", { class: "stub-eyebrow" }, [h("span", { text: "Chunk " + c.n }), h("span", { class: "dot", "aria-hidden": "true", text: "·" }), h("span", { class: "stub-state", text: writing ? "Writing now" : i === 0 ? "Up next" : "Still to write" }), h("span", { class: "dot", "aria-hidden": "true", text: "·" }), h("span", { text: "~" + (c.minutes || "?") + " min" })]),
+        var ahead = nx && nx.chunk === c.id ? (nx.ready ? "ready" : nx.writing ? "writing" : null) : null;   // written in the background
+        var state = writing ? "now" : ahead || (i === 0 ? "next" : "later");
+        var label = { now: "Writing now", ready: "Ready", writing: "Writing ahead", next: "Up next", later: "Still to write" }[state];
+        list.appendChild(h("li", { class: "stub" + (state === "ready" ? " is-ready" : ""), id: "stub-" + c.id }, [
+          h("div", { class: "stub-eyebrow" }, [h("span", { text: "Chunk " + c.n }), h("span", { class: "dot", "aria-hidden": "true", text: "·" }), h("span", { class: "stub-state", "data-state": state }, [state === "ready" ? icon("check", 11) : null, label]), h("span", { class: "dot", "aria-hidden": "true", text: "·" }), h("span", { text: "~" + (c.minutes || "?") + " min" })]),
           h("div", { class: "stub-title", text: c.title }),
           c.goal ? h("div", { class: "stub-goal", html: mdInline(c.goal) }) : null]));
       });
@@ -1466,7 +1537,6 @@
           var view = this.mapView = { box: box, svg: svg, scroller: scroller, hint: hint, cg: this.cg, focus: mapFocus(s) };
           if (this.cg) this.cg.refit = function () { keepLegible(view, view.focus); };
           keepLegible(view, view.focus);
-          decorateGraph(box);
           watchDetail(box, s);
         }
       } catch (e) { if (window.console) console.error("map:", e); }
@@ -1585,15 +1655,6 @@
     var cur = routeOf(s).filter(function (c) { return c.status === "current"; })[0]; if (!cur) return [];
     var prov = provenance(s);
     return ((s.map && s.map.nodes) || []).filter(function (n) { return n.status === "learning" && prov[n.id] && prov[n.id].added === cur.id; }).map(function (n) { return n.id; });
-  }
-  function decorateGraph(box) {
-    box.querySelectorAll(".cg-node[data-status='mastered']").forEach(function (g) {
-      var r = g.querySelector("rect"); if (!r) return;
-      var x = +r.getAttribute("x") + +r.getAttribute("width"), y = +r.getAttribute("y");
-      var t = sv("g", { class: "cg-tick", transform: "translate(" + (x - 3) + "," + (y + 3) + ")" }, g);
-      sv("circle", { r: 7.5, cx: 0, cy: 0 }, t);
-      sv("path", { d: "M-3.4 0.2 l2.3 2.3 4.4-4.6" }, t);
-    });
   }
   // a node's detail gets a status line with where it came from: "✓ Mastered · passed the check in chunk 1"
   function watchDetail(box, s) {
@@ -1843,6 +1904,7 @@
     }
   };
 
+  var GO_AHEAD = /^\s*(continue|next|move on|keep going|carry on|on to|go on)\b/i;
   var Composer = {
     input: null, mode: null,
     init: function () {
@@ -1886,10 +1948,20 @@
       for (var i = ms.length - 1; i >= 0; i--) if (ms[i].role === "tutor") { tutor = ms[i]; break; }
       var list = [];
       if (last && last.role === "learner" && !s.error) list.push({ text: "Send it again", retry: true });
-      ((tutor && tutor.quick_replies) || []).forEach(function (q) { list.push({ text: q }); });
+      // the way on: the next chunk (or the wrap-up), which the server writes ahead; the model's own plain go-ahead chips
+      // ("Continue", "Next chunk") would be a second, slower way to the same place, so they step aside
+      var nx = s.stage === "teach" && s.next && !App.readOnly ? s.next : null;
+      if (nx) { var say = nextNames(nx); list.push({ text: say.chip, next: nx, send: say.cont }); }
+      ((tutor && tutor.quick_replies) || []).forEach(function (q) {
+        if (nx && GO_AHEAD.test(q) && String(q).trim().split(/\s+/).length <= 6) return;
+        list.push({ text: q });
+      });
       list.forEach(function (q) {
-        var b = h("button", { class: "qr" + (q.retry ? " qr-retry" : ""), type: "button" }, q.retry ? [icon("reset", 12), h("span", { text: q.text })] : [q.text]);
-        b.addEventListener("click", function () { if (q.retry) App.retry(); else App.send({ text: q.text }); });
+        var kids = q.retry ? [icon("reset", 12), h("span", { text: q.text })]
+          : q.next ? [q.next.ready ? h("span", { class: "qr-ready" }, [icon("check", 11)]) : null, h("span", { text: q.text }), icon("arrow", 12), q.next.ready ? h("span", { class: "sr-only", text: " (ready: opens at once)" }) : null]
+          : [q.text];
+        var b = h("button", { class: "qr" + (q.retry ? " qr-retry" : "") + (q.next ? " qr-next" : ""), type: "button", title: q.next && q.next.ready ? "Ready: opens at once" : null }, kids);
+        b.addEventListener("click", function () { if (q.retry) App.retry(); else if (q.next) App.send({ text: q.send, advance: true }); else App.send({ text: q.text }); });
         box.appendChild(b);
       });
     }
@@ -2111,7 +2183,7 @@
   }
   App.showStart = function () {
     if (App.readOnly && App.session) { Drawer.closeAll(true); jumpTo(0); return; }      // a saved copy has no start screen
-    App.view = "start"; App.session = null; stopPolling(); SaveMenu.sync();
+    App.view = "start"; App.session = null; stopPolling(); stopAhead(); SaveMenu.sync();
     $("start").hidden = false; $("convo").hidden = true; $("composer-dock").hidden = true;
     doc.body.classList.add("on-start"); doc.body.classList.remove("on-convo");
     document.title = "Learner General";
@@ -2150,13 +2222,26 @@
       App.src.listSessions().then(function (l) { App.sessions = l; renderSessionLists(); });
     }).catch(function (e) { $("start-go").disabled = false; toast(e.message); });
   };
+  // a button's label without its screen-reader-only extras (the Next chip gains " (ready: opens at once)" when it turns ready)
+  function visibleLabel(el) {
+    var out = "";
+    Array.prototype.forEach.call(el.childNodes, function (n) {
+      if (n.nodeType === 3) out += n.nodeValue;
+      else if (n.nodeType === 1 && !(n.classList && n.classList.contains("sr-only"))) out += visibleLabel(n);
+    });
+    return out.trim();
+  }
   App.apply = function (s, first) {
     var changedSession = !App.session || App.session.id !== s.id;
     if (changedSession) {
-      Convo.reset(); Panel.sig = {}; Panel.mapNews = null; Panel.auto = true; App.deckSeen = -1; App.mapSeen = ""; App.draft = null; App.lastPayload = null;
+      Convo.reset(); stopAhead(); Panel.sig = {}; Panel.mapNews = null; Panel.auto = true; App.deckSeen = -1; App.mapSeen = ""; App.draft = null; App.lastPayload = null;
       if (Convo.hero) Convo.hero._sig = null;
     }
     var hadFocus = doc.activeElement;
+    // the check card's actions, the quick replies and the plan card rebuild their buttons in place (when the chunk written
+    // ahead turns ready, say): remember which one had the keyboard, to hand focus to its twin after the repaint
+    var focusBox = hadFocus && hadFocus.tagName === "BUTTON" && hadFocus.closest ? hadFocus.closest(".qc-actions, #quick-replies, .route") : null;
+    var focusText = focusBox ? visibleLabel(hadFocus) : "";
     App.session = s;
     document.title = (s.title || s.topic) + " · Learner General";
     if (App.src.mode === "live") { var want = "#s=" + encodeURIComponent(s.id); if (location.hash !== want) history.replaceState(null, "", want); }
@@ -2170,6 +2255,11 @@
     }
     Composer.quick(s); Composer.sync(); Composer.context(s);
     progress(s); Rail.render(s);
+    if (focusBox && !res.first && !hadFocus.isConnected && focusBox.isConnected) {
+      var twin = Array.prototype.filter.call(focusBox.querySelectorAll("button"), function (x) { return !x.disabled && visibleLabel(x) === focusText; })[0];
+      if (twin) twin.focus({ preventScroll: true });
+    }
+    watchAhead();
     doc.body.classList.toggle("stack-on", !!Convo.log.querySelector(".block-question:not([hidden]) .istack"));
     Panel.autoTab(s);
     Panel.refresh();
@@ -2194,21 +2284,35 @@
     });
     return res;
   };
+  // resolves true once the server has the turn (its answer applied), false when nothing was sent or the send failed.
+  // App.sending holds from the click until then: a written-ahead chunk lands inside the POST's answer, so a second
+  // click must not move on twice
   App.send = function (payload, opts) {
-    var s = App.session; if (!s || s.pending) return;
-    if (App.readOnly) { toast("This is a saved copy, so it is read-only. Open the session in Learner General to keep learning."); return; }
+    var s = App.session; if (!s || s.pending || App.sending) return Promise.resolve(false);
+    if (App.readOnly) { toast("This is a saved copy, so it is read-only. Open the session in Learner General to keep learning."); return Promise.resolve(false); }
     App.lastPayload = payload;
     App.focusPending = !!(opts && opts.focusPending);
+    App.sending = true; App.sends++; stopPolling(); stopAhead(); Composer.sync();
     $("quick-replies").textContent = "";
-    App.src.send(s.id, payload).then(function (ns) { App.apply(ns); startPolling(); })
+    return App.src.send(s.id, payload).then(function (ns) {
+      App.sending = false;
+      // the learner opened another session (or the start screen) meanwhile: leave them there, just free its buttons
+      if (!App.session || App.session.id !== s.id) { App.refreshAll(); return true; }
+      App.apply(ns);
+      if (ns.pending) startPolling();                         // a chunk written ahead came back already merged: nothing to poll
+      else App.src.listSessions().then(function (l) { App.sessions = l; renderSessionLists(); });
+      return true;
+    })
       .catch(function (e) {
+        App.sending = false;
         App.focusPending = false;
-        if (e.status === 404) return sessionGone(s.id);
+        if (e.status === 404) { sessionGone(s.id); return false; }
         toast(e.message);
-        if (e.status !== 409) return App.refreshAll();
+        if (e.status !== 409) { App.refreshAll(); return false; }
         // busy: a turn is running for this session (another tab) -> show it and poll it, so the composer follows the server
         App.src.getSession(s.id).then(function (ns) { if (App.session && App.session.id === ns.id) { App.apply(ns); startPolling(); } })
           .catch(function () { App.refreshAll(); });
+        return false;
       });
   };
   // the session was deleted elsewhere (another tab, a wiped work dir): stop asking for it and go back to the start screen
@@ -2224,7 +2328,7 @@
     var p = App.lastPayload;
     if (!p && App.session) {
       var ms = App.session.messages;
-      for (var i = ms.length - 1; i >= 0; i--) if (ms[i].role === "learner") { p = { text: ms[i].text || "" }; if (ms[i].answers) p.answers = ms[i].answers; break; }
+      for (var i = ms.length - 1; i >= 0; i--) if (ms[i].role === "learner") { p = { text: ms[i].text || "" }; if (ms[i].answers) p.answers = ms[i].answers; if (ms[i].advance) p.advance = true; break; }
     }
     if (p) App.send(p);
   };
@@ -2289,7 +2393,7 @@
     }
   }
 
-  // =========================================================================== save menu: lesson (HTML), notes (Markdown), deck, link
+  // =========================================================================== save menu: lesson (HTML), notes (Markdown), deck, library, link
   function copyText(text, done) {
     function fallback() {
       var ta = h("textarea", { class: "sr-only", "aria-hidden": "true" }); ta.value = text; doc.body.appendChild(ta); ta.select();
@@ -2297,6 +2401,31 @@
       ta.remove(); if (ok) done(); else toast("Copy this link: " + text);
     }
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  }
+  // Save -> library: the knowledge map and the cheat sheet as a page in the Research library (POST .../library, library.py),
+  // listed under Topics on its home. Again = brought up to date; `s.library` says when it was last saved.
+  var CHEAT_RE = /^:::\s*[A-Za-z][\w-]*\s+cheat ?sheet\s*$/im;
+  function hasCheatSheet(s) {
+    return (s.messages || []).some(function (m) { return m.role === "tutor" && (m.blocks || []).some(function (b) { return b.type === "markdown" && CHEAT_RE.test(b.md || ""); }); });
+  }
+  function libraryItem(s, src) {
+    var nodes = ((s.map && s.map.nodes) || []).length, cheat = hasCheatSheet(s), lib = s.library, sub;
+    if (!src.library) sub = "Needs the server: the demo cannot write to your library.";
+    else if (!nodes && !cheat) sub = "Nothing yet: the map starts with the plan.";
+    else if (lib && lib.saved) sub = "Saved " + relTime(lib.saved, src.now()) + (cheat && !lib.cheat_sheet ? " · now with the cheat sheet" : " · bring it up to date");
+    else sub = cheat ? "A page in Research → Topics: the map and cheat sheet" : "A page in Research → Topics: the map now, the cheat sheet after the wrap-up";
+    var off = !src.library || (!nodes && !cheat);
+    return { ic: "map", label: lib && lib.saved ? "Update map & cheat sheet in library" : "Save map & cheat sheet to library", sub: sub, off: off,
+      act: !off && function () { saveToLibrary(s.id, src); } };
+  }
+  function saveToLibrary(id, src) {
+    toast("Saving to your library…");
+    src.library(id).then(function (j) {
+      if (App.session && App.session.id === id) App.session.library = j.library;
+      var cheat = j.library && j.library.cheat_sheet;
+      toast("Saved to your library: the map" + (cheat ? " and the cheat sheet." : ". The cheat sheet joins it after the wrap-up."),
+        j.url ? { label: "Open", fn: function () { window.open(j.url, "_blank", "noopener"); } } : null);
+    }, function (e) { toast("Could not save to your library: " + (e && e.message || e)); });
   }
   var SaveMenu = {
     open: false,
@@ -2316,6 +2445,8 @@
         { sep: true },
         { ic: "cards", label: "Flashcards for Anki", sub: ex ? plural(cards.length, "card") + " · in Anki: File → Import" : none, href: ex && ex.anki, download: ex && ex.slug + "-anki.txt", off: !ex },
         { ic: "cards", label: "Flashcards as CSV", sub: ex ? "One row per card" : none, href: ex && ex.csv, download: ex && ex.slug + ".csv", off: !ex },
+        { sep: true },
+        libraryItem(s, src),
         { sep: true },
         { ic: "link", label: "Copy link to this session", sub: src.link ? "Reopens it here while Learner General runs" : "The demo has no server, so a link could not reopen it", off: !src.link,
           act: src.link && function () { copyText(src.link(s.id), function () { toast("Link copied."); }); } }
@@ -2366,16 +2497,18 @@
   function startPolling() {
     stopPolling();
     var back = App.src.pollMs;                                // network trouble backs off (to 30 s); a 404 stops for good
+    var sends = App.sends;                                    // taken when armed: a send after this makes every look stale
     App.pollT = setTimeout(function tick() {
       var s = App.session; if (!s) return;
       App.src.getSession(s.id).then(function (ns) {
         if (!App.session || App.session.id !== ns.id) return;
+        if (sends !== App.sends) return;                      // a send overtook this look (its answer may be newer): it polls afresh
         back = App.src.pollMs;
         App.apply(ns);
         if (ns.pending) App.pollT = setTimeout(tick, App.src.pollMs);
         else App.src.listSessions().then(function (l) { App.sessions = l; renderSessionLists(); });
       }).catch(function (e) {
-        if (!App.session || App.session.id !== s.id) return;
+        if (!App.session || App.session.id !== s.id || sends !== App.sends) return;
         if (e.status === 404) return sessionGone(s.id);
         if (back === App.src.pollMs) toast(e.message);          // once per outage, not every retry
         back = Math.min(30000, back * 2);
@@ -2384,6 +2517,33 @@
     }, App.src.pollMs);
   }
   function stopPolling() { clearTimeout(App.pollT); }
+  // while the next chunk is being written ahead (live only; nothing pending, no send in flight), look again every 4 s so
+  // "Writing ahead" turns into "Ready" by itself. Its own timer, not App.pollT; a failed look just stops quietly, and an
+  // answer that comes back after a send started (or the session changed) is dropped, never applied over the newer turn
+  var AHEAD_MS = 4000;
+  function watchAhead() {
+    var s = App.session;
+    var want = !!(s && App.src && App.src.mode === "live" && !App.readOnly && !s.pending && !App.sending && s.next && s.next.writing);
+    if (!want) { stopAhead(); return; }
+    if (App.aheadT && App.aheadFor === s.id) return;
+    stopAhead();
+    var id = s.id, gen = App.aheadGen;
+    App.aheadFor = id;
+    App.aheadT = setTimeout(function () {
+      App.aheadT = null;
+      App.src.getSession(id).then(function (ns) {
+        var cur = App.session;
+        if (gen !== App.aheadGen || App.sending || !cur || cur.id !== id || cur.pending || ns.id !== id) return;
+        // still being written and nothing else moved: look again later without repainting, so the buttons the learner is
+        // about to press (and the keyboard focus on one) are not rebuilt every 4 s
+        if (!ns.pending && ns.stage === cur.stage && !ns.error === !cur.error && (ns.messages || []).length === (cur.messages || []).length
+            && JSON.stringify(ns.next || null) === JSON.stringify(cur.next || null)) { watchAhead(); return; }
+        App.apply(ns);                                      // apply looks again (watchAhead) while it is still being written
+        if (ns.pending) startPolling();                     // a turn started elsewhere (another tab): follow it like any turn
+      }).catch(function () {});
+    }, AHEAD_MS);
+  }
+  function stopAhead() { clearTimeout(App.aheadT); App.aheadT = null; App.aheadFor = null; App.aheadGen++; }
 
   function bindChrome() {
     $("open-sessions").addEventListener("click", function () { renderSessionLists(); Drawer.open($("sessions-drawer"), $("open-sessions")); });

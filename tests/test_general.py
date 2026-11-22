@@ -32,8 +32,10 @@ def mock(delay: float = 0.0) -> MockAdapter:
     return MockAdapter(CFG.profile("mock"), CFG, scenario={"general_delay_s": delay})
 
 
-def make_tutor(tmp: Path, delay: float = 0.0, adapter=None) -> Tutor:
-    return Tutor(CFG, tmp / "work", adapter=adapter or mock(delay), cwd=tmp / "cwd", log=False)
+def make_tutor(tmp: Path, delay: float = 0.0, adapter=None, prefetch: bool = False) -> Tutor:
+    """Most tests pin the turn-by-turn path (no writing ahead, the path a stale or failed prefetch falls back to); the
+    prefetch tests below switch it on."""
+    return Tutor(CFG, tmp / "work", adapter=adapter or mock(delay), cwd=tmp / "cwd", log=False, prefetch=prefetch)
 
 
 def step(tu: Tutor, sid: str, payload: dict) -> dict:
@@ -123,9 +125,11 @@ def test_restart_turns_a_pending_turn_into_an_error(tmp_path):
 
 # =========================================================================== validation + learner side effects
 def test_validate_payload():
-    assert T.validate_payload({"text": "  hi  ", "answers": {"k1": " b ", "tools": ["map", " "]}}) == {"text": "hi", "answers": {"k1": "b", "tools": ["map"]}}
+    assert T.validate_payload({"text": "  hi  ", "answers": {"k1": " b ", "tools": ["map", " "]}}) == {"text": "hi", "answers": {"k1": "b", "tools": ["map"]}, "advance": False}
+    assert T.validate_payload({"answers": {"k1": "a"}, "advance": True})["advance"] is True
     for bad in ({}, {"text": ""}, {"text": "x" * 4001}, {"answers": []}, {"answers": {f"q{i}": "a" for i in range(31)}},
-                {"answers": {"bad id": "a"}}, {"answers": {"k1": 3}}, {"answers": {"k1": {"a": 1}}}, {"text": 5}, "nope"):
+                {"answers": {"bad id": "a"}}, {"answers": {"k1": 3}}, {"answers": {"k1": {"a": 1}}}, {"text": 5}, "nope",
+                {"text": "next", "advance": "yes"}, {"text": "next", "advance": 1}, {"advance": True}):
         with pytest.raises(ValueError):
             T.validate_payload(bad)
     with pytest.raises(ValueError):
@@ -221,9 +225,9 @@ def test_directive_per_turn_kind(tmp_path):
 
     s = session_at(tu, "c2")                                          # chunk 2 ends with the text check k2
     ctx, msg = _ctx(s, {"answers": {"k2": "because the disease is rare"}, "text": "because the disease is rare"})
-    assert (ctx["kind"], ctx["check"], ctx["next"]) == ("text-check", "k2", "c3")
-    d = T.directive(s, ctx, msg)
-    assert "because the disease is rare" in d and "key points" in d and "Teach chunk c3" in d
+    assert (ctx["kind"], ctx["check"], ctx["chunk"], ctx.get("next"), ctx.get("stay")) == ("text-check", "k2", "c2", None, None)
+    d = T.directive(s, ctx, msg)                                      # judged where they are: moving on is their own click
+    assert "because the disease is rare" in d and "key points" in d and "do not start the next chunk" in d and "Teach chunk" not in d
 
     for c in s["plan"]["chunks"]:                                     # pretend c5 (the last) is current
         c["status"] = "done"
@@ -559,6 +563,7 @@ def _call(base: str, path: str, body=None, raw: bytes | None = None):
 def api(tmp_path):
     httpd, tu = server.build("127.0.0.1", 0, tmp_path / "work", adapter=mock(0.3), log=False)
     tu.cwd = tmp_path / "cwd"
+    tu.prefetch = False                    # the turn-by-turn path (Stop discards a late turn); the advance test turns it on
     th = threading.Thread(target=httpd.serve_forever, daemon=True)
     th.start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}", tu
@@ -687,10 +692,15 @@ def test_merge_takes_stage_and_chunk_from_the_directive(tmp_path):
     assert [c["status"] for c in s["plan"]["chunks"]][:3] == ["current", "upcoming", "upcoming"]
     T.merge(s, _turn(chunk="c4"), {"kind": "teach", "chunk": "c2"}, "t4")                               # told c2: not c4
     assert s["messages"][-1]["chunk"] == "c2"
-    T.merge(s, _turn(stage="done", chunk="c4"), {"kind": "text-check", "check": "k2", "next": "c3", "chunk": "c2"}, "t5")
+    T.merge(s, _turn(stage="done", chunk="c4"), {"kind": "text-check", "check": "k2", "chunk": "c2"}, "t5")
     assert (s["stage"], s["messages"][-1]["chunk"]) == ("teach", "c2")                                  # done refused, c4 refused
-    T.merge(s, _turn(chunk="c3"), {"kind": "text-check", "check": "k2", "next": "c3", "chunk": "c2"}, "t6")
-    assert s["messages"][-1]["chunk"] == "c3"                                                           # judged right: on to next
+    T.merge(s, _turn(chunk="c3"), {"kind": "text-check", "check": "k2", "chunk": "c2"}, "t6")
+    assert s["messages"][-1]["chunk"] == "c2"                                                           # a text check never moves on
+    moved = {"kind": "check", "check": "k1", "verdict": "wrong", "advance": "yes", "chunk": "c3"}
+    T.merge(s, _turn(chunk="c3"), moved, "t6b")                                                         # wrong, but they chose to
+    assert s["messages"][-1]["chunk"] == "c3"                                                           # move on: the next chunk
+    T.merge(s, _turn(chunk="c3"), dict(moved, chunk="c4"), "t6c", ahead=True)                          # written ahead: exactly the
+    assert s["messages"][-1]["chunk"] == "c4"                                                           # chunk it is for, never put
     s2 = session_at(tu, "interview")
     s2["messages"].append({"role": "learner", "answers": dict(INTERVIEW_ANSWERS)})
     plan = {"type": "plan", "chunks": [{"id": "c1", "title": "One", "goal": "g", "minutes": 3}]}
@@ -698,11 +708,11 @@ def test_merge_takes_stage_and_chunk_from_the_directive(tmp_path):
     assert s2["stage"] == "plan" and s2["plan"]["chunks"][0]["status"] == "upcoming"
 
 
-def test_last_chunk_text_check_may_wrap_up(tmp_path):
+def test_a_text_check_never_wraps_up_even_on_the_last_chunk(tmp_path):
     tu = make_tutor(tmp_path)
     s = session_at(tu, "c2")
-    T.merge(s, _turn(stage="done", chunk="c2"), {"kind": "text-check", "check": "k2", "next": "", "chunk": "c2"}, "t1")
-    assert s["stage"] == "done" and all(c["status"] == "done" for c in s["plan"]["chunks"])
+    T.merge(s, _turn(stage="done", chunk="c2"), {"kind": "text-check", "check": "k2", "chunk": "c2"}, "t1")
+    assert s["stage"] == "teach" and [c["status"] for c in s["plan"]["chunks"]][:2] == ["done", "current"]
 
 
 def test_free_text_after_the_interview_answers_still_leads_to_a_plan(tmp_path):
@@ -740,7 +750,7 @@ def test_text_check_through_the_real_tutor(tmp_path):
     tu = make_tutor(tmp_path)
     sid = session_at(tu, "c2")["id"]
     s = step(tu, sid, {"answers": {"k2": "because the disease is rare"}, "text": "because the disease is rare"})
-    assert s["error"] is None and s["messages"][-1]["chunk"] in ("c2", "c3") and s["stage"] == "teach"
+    assert s["error"] is None and s["messages"][-1]["chunk"] == "c2" and s["stage"] == "teach"     # judged in place
     assert s["messages"][-2]["answers"] == {"k2": "because the disease is rare"} and "grades" not in s["messages"][-2]
 
 
@@ -1444,3 +1454,358 @@ def test_saved_copy_leaves_out_run_metadata_and_non_latin_titles_get_the_id(tmp_
     assert "tokens_in" not in data and "cost_usd" not in data and "4.56" not in data
     assert exports.filename({"title": "বায়েসের উপপাদ্য", "id": "topic-0a1b2c"}, "md", now=1793500000).startswith("topic-0a1b2c-")
     assert exports.filename({"title": "Bayes", "id": "bayes-0a1b2c"}, "html", now=1793500000).startswith("bayes-2")
+
+
+# =========================================================================== moving on, writing ahead
+def _statuses(s: dict) -> dict:
+    return {n["id"]: n["status"] for n in s["map"]["nodes"]}
+
+
+def test_moving_on_after_a_wrong_answer_skips_the_remediation(tmp_path):
+    tu = make_tutor(tmp_path)
+    s = session_at(tu, "c1")
+    ctx, msg = _ctx(s, {"answers": {"k1": "a"}, "text": "$3/60$", "advance": True})
+    assert (ctx["kind"], ctx["verdict"], ctx["advance"], ctx["chunk"], ctx["n"]) == ("check", "wrong", "yes", "c2", 2)
+    d = T.directive(s, ctx, msg)
+    assert "WRONG" in d and "chose to move on" in d and "Teach chunk c2 (2 of 5)" in d and "Do NOT advance" not in d
+    assert T.wanted(ctx) == "c2" and T.phases_for(s, ctx)[1] == "Writing chunk 2…"
+    assert "advance=yes" in T.tag(ctx) and '"advance": true' in T.build_prompt(s, ctx, msg)
+
+    sid = session_at(tu, "c1")["id"]
+    s = step(tu, sid, {"answers": {"k1": "a"}, "text": "$3/60$", "advance": True})
+    learner, last = s["messages"][-2], s["messages"][-1]
+    assert learner["advance"] is True and learner["grades"]["k1"]["correct"] is False
+    assert last["chunk"] == "c2" and last["blocks"][0]["md"].startswith("Let's carry on")
+    assert _statuses(s)["conditional"] == "learning" and [c["status"] for c in s["plan"]["chunks"]][:2] == ["done", "current"]
+    assert "chose to move on" in T.condense(tu.store.load(sid)["messages"][-2])
+    # without `advance` a wrong answer still gets the remediation turn ("go over it again")
+    sid = session_at(tu, "c1")["id"]
+    assert step(tu, sid, {"answers": {"k1": "a"}, "text": "$3/60$"})["messages"][-1]["blocks"][-1]["id"] == "k1r"
+
+
+def test_advance_moves_on_from_anywhere_on_the_route_and_never_reopens_a_finished_one(tmp_path):
+    tu = make_tutor(tmp_path)
+    s = session_at(tu, "plan")
+    ctx, _ = _ctx(s, {"text": "Continue to chunk 1", "advance": True})
+    assert (ctx["kind"], ctx["chunk"]) == ("teach", "c1")
+    s = session_at(tu, "c1")                                          # skipping the open check is moving on too
+    ctx, _ = _ctx(s, {"text": "On to chunk 2", "advance": True})
+    assert (ctx["kind"], ctx["chunk"]) == ("teach", "c2")
+    s = session_at(tu, "c2")
+    for c in s["plan"]["chunks"]:
+        c["status"] = "done"
+    s["messages"].append({"role": "tutor", "stage": "teach", "chunk": "c5", "blocks": [
+        {"type": "check", "id": "k9", "mode": "single", "prompt": "?", "answer": "a", "options": [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}]}]})
+    T.refresh_statuses(s)
+    ctx, msg = _ctx(s, {"answers": {"k9": "b"}, "text": "B", "advance": True})   # wrong on the last chunk: the wrap-up
+    assert (ctx["kind"], ctx["verdict"], ctx["stage"], T.wanted(ctx)) == ("wrapup", "wrong", "done", T.WRAPUP)
+    d = T.directive(s, ctx, msg)
+    assert "chose to move on" in d and "Cheat sheet" in d
+    s["stage"] = "done"
+    assert _ctx(s, {"text": "Wrap up", "advance": True})[0]["kind"] == "question"     # done stays done
+
+
+def test_a_right_answer_masters_the_node_its_check_tests(tmp_path):
+    tu = make_tutor(tmp_path)
+    s = session_at(tu, "c1")
+    k1 = T.checks_in(s)["k1"]
+    assert k1["node"] == "conditional" and _statuses(s)["conditional"] == "learning"
+    ctx, msg = _ctx(s, {"answers": {"k1": "b"}, "text": "$3/27$"})
+    m = T.merge(s, _turn(chunk="c2"), ctx, "t9")                       # the reply says nothing about mastery itself
+    by = {n["id"]: n for n in s["map"]["nodes"]}
+    assert by["conditional"]["status"] == "mastered" and by["conditional"]["mastered_in"] == "c2"
+    marker = next(b for b in m["blocks"] if b["type"] == "map")
+    assert marker["mastered"] == ["conditional"] and "*Conditional probability* mastered" in marker["note"]
+    # no `node`: the one node taught in the check's chunk that is still learning, if there is exactly one
+    s = session_at(tu, "c1")
+    del next(b for m in s["messages"] for b in m.get("blocks") or [] if b.get("id") == "k1")["node"]
+    learning = [n["id"] for n in s["map"]["nodes"] if n.get("taught_in") == "c1" and n["status"] == "learning"]
+    assert T.tested_nodes(s, T.checks_in(s)["k1"]) == (learning if len(learning) == 1 else [])
+    # a wrong answer, or a turn written ahead claiming mastery, masters nothing
+    s = session_at(tu, "c1")
+    ctx, _ = _ctx(s, {"answers": {"k1": "a"}, "text": "$3/60$", "advance": True})
+    T.merge(s, _turn(chunk="c2", map_nodes=[{"id": "conditional", "label": "Conditional probability", "kind": "concept", "status": "mastered", "summary": "x"}]), ctx, "t9", ahead=True)
+    assert _statuses(s)["conditional"] == "learning"
+    # clean_blocks keeps a check's node as a map id
+    used = set()
+    c = T.clean_blocks([{"type": "check", "id": "k5", "mode": "text", "prompt": "Why?", "node": "Base_Rate"}], used_ids=used, first=False)[0]
+    assert c["node"] == "base-rate"
+
+
+def test_next_item_and_the_ahead_prompt(tmp_path):
+    tu = make_tutor(tmp_path)
+    assert T.next_item(session_at(tu, "interview")) is None and tu.public(session_at(tu, "interview"))["next"] is None
+    s = session_at(tu, "plan")
+    assert T.next_item(s) == "c1"
+    assert tu.public(s)["next"] == {"kind": "teach", "chunk": "c1", "n": 1, "of": 5, "title": s["plan"]["chunks"][0]["title"],
+                                    "ready": False, "writing": False}
+    s = session_at(tu, "c2")
+    assert T.next_item(s) == "c3"
+    ctx = {"kind": "teach", "session": s["id"], "stage": "teach", "chunk": "c3", "n": 3, "of": 5, "ahead": "yes"}
+    p = T.build_prompt(s, ctx, None)
+    assert p.startswith("[turn kind=teach") and "ahead=yes" in p.splitlines()[0]
+    assert "writing this turn AHEAD" in p and "still on chunk 2" in p and "Teach chunk c3 (3 of 5)" in p
+    assert "Answer their latest turn first" not in p and "(none to answer" in p
+    assert "Tutor (teach, chunk c2)" in p                              # the history runs to the latest tutor turn
+    assert T.parse_directive(p)["ahead"] == "yes" and mocktutor.decide(p)["stage"] == "teach"
+    for c in s["plan"]["chunks"][:4]:
+        c["status"] = "done"
+    s["messages"].append({"role": "tutor", "stage": "teach", "chunk": "c5", "blocks": []})
+    T.refresh_statuses(s)
+    assert T.next_item(s) == T.WRAPUP and tu.public(s)["next"]["kind"] == "wrapup" and tu.public(s)["next"]["chunk"] is None
+    s["stage"] = "done"
+    assert T.next_item(s) is None
+    b = T.basis(session_at(tu, "plan"), "c1")
+    s = session_at(tu, "plan")
+    assert T.basis(s, "c1") == b
+    s["profile"]["level"] = "fluent"
+    assert T.basis(s, "c1") != b                                       # a profile edit makes it stale
+    s = session_at(tu, "plan")
+    s["plan"]["chunks"][2]["title"] = "Something else"
+    assert T.basis(s, "c1") != b                                       # so does any change to the route
+
+
+def test_the_next_chunk_is_written_ahead_and_shown_at_once(tmp_path):
+    tu = make_tutor(tmp_path, prefetch=True)
+    s = tu.create("Bayes' theorem")
+    sid = s["id"]
+    assert tu.wait(sid, 5) and tu.store.load(sid).get("prefetch") is None          # no plan yet: nothing to write ahead
+    s = step(tu, sid, {"answers": INTERVIEW_ANSWERS, "text": "answers"})
+    raw = tu.store.load(sid)
+    assert raw["prefetch"]["target"] == "c1" and raw["prefetch"]["status"] == "ready" and "prefetch" not in s
+    assert s["next"]["chunk"] == "c1" and s["next"]["ready"] is True and s["next"]["writing"] is False
+    turns = raw["usage"]["turns"]
+    s = tu.send(sid, {"text": "Looks good — start"})                                  # served inside the POST: no pending
+    assert s["pending"] is None and s["messages"][-1]["chunk"] == "c1" and s["messages"][-1]["blocks"][-1]["id"] == "k1"
+    assert tu.store.load(sid)["usage"]["turns"] == turns + 1
+    assert tu.wait(sid, 5)
+    s = tu.get(sid)
+    assert s["next"]["chunk"] == "c2" and s["next"]["ready"] is True
+    s = tu.send(sid, {"answers": {"k1": "b"}, "text": "$3/27$"})                       # right: chunk 2 at once
+    last = s["messages"][-1]
+    assert s["pending"] is None and last["chunk"] == "c2" and not last["blocks"][0]["md"].startswith(("Exactly", "That's it", "Let's"))
+    by = {n["id"]: n for n in s["map"]["nodes"]}
+    assert by["conditional"]["status"] == "mastered" and by["conditional"]["mastered_in"] == "c2"
+    assert "conditional" in next(b for b in last["blocks"] if b["type"] == "map")["mastered"]
+    assert [c["status"] for c in s["plan"]["chunks"]][:3] == ["done", "current", "upcoming"]
+    assert tu.wait(sid, 5)
+    journal = (tmp_path / "work" / "general" / "sessions" / sid / "run" / "journal.jsonl").read_text().splitlines()
+    labels = [json.loads(x)["label"] for x in journal if '"kind": "agent"' in x]
+    assert labels == ["general:interview", "general:plan", "general:ahead-teach", "general:ahead-teach", "general:ahead-teach"]
+    assert tu.store.load(sid)["prefetch"]["target"] == "c3"
+    html = tu.export(sid, "html")[0].decode()
+    assert '"prefetch"' not in html and '"next": {' not in html and '"next":{' not in html
+
+
+def test_moving_on_while_the_chunk_is_still_being_written_waits_for_that_one_call(tmp_path):
+    tu = make_tutor(tmp_path, delay=0.6, prefetch=True)
+    sid = tu.create("Bayes' theorem")["id"]
+    assert tu.wait(sid, 5)
+    step(tu, sid, {"answers": INTERVIEW_ANSWERS, "text": "answers"})                 # waits for the c1 prefetch too
+    s = tu.send(sid, {"text": "Looks good — start"})
+    assert s["pending"] is None and s["messages"][-1]["chunk"] == "c1"
+    time.sleep(0.2)                                                                  # the c2 call has begun
+    n = len(tu.adapter.requests)
+    s = tu.send(sid, {"answers": {"k1": "a"}, "text": "$3/60$", "advance": True})
+    assert s["pending"]["phase"] == "Finishing chunk 2…" and s["next"]["writing"] is False
+    with pytest.raises(T.Busy):
+        tu.send(sid, {"text": "hello?"})
+    assert tu.wait(sid, 5)
+    s = tu.get(sid)
+    assert s["pending"] is None and s["error"] is None and s["messages"][-1]["chunk"] == "c2"
+    assert _statuses(s)["conditional"] == "learning"                                 # wrong: nothing mastered
+    assert sum(1 for r in tu.adapter.requests[n:] if "ahead=yes" not in r.prompt.splitlines()[0]) == 0   # no second call for c2
+
+
+def test_stop_while_waiting_keeps_the_chunk_coming_and_sending_again_picks_it_up(tmp_path):
+    tu = make_tutor(tmp_path, delay=0.6, prefetch=True)
+    sid = tu.create("Bayes' theorem")["id"]
+    assert tu.wait(sid, 5)
+    step(tu, sid, {"answers": INTERVIEW_ANSWERS, "text": "answers"})
+    tu.store.load(sid)
+    # the c1 prefetch is ready; drop it so moving on has to wait on a fresh one
+    with tu.store.lock(sid):
+        s = tu.store.load(sid)
+        s["prefetch"] = None
+        tu._reconcile(s)
+        tu.store.save(s)
+    time.sleep(0.2)
+    s = tu.send(sid, {"text": "Looks good — start"})
+    assert s["pending"]["phase"] == "Finishing chunk 1…"
+    s = tu.stop(sid)
+    assert s["pending"] is None and tu.store.load(sid)["prefetch"]["status"] == "running"
+    assert tu.wait(sid, 5)
+    s = tu.get(sid)
+    assert s["messages"][-1]["role"] == "learner" and s["next"]["ready"] is True    # it kept coming
+    s = tu.send(sid, {"text": "Looks good — start"})                                # Send it again: at once
+    assert s["pending"] is None and s["messages"][-1]["chunk"] == "c1" and len([m for m in s["messages"] if m["role"] == "learner"]) == 3
+
+
+def test_a_plan_or_profile_change_drops_the_chunk_written_ahead(tmp_path):
+    tu = make_tutor(tmp_path, prefetch=True)
+    sid = tu.create("Bayes' theorem")["id"]
+    assert tu.wait(sid, 5)
+    step(tu, sid, {"answers": INTERVIEW_ANSWERS, "text": "answers"})
+    first = tu.store.load(sid)["prefetch"]
+    assert first["status"] == "ready"
+    step(tu, sid, {"text": "why five chunks?"})                                      # a question keeps it
+    assert tu.store.load(sid)["prefetch"]["turn"] == first["turn"]
+    step(tu, sid, {"answers": {"level": "fluent"}, "text": "Level: fluent"})        # a profile edit drops it
+    again = tu.store.load(sid)["prefetch"]
+    assert again["turn"] != first["turn"] and again["basis"] != first["basis"] and again["status"] == "ready"
+    with tu.store.lock(sid):                                                         # a revised route: the same
+        s = tu.store.load(sid)
+        s["plan"]["chunks"][0]["title"] = "A new first chunk"
+        tu.store.save(s)
+    s = tu.send(sid, {"text": "Looks good — start"})
+    assert s["pending"] is not None                                                  # not the stale one: a normal call
+    assert tu.wait(sid, 5)
+    assert tu.get(sid)["messages"][-1]["chunk"] == "c1" and tu.store.load(sid)["prefetch"]["target"] == "c2"
+
+
+def test_a_failed_prefetch_falls_back_to_a_normal_call(tmp_path, monkeypatch):
+    real = mocktutor.decide
+
+    def flaky(prompt, failed=None):
+        return None if "ahead=yes" in prompt.splitlines()[0] else real(prompt, failed)
+    monkeypatch.setattr(mocktutor, "decide", flaky)
+    tu = make_tutor(tmp_path, prefetch=True)
+    sid = tu.create("Bayes' theorem")["id"]
+    assert tu.wait(sid, 5)
+    step(tu, sid, {"answers": INTERVIEW_ANSWERS, "text": "answers"})
+    raw = tu.store.load(sid)
+    assert raw["prefetch"]["status"] == "failed" and tu.get(sid)["next"]["ready"] is False
+    s = step(tu, sid, {"text": "Looks good — start"})
+    assert s["error"] is None and s["messages"][-1]["chunk"] == "c1"
+    # one that fails while the learner waits on it: a normal call starts at once, no error, no Retry
+    tu2 = make_tutor(tmp_path / "b", delay=0.5, prefetch=True)
+    sid = tu2.create("Bayes' theorem")["id"]
+    assert tu2.wait(sid, 5)
+    tu2.send(sid, {"answers": INTERVIEW_ANSWERS, "text": "answers"})
+    deadline = time.time() + 5
+    while time.time() < deadline and (tu2.store.load(sid).get("prefetch") or {}).get("turn") not in tu2._pcalls:
+        time.sleep(0.02)
+    s = tu2.send(sid, {"text": "Looks good — start"})
+    assert s["pending"]["phase"] == "Finishing chunk 1…"
+    assert tu2.wait(sid, 8)
+    s = tu2.get(sid)
+    assert s["error"] is None and s["messages"][-1]["chunk"] == "c1"
+
+
+def test_restart_and_undo_never_leave_a_prefetch_nobody_writes(tmp_path):
+    st = store.Store(tmp_path / "work" / "general")
+    a, b = store.new_session("a-abcdef", "A"), store.new_session("b-abcdef", "B")
+    a["prefetch"] = {"turn": "t1", "target": "c2", "basis": "x", "started": 1.0, "status": "running"}
+    b["prefetch"] = {"turn": "t2", "target": "c2", "basis": "x", "started": 1.0, "status": "ready", "obj": {"stage": "teach"}}
+    st.save(a)
+    st.save(b)
+    updated = st.load("a-abcdef")["updated"]
+    tu = make_tutor(tmp_path)
+    assert tu.recovered == 0 and st.load("a-abcdef")["prefetch"] is None and st.load("b-abcdef")["prefetch"]["status"] == "ready"
+    assert st.load("a-abcdef")["updated"] == updated                                 # not activity
+    a = st.load("a-abcdef")
+    a["prefetch"] = {"turn": "t3", "target": "c2", "basis": "x", "started": 1.0, "status": "running"}
+    st.save(a)
+    assert tu.delete("a-abcdef") and tu.restore("a-abcdef")
+    assert st.load("a-abcdef")["prefetch"] is None
+
+
+def test_http_advance_round_trip(api):
+    base, tu = api
+    tu.prefetch = True
+    st, j = _call(base, "/api/sessions", {"topic": "Bayes' theorem"})
+    sid = j["session"]["id"]
+    _poll(base, sid)
+    _call(base, f"/api/sessions/{sid}/messages", {"answers": INTERVIEW_ANSWERS, "text": "answers"})
+    j = _poll(base, sid)
+    assert j["next"]["chunk"] == "c1" and "prefetch" not in j
+    st, j = _call(base, f"/api/sessions/{sid}/messages", {"text": "Next", "advance": "yes"})
+    assert st == 400 and "advance" in j["error"]
+    st, j = _call(base, f"/api/sessions/{sid}/messages", {"text": "Continue to chunk 1", "advance": True})
+    assert st == 200
+    j = _poll(base, sid)
+    assert j["messages"][-1]["chunk"] == "c1" and j["messages"][-2]["advance"] is True
+
+
+# =========================================================================== review fixes (writing ahead)
+def _labels(tmp: Path, sid: str) -> list[str]:
+    lines = (tmp / "work" / "general" / "sessions" / sid / "run" / "journal.jsonl").read_text().splitlines()
+    return [json.loads(x)["label"] for x in lines if '"kind": "agent"' in x]
+
+
+def test_a_chunk_written_ahead_is_still_shown_after_prefetch_is_switched_off(tmp_path):
+    tu = make_tutor(tmp_path, prefetch=True)
+    sid = tu.create("Bayes' theorem")["id"]
+    assert tu.wait(sid, 5)
+    step(tu, sid, {"answers": INTERVIEW_ANSWERS, "text": "answers"})
+    assert tu.store.load(sid)["prefetch"]["status"] == "ready"
+    off = make_tutor(tmp_path)                                                       # restarted with prefetch = false
+    assert off.get(sid)["next"]["ready"] is True
+    n = len(off.adapter.requests)
+    s = off.send(sid, {"text": "Continue to chunk 1", "advance": True})
+    assert s["pending"] is None and s["messages"][-1]["chunk"] == "c1" and len(off.adapter.requests) == n
+    assert off.wait(sid, 5) and off.store.load(sid).get("prefetch") is None          # and nothing new is written ahead
+
+
+def test_a_failed_prefetch_is_not_written_again_while_the_route_is_unchanged(tmp_path, monkeypatch):
+    real = mocktutor.decide
+    monkeypatch.setattr(mocktutor, "decide", lambda prompt, failed=None: None if "chunk=c1" in prompt.splitlines()[0] else real(prompt, failed))
+    tu = make_tutor(tmp_path, prefetch=True)
+    sid = tu.create("Bayes' theorem")["id"]
+    assert tu.wait(sid, 5)
+    step(tu, sid, {"answers": INTERVIEW_ANSWERS, "text": "answers"})
+    assert tu.store.load(sid)["prefetch"]["status"] == "failed"
+    before = len(_labels(tmp_path, sid))
+    s = step(tu, sid, {"text": "Looks good — start"})                                # the normal call fails too
+    assert s["error"] and _labels(tmp_path, sid)[before:] == ["general:teach"]       # one call per click, no rewrite ahead
+    s = step(tu, sid, {"text": "Looks good — start"})                                # Retry: still one call
+    assert _labels(tmp_path, sid)[before:] == ["general:teach", "general:teach"] and tu.store.load(sid)["prefetch"]["status"] == "failed"
+
+
+def test_a_failed_prefetch_waited_on_is_kept_failed_and_the_normal_call_runs_once(tmp_path, monkeypatch):
+    real = mocktutor.decide
+    monkeypatch.setattr(mocktutor, "decide", lambda prompt, failed=None: None if "chunk=c1" in prompt.splitlines()[0] else real(prompt, failed))
+    tu = make_tutor(tmp_path, delay=0.5, prefetch=True)
+    sid = tu.create("Bayes' theorem")["id"]
+    assert tu.wait(sid, 5)
+    tu.send(sid, {"answers": INTERVIEW_ANSWERS, "text": "answers"})
+    deadline = time.time() + 5
+    while time.time() < deadline and (tu.store.load(sid).get("prefetch") or {}).get("turn") not in tu._pcalls:
+        time.sleep(0.02)
+    s = tu.send(sid, {"text": "Looks good — start"})
+    assert s["pending"]["phase"] == "Finishing chunk 1…"
+    assert tu.wait(sid, 8)
+    assert _labels(tmp_path, sid)[2:] == ["general:ahead-teach", "general:teach"]    # waited on, failed, written once more
+    assert tu.get(sid)["error"] and tu.store.load(sid)["prefetch"]["status"] == "failed"
+
+
+def test_without_node_a_right_answer_masters_one_idea_not_a_second(tmp_path):
+    tu = make_tutor(tmp_path)
+    s = session_at(tu, "c1")
+    del next(b for m in s["messages"] for b in m.get("blocks") or [] if b.get("id") == "k1")["node"]
+    for n in s["map"]["nodes"]:
+        if n["id"] in ("conditional", "joint"):
+            n["status"], n["taught_in"] = "learning", "c1"
+    ctx, _ = _ctx(s, {"answers": {"k1": "b"}, "text": "$3/27$"})
+    reply = _turn(chunk="c2", map_nodes=[{"id": "conditional", "label": "Conditional probability", "kind": "concept", "status": "mastered", "summary": "x"}])
+    m = T.merge(s, reply, ctx, "t9")
+    assert _statuses(s)["conditional"] == "mastered" and _statuses(s)["joint"] == "learning"
+    assert next(b for b in m["blocks"] if b["type"] == "map")["mastered"] == ["conditional"]
+
+
+def test_a_check_in_the_plan_turn_answered_right_lands_as_chunk_one(tmp_path):
+    tu = make_tutor(tmp_path)
+    s = session_at(tu, "plan")
+    plan_turn = next(m for m in reversed(s["messages"]) if m["role"] == "tutor")
+    plan_turn["blocks"].append({"type": "check", "id": "k0", "mode": "single", "prompt": "Warm-up?", "answer": "a",
+                                "options": [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}]})
+    ctx, _ = _ctx(s, {"answers": {"k0": "a"}, "text": "A"})
+    assert (ctx["kind"], ctx["verdict"], ctx["chunk"]) == ("check", "right", "c1")
+    T.merge(s, _turn(chunk="c1"), ctx, "t9", ahead=True)
+    assert (s["stage"], s["messages"][-1]["chunk"], T.next_item(s)) == ("teach", "c1", "c2")
+    s = session_at(tu, "plan")
+    next(m for m in reversed(s["messages"]) if m["role"] == "tutor")["blocks"].append(
+        {"type": "check", "id": "k0", "mode": "single", "prompt": "Warm-up?", "answer": "a", "options": [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}]})
+    ctx, _ = _ctx(s, {"answers": {"k0": "b"}, "text": "B", "advance": True})           # wrong, but moving on: chunk 1
+    assert (ctx["kind"], ctx["verdict"], ctx["advance"], ctx["chunk"]) == ("check", "wrong", "yes", "c1")
+

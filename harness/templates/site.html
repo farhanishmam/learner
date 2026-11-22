@@ -130,4 +130,18 @@
 {% endfor %}
 </ul>
 {% else %}<p class="empty">No books yet — upload one above, or drop a PDF into <code>book/</code> and run <code>/book &lt;file.pdf&gt; --chapter N</code>.</p>{% endif %}
+
+<h2 id="topics">Topics</h2>
+{% if topics %}
+<ul class="entries">
+{% for x in topics %}
+<li class="entry">
+  <a class="title" href="{{ x.file }}">{{ x.title }}</a>
+  <div class="meta"><span>Learner General</span>{% if x.ideas %}<span>{{ x.ideas }} idea{{ 's' if x.ideas != 1 else '' }} · {{ x.mastered }} mastered</span>{% endif %}<span>{{ 'cheat sheet' if x.cheat_sheet else 'no cheat sheet yet' }}</span>{% if x.saved_label %}<span>saved {{ x.saved_label }}</span>{% endif %}</div>
+  {% if x.goal %}<p class="one-liner">{{ x.goal }}</p>{% endif %}
+</li>
+{% endfor %}
+</ul>
+{% else %}<p class="empty">No topics yet — in Learner General (<code>uv run harness general</code>), open a lesson and choose <b>Save → Save map &amp; cheat sheet to library</b>.</p>
+{% endif %}
 {% endblock %}

@@ -13,11 +13,16 @@ Message blocks (the contract the tutor's structured output follows and the front
   question  {id, prompt, mode: single|multi|scale|text|tools, options:[{value, label, hint?, group?, recommended?}],
              allow_other?, optional?, placeholder?}                  interview questions (answered together, then sent)
   check     {id, prompt, mode: single|text, options?, answer?, explain}   a quick check; `answer` = the right option's value
+            node?                                                    the map node it tests (a right pick masters it, server-side)
             again?                                                   (server) the id of the open check this one re-asks
   steps     {title, steps:[{md}]}                                    a worked example revealed one step at a time
   plan      {chunks:[{id, title, goal, minutes, tools:[]}]}          the lesson plan (statuses live on the session)
   map       {added:[node id], mastered:[node id], note?}             "the knowledge map changed" marker in the chat
   recall    {cards:[{id, prompt, answer, kind}]}                     flashcards added to the session's deck
+
+Learner messages: {text, text_html} and/or {answers: {id: value}}, `grades` (server: single checks), `advance: true` (they
+chose to move on). The session itself never carries `prefetch` (the turn written ahead) to the browser: tutor.public
+replaces it with `next`.
 """
 from __future__ import annotations
 

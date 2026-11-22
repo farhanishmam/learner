@@ -234,13 +234,16 @@ The second app. No document needed: name a topic and a tutor teaches it to you i
 3. **Teach.** One chunk per turn, with the tools you picked: analogies, Mermaid or SVG diagrams, interactive
    visualizations (small sandboxed widgets with sliders), worked examples revealed a step at a time, a quick check,
    flashcards you can export to Anki, and a **knowledge map** that marks ideas mastered, learning or upcoming as you go.
-   A wrong answer gets a re-teach, not the next chunk, and you can interrupt with a question at any point.
+   After a wrong answer you choose: move on, or have it gone over again. The next chunk is written in the background
+   while you read, so moving on is usually instant, and you can interrupt with a question at any point.
 4. **Wrap-up.** A cheat sheet, the traps, and your deck.
 
 Nothing is lost: every session is saved on your computer after each turn (the header says *Saved*). The **Save** menu
 in the top bar takes it away: **the whole lesson as one HTML file** that opens offline (the turns with their diagrams,
 widgets and checks, plus the map, plan, deck and notes, read-only), **study notes in Markdown** (Obsidian-friendly, maths
-as `$…$`), the flashcards for Anki or as CSV, or a link back to the session. In the session list you can pin a session
+as `$…$`), the flashcards for Anki or as CSV, or a link back to the session. **Save map & cheat sheet to library** puts
+the lesson's knowledge map (mastered / learning / upcoming kept) and its wrap-up cheat sheet on a page in your Research
+library, listed on its home under *Topics*; saving again brings that page up to date. In the session list you can pin a session
 to the top, rename it, and undo a delete. All three apps share one black-and-white look (plots and diagrams included), with
 hover and press states on every control and an optional soft click sound (the speaker button in the top bar).
 

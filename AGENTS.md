@@ -57,9 +57,10 @@ uv run harness serve   [--port 8765] [--out output] [--work work] [--data data] 
                                                 #   POST /api/upload, POST /api/jobs -> one `harness study` subprocess at a time, GET /api/jobs/<id> to poll;
                                                 #   POST /api/ask -> highlight-and-ask on every page (one call on the configured adapter, harness/ask.py)
 uv run harness upgrade <workdir> --run [--adapter a]   # add every missing block with agents, any harness (index -> run -> merge)
-uv run harness general [--port 8766] [--data data] [--no-open] [--adapter a]   # Learner General (the chat tutor) at http://127.0.0.1:8766/;
+uv run harness general [--port 8766] [--data data] [--no-open] [--adapter a] [--out output]   # Learner General (the chat tutor) at http://127.0.0.1:8766/;
                                                 #   --adapter mock = the scripted Bayes session through the real store / merge / API, no model calls;
-                                                #   /?demo=1 = the same session played by the front end alone, no server calls
+                                                #   /?demo=1 = the same session played by the front end alone, no server calls;
+                                                #   --out = the Research library that Save -> library writes topics into
 uv run harness projects [--port 8768] [--data data] [--no-open] [--allow-remote]   # Learner Projects (the research project board) at http://127.0.0.1:8768/;
                                                 #   no model calls; /?demo=1 = a sample board in memory, nothing saved
 uv run harness emit    [--harness claude|codex|opencode|all] [--check]   # regenerate .claude/agents, .codex/, .opencode/ from harness/agents/*.md
@@ -73,9 +74,10 @@ that holds `page.json`.
 ## Layout
 
 - `paper/`, `book/` — input documents (drop PDFs, EPUBs or Markdown files here)
-- `output/` — the base site: `index.html` (home: all papers + books, built from each page's `card.json`), `assets/`,
+- `output/` — the base site: `index.html` (home: all papers + books + topics, built from each page's `card.json`), `assets/`,
   `paper/<slug>/index.html` (+ `recall.csv`, `recall-anki.txt`), `book/<slug>/index.html` + `chNN-*.html` (+ their deck
-  files), `export/` (single-file exports, written only by `harness export`)
+  files), `topic/<session id>/index.html` (a Learner General lesson's map + cheat sheet, written only by General's Save →
+  library; gitignored like `data/`, since it is made from personal sessions), `export/` (single-file exports, written only by `harness export`)
 - `work/` — cache, gitignored, safe to delete; `--force` re-ingests
 - `data/` — **kept data, not a cache**, gitignored because it is personal: Learner General's sessions (`data/general/`),
   every highlight-and-ask question and answer (`data/ask/journal.jsonl`) and Learner Projects' board (`data/projects/board.json`
@@ -99,7 +101,8 @@ that holds `page.json`.
   compare the Python pipelines against (still runnable from the skills)
 - `.codex/prompts/`, `.opencode/{command,agent}/` — generated front doors for Codex CLI and OpenCode (`harness emit --harness all`)
 - `harness/general/` — Learner General: `server.py` (stdlib HTTP: static + `/api/`), `tutor.py` (one turn), `store.py` (sessions),
-  `view.py` (session -> browser form), `turn.schema.json`, `catalog.py` (the 20 learning tools), `mocktutor.py`, `fixtures/`
+  `view.py` (session -> browser form), `exports.py` (Save menu files), `library.py` (Save -> library: map + cheat sheet as a
+  Research topic page), `turn.schema.json`, `catalog.py` (the 20 learning tools), `mocktutor.py`, `fixtures/`
   (`demo-session.json`, `build_demo.py` -> `static/demo.json`), `static/` (`index.html`, `general.css`, `general.js`),
   `DESIGN.md` (the spec), `README.md`. `harness/agents/general-tutor.md` is the tutor's role prompt (`emit` generates its
   harness copies, like every role)
@@ -195,13 +198,25 @@ that holds `page.json`.
   links, so the notes load nothing; SVG `d-*` classes written out as `currentColor` attributes; a re-asked check printed
   once, where it was asked last). The HTML copy drops `usage` / `adapter` / `model` / `pinned` / `renamed`; a title with no
   ASCII slug names the file after the id. The top bar's Save menu offers both, the deck's Anki / CSV
-  and a `#s=<id>` link (a pasted link opens in a running tab via `hashchange`); demo mode shows the server-only items disabled. **A turn** (`tutor.py`, one `Tutor` per server, a `[general] parallel` semaphore): the
+  and a `#s=<id>` link (a pasted link opens in a running tab via `hashchange`); demo mode shows the server-only items disabled.
+  **Save → library** (`library.py`, `POST /api/sessions/<id>/library`): the knowledge map (through Research's `concept_graph`
+  macro, node `status` kept: style.css owns the status look and app.js's ConceptGraph draws the ✓) and the body of the last
+  top-level `:::kind Cheat sheet` container as `<out>/topic/<id>/index.html` + `card.json` (`harness general --out`, default
+  `output/`), rendered with Research's env + `templates/topic.html`, Markdown through `view.md`; `render._update_site` lists
+  `topic/*/card.json` under *Topics* on the library home. `session.library` records the save (`touch=False`, private in exports);
+  400 while there is neither a map nor a cheat sheet. **A turn** (`tutor.py`, one `Tutor` per server, a `[general] parallel` semaphore): the
   learner's message gets deterministic side effects (interview answers -> `profile` with labels, profile edits, `single` checks
   graded server-side against the stored `answer`), `classify` picks the kind (interview / plan / teach / check / text-check /
   question / profile / wrapup), `build_prompt` writes a `[turn kind=… chunk=… check=… verdict=…]` tag plus an explicit directive,
   the profile, plan, map ids, used ids and the condensed history (`history_chars`), and ONE tool-less call runs on a background
   thread through `Runtime.agent(role="general-tutor", schema=turn.schema.json)` (native structured output where the harness has it,
-  validated, one repair turn); the browser polls `GET /api/sessions/<id>` while `pending` is set. **Merge guards** (`tutor.merge`,
+  validated, one repair turn); the browser polls `GET /api/sessions/<id>` while `pending` is set. **Moving on** is always the
+  learner's click: `advance: true` on a message (the check card's *Move on*, also after a wrong answer, or the *Next* chip) asks
+  for the next chunk; text checks are judged in place. **Writing ahead** (`[general] prefetch`, `prefetch_parallel`): after each
+  turn lands, ONE background call writes the next chunk / the wrap-up (`tag ahead=yes`) into `session.prefetch` (never sent to
+  the browser: `public` gives `next {kind, chunk, n, of, title, ready, writing}`); moving on merges it inside the POST when it is
+  ready, waits on its call when running ("Finishing chunk N…"), else makes a normal call; a changed plan / profile (`basis`)
+  drops it; its own mastery claims are ignored and a right single check masters its `node` server-side. **Merge guards** (`tutor.merge`,
   `clean_blocks`): blocks validated per type (one widget per turn, caps, a `single` check without a valid answer becomes `text`,
   the first turn always gets the `tools` question), SVG rebuilt from an allowlist (`view.sanitize_svg`), `stage` / `chunk` follow the
   directive not the model (no rewind, no skip, no mastery on a wrong graded check), map / deck / glossary upserted and the `map` /

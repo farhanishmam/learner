@@ -701,7 +701,8 @@
       }
      ],
      "answer": "b",
-     "explain": "Zoom in on rainy days first: $24 + 3 = 27$ of them. Three were clear, so $P(\\text{clear} \\mid \\text{rain}) = 3/27 \\approx 0.11$. $3/60$ is the other direction, $P(\\text{rain} \\mid \\text{clear})$."
+     "explain": "Zoom in on rainy days first: $24 + 3 = 27$ of them. Three were clear, so $P(\\text{clear} \\mid \\text{rain}) = 3/27 \\approx 0.11$. $3/60$ is the other direction, $P(\\text{rain} \\mid \\text{clear})$.",
+     "node": "conditional"
     },
     {
      "type": "map",
