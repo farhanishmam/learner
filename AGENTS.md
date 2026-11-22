@@ -17,8 +17,9 @@ Full design: `plan.md`; portability design: `gameplan.md`. This file is read by 
 `harness/general/DESIGN.md`; see its Conventions bullet below.
 
 **Learner Projects** (`harness/projects/`, `uv run harness projects`, port 8768) is the third app: a research project board, one
-kanban column per project (venue, Overleaf / GitHub links, a deadline) with its action items below (who is on each, a date) and a
-timeline rail beside the list that inks in as the deadline nears. No model calls. Spec: `harness/projects/DESIGN.md`; see its
+card per project (stacked by default, kanban columns as a toggle: venue, Overleaf / GitHub links, collaborators, dates = deadlines
+and waits with a countdown to the next one) with its action items below (who is on each, a date) and a timeline rail beside the
+list that inks in as the next date nears; a second tab, *My tasks*, lists your items by date. No model calls. Spec: `harness/projects/DESIGN.md`; see its
 Conventions bullet below. The three apps share one top bar with a *Research · General · Projects* switcher.
 
 ## Commands (always via uv)
@@ -219,18 +220,28 @@ that holds `page.json`.
   project board, a separate stdlib HTTP app (port `[projects] port` = 8768, localhost only, the same Host / Origin /
   `application/json` / 256 KB guards as General) that reuses `harness/assets/` and `app.js` (theme + sound toggles) with its own
   front end (`static/{index.html,projects.css,projects.js}`, no framework). **Data** is kept, not cache: `data/projects/board.json`
-  (projects -> tasks, stages, people, `rev`), validated on every write and saved atomically under one lock, a copy of the previous
+  (version 2: projects -> `team`, `events` = `{id, kind: deadline|wait, label, date, time, tz}` kept sorted, tasks; people, `rev`),
+  validated on every write and saved atomically under one lock, a copy of the previous
   file in `data/projects/backups/` on the first save of each day (newest 30), a corrupt file moved aside to `board.corrupt-<unix>.json`,
   deletes parked in a capped trash that the Undo toast restores. **API**: JSON, every mutation answers with the whole board
   (`GET /api/board`, `POST /api/projects[/<id>[/delete|/tasks]]`, `/api/tasks/<id>[/move|/delete]`, `/api/trash/<id>/restore`,
-  `/api/settings`, `GET /api/export?format=md|ics|json`). **The rail**: a vertical line beside each project's list from its start to
-  its deadline, ink up to today, a hairline after, stages and dated items marked on it, dashed in the last week; the countdown
-  badge and the board's horizon strip read the same dates (deadline `tz` AoE / UTC / local / IANA). **App switcher**: all three apps
+  `/api/settings`, `GET /api/export?format=md|ics|json`). **Events and team**: the *next* event (earliest instant still ahead, any kind) drives the countdown badge, the summary line and
+  the horizon, and is named in each; a `deadline` turns the badge solid ink in its last 7 days, a `wait` never does; `tz` is AoE /
+  UTC / local / IANA, no time = end of that day; `team` names are canonicalised against `people` (new ones join it, "me" is
+  dropped, at most 20; events at most 16). **Version 1** (one `deadline` + `stages`) is migrated on read, deterministically
+  (`s-` + the project id's hex for the deadline), the first save writes version 2 after copying the old file once to
+  `backups/board-v1.json` (never rotated); a request naming `deadline` / `stages` is a 400 ("reload"), and every API answer carries read-only `deadline` / `stages` mirrors on each
+  project so a tab opened before the upgrade still shows its dates (never stored or exported; `server.legacy_view`); removing a name from `people`
+  also removes it from every live `team` in the same write. **The rail**: a vertical
+  line beside each project's list from its start to its last event, ink up to today, a hairline after, events (diamond =
+  deadline, circle = wait) and dated items marked on it, dashed in the last week before a deadline; **layout** Stacked / Columns is
+  a class on the same DOM, remembered in `localStorage`; the **My tasks** tab (`#mine`) is the front end's `agenda()` over the
+  same board. **App switcher**: all three apps
   show *Research · General · Projects*; the URLs come from `config.app_urls()` (never raises; `[general] port`, `research_url`,
   `[projects] port`): Research renders them into every page (`render.py` globals `general_url` / `projects_url`, the single-file
   export has no switcher), General's `/api/health` carries `research_url` / `projects_url`, Projects' carries `urls`. After
   changing the switcher, re-render existing pages (`harness render <workdir>`, `harness fixture paper|book`). `/?demo=1` plays a
-  sample board in memory: no server writes (it still reads `/api/health` for the switcher; the exports need the live board). **Safety**: the board is one `board.json`; a read that fails (EMFILE, EACCES, I/O) is a 500, never "corrupt" (only unparseable / mis-shaped content is moved aside, and `rev` never goes backwards across that); writers on one data dir take `flock(.lock)`; connections time out after 30 s; a non-loopback `--host` needs `--allow-remote`; Markdown exports escape prose and percent-encode link URLs; an ICS timed deadline's end is start + 30 min as an instant. Changing the board's shape means updating `store.py`, `exports.py`, DESIGN.md,
+  sample board in memory: no server writes (it still reads `/api/health` for the switcher; the exports need the live board). **Safety**: the board is one `board.json`; a read that fails (EMFILE, EACCES, I/O) is a 500, never "corrupt" (only unparseable / mis-shaped content is moved aside, and `rev` never goes backwards across that); writers on one data dir take `flock(.lock)`; connections time out after 30 s; a non-loopback `--host` needs `--allow-remote`; Markdown exports escape prose and percent-encode link URLs; an ICS event (deadline or wait) with a time ends 30 min after it starts, as an instant. Changing the board's shape means updating `store.py`, `exports.py`, DESIGN.md,
   `projects.js` and `demo.json` together.
 - **Inputs** (`harness/inputs.py`): `ingest` takes any supported file. A PDF is the reference path. An e-book (EPUB, MOBI,
   FB2, XPS) is laid out by PyMuPDF on A4 at 11 pt and then goes down the PDF path unchanged (nav → bookmarks, headings

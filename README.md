@@ -258,12 +258,15 @@ between the three apps. Details, the API and the merge rules are in [harness/gen
 
 ## Learner Projects: a board for your research projects
 
-A whiteboard of kanban columns, **one column per project**. Each column carries the project's name, its venue, and links
-(Overleaf, GitHub, anything else) at the top, then the action items that get it submitted: a to-do list where every item can
-name who is on it (you or a collaborator) and a date. Beside each list runs a quiet vertical line from the project's start to
-its deadline. It fills with ink as the days pass, with the stages (abstract, supplementary, rebuttal) and each item's date marked
-on it, so one glance shows how close the deadline is. A thin horizon strip above the board puts every project's deadline on one
-axis. Same black-and-white look as the other two apps; no model calls.
+A whiteboard with **one card per project**, stacked down the page (a toggle lays them out as kanban columns instead). Each card
+carries the project's name, its venue, links (Overleaf, GitHub, anything else) and, optionally, the collaborators on it. Its
+**dates** are every deadline it has to meet (abstract, submission, rebuttal) and every answer it is waiting for (reviews, the
+decision), with a countdown that always names the next one. Then come the action items that get it submitted: a to-do list
+where every item can name who is on it (you or a collaborator) and a date. Beside each list runs a quiet vertical line from
+the project's start to its last date. It fills with ink as the days pass, with every date and each item's day marked on it, so
+one glance shows what is coming next. A thin horizon strip above the board puts every project's next event on one axis, and a
+**My tasks** tab lists what is assigned to you across the projects, by date. Same black-and-white look as the other two apps; no
+model calls.
 
 ```bash
 uv run harness projects                 # http://127.0.0.1:8768/, localhost only
@@ -271,8 +274,8 @@ uv run harness projects                 # http://127.0.0.1:8768/, localhost only
 ```
 
 The board is one JSON file under `data/projects/` (kept, unlike the `work/` cache), written atomically with a dated backup
-each day and an Undo for deletes. The Export menu gives a Markdown checklist, an iCalendar file (deadlines, stages and open
-items with dates) and the JSON backup. Details and the API are in [harness/projects/](harness/projects/README.md) and its
+each day and an Undo for deletes. The Export menu gives a Markdown checklist, an iCalendar file (every deadline and wait, and
+open items with dates) and the JSON backup. Details and the API are in [harness/projects/](harness/projects/README.md) and its
 [DESIGN.md](harness/projects/DESIGN.md).
 
 ## Running on other harnesses

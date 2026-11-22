@@ -1,6 +1,8 @@
 /* Learner Projects front end: the research project board (harness/projects/DESIGN.md §4). One whiteboard of project
-   columns — venue, links and the deadline on top, the action items below, and beside each list a timeline rail that fills
-   with ink as the days pass — under a compact header and a horizon strip. No framework and no build step: the DOM is built
+   cards — venue, links, collaborators and dates (deadlines and waits) on top, the action items below, and beside each
+   list a timeline rail that fills with ink as the days pass — under a compact header and a horizon strip. The cards are
+   stacked down the page (two panes from 960 px, a collapse chevron on each) or set side by side as kanban columns (a
+   toggle, remembered); a second tab, My tasks, lists what is assigned to you by date. No framework and no build step: the DOM is built
    with createElement / textContent (never innerHTML with data; only the fixed icon strings below go through innerHTML), and
    app.js gives the theme toggle, the sound toggle and LearnerUI.sound.
    Two data sources behind one interface: LiveSource (the /api/ endpoints of DESIGN.md §3; every mutation answers with the
@@ -57,6 +59,8 @@
     archive: P("M3.5 5.2h13v3h-13zM4.6 8.2v7.3h10.8V8.2M8.3 11h3.4", 1.5),
     diamond: P("M10 3.8l5 6.2-5 6.2-5-6.2z", 1.5),
     chev: P("M7.5 5l5 5-5 5", 1.8),
+    fold: P("M5.5 12.5L10 8l4.5 4.5", 1.7),
+    unfold: P("M5.5 7.5L10 12l4.5-4.5", 1.7),
     user: C(10, 7, 3, 1.5) + P("M4.5 16.5c.8-3 2.9-4.6 5.5-4.6s4.7 1.6 5.5 4.6", 1.5),
     cal: P("M4.5 5h11c.6 0 1 .4 1 1v9.5c0 .6-.4 1-1 1h-11c-.6 0-1-.4-1-1V6c0-.6.4-1 1-1zM3.5 8.5h13M7 3.2v3M13 3.2v3", 1.5),
     braces: P("M7.5 4c-1.8 0-2 1-2 2.6s-.6 2.9-2 3.4c1.4.5 2 1.8 2 3.4S5.7 16 7.5 16M12.5 4c1.8 0 2 1 2 2.6s.6 2.9 2 3.4c-1.4.5-2 1.8-2 3.4s-.2 2.6-2 2.6", 1.5),
@@ -135,12 +139,12 @@
     var asUTC = Date.UTC(+o.year, +o.month - 1, +o.day, (+o.hour) % 24, +o.minute, +o.second);
     return Math.round((asUTC - Math.floor(ms / 1000) * 1000) / 60000);
   }
-  // the deadline's instant (ms): AoE = UTC-12, UTC, the viewer's own zone, or an IANA zone; no time = the end of that day
-  function instantOf(dl) {
-    var p = dl && ymd(dl.date);
+  // an event's instant (ms): AoE = UTC-12, UTC, the viewer's own zone, or an IANA zone; no time = the end of that day
+  function instantOf(ev) {
+    var p = ev && ymd(ev.date);
     if (!p) return NaN;
-    var t = /^(\d{2}):(\d{2})$/.exec(dl.time || ""), hh = t ? +t[1] : 23, mm = t ? +t[2] : 59, ss = t ? 0 : 59;
-    var tz = dl.tz || "AoE", wall = Date.UTC(p[0], p[1] - 1, p[2], hh, mm, ss);
+    var t = /^(\d{2}):(\d{2})$/.exec(ev.time || ""), hh = t ? +t[1] : 23, mm = t ? +t[2] : 59, ss = t ? 0 : 59;
+    var tz = ev.tz || "AoE", wall = Date.UTC(p[0], p[1] - 1, p[2], hh, mm, ss);
     if (tz === "AoE") return wall + 12 * HOUR;
     if (tz === "UTC") return wall;
     if (tz === "local") return new Date(p[0], p[1] - 1, p[2], hh, mm, ss).getTime();   // Date resolves a DST edge the same way
@@ -168,36 +172,73 @@
     return tz;
   }
   function fmtLocal(ms) { var d = new Date(ms); return fmtDayD(d) + ", " + hhmm(d); }
-  // the instant to name the deadline's zone at: the deadline's own, except for a wall time the clocks skipped
-  // ("02:30" on the night they go forward), which was read with the offset before the change, so it is named by that
-  function nameAt(dl, at) {
-    var p = ymd(dl.date), t = /^(\d{2}):(\d{2})$/.exec(dl.time || "");
-    if (!p || !dl.tz || /^(AoE|UTC|local)$/.test(dl.tz)) return at;
+  // the instant to name an event's zone at: its own, except for a wall time the clocks skipped ("02:30" on the night
+  // they go forward), which was read with the offset before the change, so it is named by that
+  function nameAt(ev, at) {
+    var p = ymd(ev.date), t = /^(\d{2}):(\d{2})$/.exec(ev.time || "");
+    if (!p || !ev.tz || /^(AoE|UTC|local)$/.test(ev.tz)) return at;
     var wall = Date.UTC(p[0], p[1] - 1, p[2], t ? +t[1] : 23, t ? +t[2] : 59, t ? 0 : 59);
-    try { return tzOffset(dl.tz, at) * 60000 === wall - at ? at : at - DAY; } catch (e) { return at; }
+    try { return tzOffset(ev.tz, at) * 60000 === wall - at ? at : at - DAY; } catch (e) { return at; }
   }
-  function fmtDeadline(dl) { var at = instantOf(dl); return fmtDay(dl.date) + (dl.time ? ", " + dl.time + " " + zoneShort(dl.tz, nameAt(dl, at)) : ""); }
+  // "Fri 14 Nov, 23:59 AoE" (the time and zone only when the event has a time)
+  function fmtWhen(ev) { var at = instantOf(ev); return fmtDay(ev.date) + (ev.time ? ", " + ev.time + " " + zoneShort(ev.tz, nameAt(ev, at)) : ""); }
   function relIn(ms) {
-    if (ms <= 0) { var ago = -ms; return ago < DAY ? "passed today" : "passed " + plural(Math.floor(ago / DAY), "day") + " ago"; }
+    if (ms <= 0) {                                                       // by calendar days in the viewer's zone: 23 h ago can still be yesterday
+      var n = Math.max(0, diffDays(isoOf(new Date(Date.now() + ms)), todayISO()));
+      return n === 0 ? "passed today" : n === 1 ? "passed yesterday" : "passed " + n + " days ago";
+    }
     if (ms < HOUR) return "in under an hour";
     if (ms < 2 * DAY) return "in " + Math.floor(ms / HOUR) + " h";
     return "in " + Math.floor(ms / DAY) + " days";
   }
-  // DESIGN.md §4.5: the countdown badge, by the time left to the deadline instant
-  function countdown(p, now) {
-    if (!p.deadline) return null;
-    var at = instantOf(p.deadline), ms = at - now, d = Math.floor(ms / DAY);
-    if (!(ms > 0)) return { cls: "passed", text: "Passed", at: at, ms: ms };
-    if (ms < HOUR) return { cls: "urgent", text: "Due now", at: at, ms: ms };
-    if (ms < 2 * DAY) return { cls: "urgent", text: Math.floor(ms / HOUR) + " h left", at: at, ms: ms };
-    if (d <= 7) return { cls: "near", text: d + " days", at: at, ms: ms };
-    if (d <= 30) return { cls: "mid", text: d + " days", at: at, ms: ms };
-    return { cls: "far", text: "in " + Math.round(ms / (7 * DAY)) + " wk", at: at, ms: ms };
+  // DESIGN.md §2: events are kept sorted by (date, time); an all-day event sorts after the timed ones of its day
+  function evKey(e) { return (e.date || "") + " " + (e.time || "24:00"); }
+  function evCmp(a, b) { var x = evKey(a), y = evKey(b); return x < y ? -1 : x > y ? 1 : 0; }
+  // the event with the earliest instant strictly ahead of now, whatever its kind; null when every event has passed
+  function nextEvent(p, now) {
+    var best = null, bt = Infinity;
+    (p.events || []).forEach(function (e) { var at = instantOf(e); if (at > now && at < bt) { bt = at; best = e; } });
+    return best;
   }
+  // the next event of one kind still ahead (the date picker's quick picks hang off the next deadline)
+  function nextOfKind(p, kind, now) {
+    var best = null, bt = Infinity;
+    (p.events || []).forEach(function (e) { var at = instantOf(e); if (e.kind === kind && at > now && at < bt) { bt = at; best = e; } });
+    return best;
+  }
+  // DESIGN.md §4.5: the countdown badge, by the time left to the instant of the next event (a deadline turns solid ink in
+  // its last week, a wait never does); null with no events; with every event behind it, "Passed" and the latest one
+  function countdown(p, now) {
+    var evs = p.events || [];
+    if (!evs.length) return null;
+    var ev = nextEvent(p, now);
+    if (!ev) {
+      var late = evs[evs.length - 1], lt = -Infinity;
+      evs.forEach(function (e) { var t = instantOf(e); if (t >= lt) { lt = t; late = e; } });
+      return { cls: "passed", text: "Passed", at: lt, ms: lt - now, d: Math.floor((lt - now) / DAY), ev: late };
+    }
+    var at = instantOf(ev), ms = at - now, d = Math.floor(ms / DAY), r = { at: at, ms: ms, d: d, ev: ev };
+    if (ev.kind === "wait") {
+      if (ms < HOUR) { r.cls = "mid"; r.text = "Within 1 h"; }
+      else if (ms < 2 * DAY) { r.cls = "mid"; r.text = "in " + Math.floor(ms / HOUR) + " h"; }
+      else if (d <= 30) { r.cls = "mid"; r.text = d + " days"; }
+      else { r.cls = "far"; r.text = "in " + Math.round(ms / (7 * DAY)) + " wk"; }
+      return r;
+    }
+    if (ms < HOUR) { r.cls = "urgent"; r.text = "Due now"; }
+    else if (ms < 2 * DAY) { r.cls = "urgent"; r.text = Math.floor(ms / HOUR) + " h left"; }
+    else if (ms <= 7 * DAY) { r.cls = "near"; r.text = d + " days"; }          // the same test as the rail's dashed line
+    else if (d <= 30) { r.cls = "mid"; r.text = d + " days"; }
+    else { r.cls = "far"; r.text = "in " + Math.round(ms / (7 * DAY)) + " wk"; }
+    return r;
+  }
+  function evName(ev) { return ev.label + (ev.kind === "wait" ? " (waiting)" : ""); }
+  // " (Sat 15 Nov, 17:59 your time)": only for a timed event in a zone that is not the viewer's own
+  function yourTime(ev, at) { return ev.time && ev.tz !== "local" ? " (" + fmtLocal(at) + " your time)" : ""; }
+  // the badge's tooltip names the event: "Next: Paper submission · Fri 14 Nov, 23:59 AoE (Sat 15 Nov, 17:59 your time) · 12 days, 4 h left"
   function cdTitle(p, cd) {
-    var dl = p.deadline, at = cd.at, mine = dl.tz === "local" ? "" : " (" + fmtLocal(at) + " your time)";
-    var left = cd.ms > 0 ? (cd.ms < 2 * DAY ? Math.floor(cd.ms / HOUR) + " h left" : Math.floor(cd.ms / DAY) + " days, " + Math.floor((cd.ms % DAY) / HOUR) + " h left") : "passed";
-    return (dl.label || "Deadline") + ": " + fmtDeadline(dl) + mine + " · " + left;
+    var ev = cd.ev, left = cd.ms > 0 ? (cd.ms < 2 * DAY ? Math.floor(cd.ms / HOUR) + " h left" : Math.floor(cd.ms / DAY) + " days, " + Math.floor((cd.ms % DAY) / HOUR) + " h left") : relIn(cd.ms);
+    return (cd.cls === "passed" ? "Last: " : "Next: ") + evName(ev) + " · " + fmtWhen(ev) + yourTime(ev, cd.at) + " · " + left;
   }
   // DESIGN.md §4.5: an item's date chip
   function dueInfo(t, today) {
@@ -268,25 +309,73 @@
       return n;
     },
     links: function (v) { return (v || []).map(function (l) { var u = String(l.url || "").trim(); if (!safeHref(u)) throw bad("a link must start with http:// or https://"); return { label: String(l.label || "").trim() || linkKind(u).label, url: u }; }); },
-    deadline: function (v) { return v ? { label: String(v.label || "").trim(), date: v.date, time: v.time || "", tz: v.tz || "AoE" } : null; },
-    stages: function (v) {
-      var out = (v || []).map(function (s) { return { id: ID.test(s.id || "") ? s.id : "s-" + hex8(), label: txt(s.label, "a stage label", 60, true), date: s.date }; });
-      out.sort(function (a, c) { return a.date < c.date ? -1 : a.date > c.date ? 1 : 0; });
+    // collaborators of one project: trimmed, one name each, "me" and blanks dropped, a name already in `people` takes its
+    // spelling, a new one joins `people`, repeats dropped (the first spelling kept); at most 20
+    team: function (b, v) {
+      var out = [], seen = {};
+      (v || []).forEach(function (raw) {
+        var n = txt(raw, "a name", 40);
+        if (!n || n.toLowerCase() === "me") return;
+        var k = n.toLowerCase();
+        for (var i = 0; i < b.people.length; i++) if (b.people[i].toLowerCase() === k) { n = b.people[i]; break; }
+        if (seen[k]) return;
+        seen[k] = 1;
+        if (i === b.people.length) { if (b.people.length >= 50) throw bad("The board holds at most 50 people"); b.people.push(n); }
+        out.push(n);
+      });
+      if (out.length > 20) throw bad("A project has at most 20 collaborators");
       return out;
     },
+    // every id on the board (projects, items, events) outside project `except`: a client-sent event id that is taken gets a fresh one
+    taken: function (b, except) {
+      var used = {};
+      b.projects.forEach(function (p) {
+        used[p.id] = 1;
+        p.tasks.forEach(function (t) { used[t.id] = 1; });
+        if (p.id !== except) (p.events || []).forEach(function (e) { used[e.id] = 1; });
+      });
+      return used;
+    },
+    // dated events: label required, kind defaults to "deadline", a real date, "" or HH:MM, a zone; sorted by (date, time or "24:00")
+    events: function (b, v, except) {
+      if (v == null) v = [];
+      if (!Array.isArray(v)) throw bad("the dates must be a list");
+      if (v.length > 16) throw bad("A project has at most 16 dates");
+      var used = Ops.taken(b, except), out = [];
+      v.forEach(function (e) {
+        e = e || {};
+        var kind = e.kind == null || e.kind === "" ? "deadline" : e.kind;
+        if (kind !== "deadline" && kind !== "wait") throw bad("a date is either a deadline or something you wait for");
+        var date = String(e.date || "").trim(), time = String(e.time || "").trim(), tz = String(e.tz || "").trim();
+        if (!validISO(date) || date < "1970-01-01" || date > "2200-12-31") throw bad("a date must be a real day, like 2026-11-14");
+        if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw bad("a time must look like 23:59");
+        tz = !tz || /^aoe$/i.test(tz) ? "AoE" : /^utc$/i.test(tz) ? "UTC" : /^local$/i.test(tz) ? "local" : tz;
+        if (tz !== "AoE" && tz !== "UTC" && tz !== "local") { try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); } catch (x) { throw bad("an unknown time zone: " + tz); } }
+        var id = typeof e.id === "string" && ID.test(e.id) && e.id.charAt(0) === "s" && !used[e.id] ? e.id : "";
+        while (!id || used[id]) id = "s-" + hex8();
+        used[id] = 1;
+        out.push({ id: id, kind: kind, label: txt(e.label, "a date's label", 60, true), date: date, time: time, tz: tz });
+      });
+      out.sort(evCmp);
+      return out;
+    },
+    // a tab running the old front end must never have its date edits silently dropped
+    notOld: function (body) { if ("deadline" in body || "stages" in body) throw bad("This page is older than the server: reload it."); },
     createProject: function (b, body, id, now) {
-      var p = { id: id, name: txt(body.name, "the project name", 120, true), venue: txt(body.venue, "the venue", 60), links: Ops.links(body.links), deadline: Ops.deadline(body.deadline),
-                stages: Ops.stages(body.stages), start: body.start || todayISO(), archived: false, created: now, updated: now, tasks: [] };
+      Ops.notOld(body);
+      var p = { id: id, name: txt(body.name, "the project name", 120, true), venue: txt(body.venue, "the venue", 60), links: Ops.links(body.links), team: Ops.team(b, body.team),
+                events: Ops.events(b, body.events, id), start: body.start || todayISO(), archived: false, created: now, updated: now, tasks: [] };
       b.projects.push(p);
       return p;
     },
     patchProject: function (b, pid, body, now) {
+      Ops.notOld(body);
       var p = Ops.p(b, pid);
       if ("name" in body) p.name = txt(body.name, "the project name", 120, true);
       if ("venue" in body) p.venue = txt(body.venue, "the venue", 60);
       if ("links" in body) p.links = Ops.links(body.links);
-      if ("deadline" in body) p.deadline = Ops.deadline(body.deadline);
-      if ("stages" in body) p.stages = Ops.stages(body.stages);
+      if ("team" in body) p.team = Ops.team(b, body.team);
+      if ("events" in body) p.events = Ops.events(b, body.events, pid);
       if ("start" in body) p.start = body.start;
       if ("archived" in body) p.archived = !!body.archived;
       p.updated = now;
@@ -326,7 +415,14 @@
       if ("people" in body) {
         var seen = {}, out = [];
         body.people.forEach(function (n) { n = txt(n, "a name", 40, true); var k = n.toLowerCase(); if (k === "me" || seen[k]) return; seen[k] = 1; out.push(n); });
+        var kept = {}, gone = {};
+        out.forEach(function (n) { kept[n.toLowerCase()] = 1; });
+        (b.people || []).forEach(function (n) { if (!kept[n.toLowerCase()]) gone[n.toLowerCase()] = 1; });
         b.people = out;
+        b.projects.forEach(function (p) {                                    // removed from the board = off every team (their items stay theirs)
+          var t = (p.team || []).filter(function (n) { return !gone[n.toLowerCase()]; });
+          if (t.length !== (p.team || []).length) { p.team = t; p.updated = nowS(); }
+        });
       }
     }
   };
@@ -360,8 +456,8 @@
     delete b.anchor;
     b.trash = []; b.rev = b.rev || 1; b.people = b.people || []; b.me = b.me || "";
     b.projects.forEach(function (p) {
-      p.start = sd(p.start); if (p.deadline) p.deadline.date = sd(p.deadline.date);
-      (p.stages || []).forEach(function (s) { s.date = sd(s.date); });
+      p.start = sd(p.start); p.team = p.team || [];
+      p.events = (p.events || []).map(function (e) { e.date = sd(e.date); return e; }).sort(evCmp);
       p.created += secs; p.updated += secs;
       p.tasks.forEach(function (t) { t.due = sd(t.due); t.created += secs; if (t.done_at) t.done_at += secs; });
     });
@@ -405,8 +501,12 @@
     src: null, board: null, now: Date.now(), today: todayISO(),
     f: { q: "", who: "all", hideDone: false, archived: false },
     holds: {}, dirty: false, queued: null, inflight: 0, latest: null, mseq: 0, chain: Promise.resolve(), ticks: {},
-    cols: {}, order: [], sticky: {}, doneOpen: {}, refocus: null, seq: 0, undo: null, offline: false
+    layout: "stack", collapsed: {}, filtering: false, view: "board", agendaDone: false,
+    cols: {}, order: [], sticky: {}, doneOpen: {}, eventsOpen: {}, refocus: null, seq: 0, undo: null, offline: false, stale: false
   };
+  // DESIGN.md §4.4: a card folds to its header in Stacked, except while a search or person filter is on (every match shows open)
+  function isCollapsed(pid) { return App.layout === "stack" && !App.filtering && !!App.collapsed[pid]; }
+  function axisY() { return App.layout === "stack"; }
   function busy() { for (var k in App.holds) if (App.holds[k]) return true; return false; }
   // an inline editor, popover, dialog, drag, pending tick or a pointer press holds re-renders back; they run when the
   // last one lets go
@@ -420,14 +520,28 @@
     if (q && q.at === App.mseq && !App.inflight) { App.board = q.board; App.dirty = true; }   // only if no edit came after it
     if (App.dirty) { App.dirty = false; render(); }
   }
+  // A server that was started before this page's code is still on version 1 (one `deadline` and `stages` per project): it
+  // would read none of the dates on this page and drop the dates and collaborators it saves. Every board that arrives is
+  // checked (the first load, the poll, an edit's answer), and an old one stops the page: nothing is shown or sent.
+  function tooOld(b) { return !b || !(b.version >= 2); }
+  function goStale() {
+    if (App.stale) return;
+    App.stale = true;
+    if (Pop.el) Pop.close(true);
+    if (Dialog.el) Dialog.close(true);
+    App.board = null; App.queued = null; App.latest = null; App.dirty = false;
+    offline("stale");
+  }
   function setBoard(b) {
+    if (App.stale) return;
+    if (tooOld(b)) { goStale(); return; }
     App.board = b;
     if (busy()) { App.dirty = true; return; }
     render();
   }
   // every mutation goes out one at a time, in the order it was made (two quick edits of one item cannot overtake each
   // other on the wire). `body` is an object, or a function giving one (or a promise of one) at send time: the edits that
-  // rewrite a whole list (links, people, the column order) build it from a board fetched just then, so they never undo
+  // rewrite a whole list (links, people, the project order) build it from a board fetched just then, so they never undo
   // a change another tab made since this one last polled. A null body sends nothing.
   function call(path, body) {
     App.mseq++;
@@ -451,6 +565,7 @@
     App.inflight++;
     return call(path, body).then(function (res) {
       App.inflight--; App.mseq++;
+      if (res && res.board && tooOld(res.board)) { goStale(); return res; }
       if (opts.before) opts.before(res);
       if (res && res.board && (!App.latest || res.board.rev >= App.latest.rev)) App.latest = res.board;
       if (!App.inflight && App.latest) { var l = App.latest; App.latest = null; App.queued = null; setBoard(l); }
@@ -464,6 +579,7 @@
   }
   // a board fetched while an edit was sent or answered is older than that edit's answer: it is dropped, never shown
   function adoptLoaded(b, at) {
+    if (tooOld(b)) { goStale(); return; }
     if (App.inflight || App.mseq !== at) return;
     if (busy()) { App.queued = { board: b, at: at }; App.dirty = true; return; }
     setBoard(b);
@@ -514,21 +630,26 @@
   function matchTask(t, q) { return norm(t.text).indexOf(q) >= 0 || norm(t.note).indexOf(q) >= 0 || (t.assignee && norm(whoLabel(t.assignee)).indexOf(q) >= 0); }
   function buildModel() {
     var b = App.board, f = App.f, q = norm(f.q.trim()), who = f.who, now = App.now;
-    var active = [], archived = [], st = { active: 0, open: 0, yours: 0, next: null, people: {} };
+    var active = [], archived = [], st = { active: 0, open: 0, yours: 0, mine: 0, chipMe: 0, next: null, people: {} };
     b.projects.forEach(function (p) {
       if (p.archived) { archived.push(p); return; }
       active.push(p);
       p.tasks.forEach(function (t) {
         if (t.done) return;
         st.open++;
-        if (t.assignee === "me") st.yours++; else if (t.assignee) st.people[t.assignee] = (st.people[t.assignee] || 0) + 1;
+        if (t.assignee === "me") st.yours++;                              // the summary counts the active projects
       });
-      if (p.deadline) { var at = instantOf(p.deadline); if (at > now && (!st.next || at < st.next.at)) st.next = { p: p, at: at }; }
+      var ne = nextEvent(p, now);
+      if (ne) { var at = instantOf(ne); if (!st.next || at < st.next.at) st.next = { p: p, ev: ne, at: at }; }
     });
     st.active = active.length;
     var cols = [], filtering = !!q || who !== "all";
     b.projects.forEach(function (p) {
       if (p.archived && !f.archived) return;
+      p.tasks.forEach(function (t) {                                          // the tab and the person chips count what is shown (archived ones too while Archived is on)
+        if (t.done) return;
+        if (t.assignee === "me") { st.mine++; st.chipMe++; } else if (t.assignee) st.people[t.assignee] = (st.people[t.assignee] || 0) + 1;
+      });
       var pm = !!q && (norm(p.name).indexOf(q) >= 0 || norm(p.venue).indexOf(q) >= 0);
       var open = [], done = [];
       p.tasks.forEach(function (t) {
@@ -551,11 +672,11 @@
     // someone from the list keeps their items assigned, and the toolbar keeps their chip)
     if (App.f.who !== "all" && App.f.who !== "me" && App.board.people.indexOf(App.f.who) < 0 && !m.st.people[App.f.who]) { App.f.who = "all"; m = buildModel(); }
     if (!m.archivedN && App.f.archived) { App.f.archived = false; m = buildModel(); }
-    App.qn = m.q;
+    App.qn = m.q; App.filtering = m.filtering;
+    var mine = applyView();
     renderSummary(m);
     renderToolbar(m);
-    renderBoard(m);
-    renderHorizon(m);
+    if (mine) renderAgenda(); else { renderBoard(m); renderHorizon(m); }
     // keep keyboard focus where it was (rows and controls carry a data-fk key that survives a rebuild)
     var lost = !doc.activeElement || doc.activeElement === doc.body || (ae && !doc.contains(ae));
     if (lost) {
@@ -576,22 +697,31 @@
     if (none) return;
     function b(x) { return h("b", { text: String(x) }); }
     function sep() { return h("span", { class: "sep", "aria-hidden": "true", text: "·" }); }
-    var kids = [b(st.active), " active", sep(), b(st.open), " open " + (st.open === 1 ? "item" : "items"), sep(), b(st.yours), " yours"];
+    var yours = h("button", { class: "pj-summary-link is-count", type: "button", title: "Open My tasks (T)" }, [h("b", { text: String(st.yours) }), " yours"]);
+    yours.addEventListener("click", function () { gotoView("mine", true); });
+    var kids = [b(st.active), " active", sep(), b(st.open), " open " + (st.open === 1 ? "item" : "items"), sep(), yours];
     if (st.next) {
       var link = h("button", { class: "pj-summary-link", type: "button", text: short(projLabel(st.next.p), 32) });
       link.addEventListener("click", function () { focusColumn(st.next.p.id, true); });
-      kids.push(sep(), "next deadline: ", link, " " + relIn(st.next.at - App.now));
+      kids.push(sep(), "next: ", link, " · " + st.next.ev.label + " " + relIn(st.next.at - App.now));
     }
     kids.forEach(function (k) { s.appendChild(typeof k === "string" ? doc.createTextNode(k) : k); });
   }
 
   function renderToolbar(m) {
-    var bar = $("toolbar"), any = App.board.projects.length > 0;
+    var bar = $("toolbar"), any = App.board.projects.length > 0, mine = mineView();
     bar.hidden = !any;
     if (!any) return;
+    // the tabs (ARIA tabs: only the selected one is a Tab stop); on My tasks the people filter, Hide done and the layout toggle step aside
+    doc.querySelectorAll("#view-tabs [role=tab]").forEach(function (tb) {
+      var on = tb.getAttribute("data-view") === (mine ? "mine" : "board");
+      tb.setAttribute("aria-selected", on ? "true" : "false"); tb.tabIndex = on ? 0 : -1;
+    });
+    $("mine-n").textContent = String(m.st.mine);
+    $("people-filter").hidden = mine; doc.querySelector(".pj-hide").hidden = mine; $("layout-toggle").hidden = mine;
     var seg = $("people-filter"), cur = App.f.who, st = m.st;
     seg.textContent = "";
-    var opts = [["all", "Everyone", null], ["me", "Me", st.yours]];
+    var opts = [["all", "Everyone", null], ["me", "Me", st.chipMe]];
     var names = App.board.people.filter(function (n) { return st.people[n] || n === cur; });
     Object.keys(st.people).forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
     names.forEach(function (n) { opts.push([n, n, st.people[n] || 0]); });
@@ -608,7 +738,28 @@
     ab.setAttribute("aria-pressed", App.f.archived ? "true" : "false");
     ab.title = App.f.archived ? "Hide archived projects" : "Show archived projects";
     $("search").closest(".pj-search").classList.toggle("has-q", !!App.f.q);
+    doc.querySelectorAll("#layout-toggle button").forEach(function (lb) { lb.setAttribute("aria-pressed", lb.getAttribute("data-layout") === App.layout ? "true" : "false"); });
   }
+  // Stacked (cards down the page) or Columns (kanban); the same cards either way, the layout is a class on the board
+  function setLayout(l) {
+    if ((l !== "stack" && l !== "columns") || App.layout === l) return;
+    App.layout = l; lsSet("layout", l);
+    if (App.board) render();
+    announce(l === "stack" ? "Stacked layout." : "Columns layout.");
+  }
+  // fold a card to its header (Stacked only) or open it again; remembered per project
+  function setCollapsed(pid, on, quiet) {
+    if (on) App.collapsed[pid] = true; else delete App.collapsed[pid];
+    var live = {};
+    (App.board ? App.board.projects : []).forEach(function (p) { if (App.collapsed[p.id]) live[p.id] = true; });
+    App.collapsed = live;
+    lsSet("collapsed", JSON.stringify(live));
+    App.refocus = ["chev:" + pid];
+    render();
+    var p = App.board && findP(App.board, pid);
+    if (p && !quiet) announce((on ? "Collapsed " : "Expanded ") + p.name + ".");
+  }
+  function ensureExpanded(pid) { if (isCollapsed(pid)) setCollapsed(pid, false, true); }
   function setFilter(patch) {
     Object.keys(patch).forEach(function (k) { App.f[k] = patch[k]; });
     App.sticky = {};
@@ -616,10 +767,164 @@
     render();
   }
 
+  // ---------------------------------------------------------------- the two views: Board and My tasks (DESIGN.md §4.11)
+  // App.view is what was asked for ("board" | "mine", mirrored in location.hash as #mine); with no projects the board's empty card
+  // shows whatever was asked for, so the effective view is the board
+  function mineView() { return App.view === "mine" && !!App.board && App.board.projects.length > 0; }
+  function applyView() {
+    var mine = mineView();
+    $("panel-board").hidden = mine; $("agenda").hidden = !mine;
+    return mine;
+  }
+  function setView(v, o) {
+    o = o || {};
+    if (v !== "board" && v !== "mine") return;
+    if (App.view === v) return;
+    Pop.close(true);
+    var ae = doc.activeElement;
+    if (ae && ae.closest && ae.closest("#panel-board, #agenda")) ae.blur();          // the focused row is about to be hidden
+    App.view = v;
+    try { win.history.replaceState(null, "", v === "mine" ? "#mine" : location.pathname + location.search); } catch (e) {}   // no history entry per tab
+    if (App.board) render();
+    if (!o.quiet) announce(v === "mine" ? "My tasks." : "Board.");
+  }
+  // B / T and the summary's "yours": switch, then leave focus on the tab so the next Tab or arrow starts from the view's top
+  function gotoView(v, focusTab) {
+    if (!App.board || !App.board.projects.length) return;
+    setView(v);
+    if (focusTab) { var tb = $("tab-" + v); if (tb) tb.focus({ preventScroll: true }); }
+  }
+  // a project chip in My tasks: the board, the card open and in view with its header flashed, the item's own row focused
+  function showInBoard(pid, tid) {
+    setView("board", { quiet: true });
+    var at = locate(App.board, tid);
+    if (at && at.t.done) {                                                                 // a done row is on the board only while its disclosure is open and Hide done is off
+      if (!App.doneOpen[pid]) { App.doneOpen[pid] = true; lsSet("done-open", JSON.stringify(App.doneOpen)); }
+      if (App.f.hideDone) setFilter({ hideDone: false }); else render();
+    }
+    if (!rowEl(tid) && App.f.who !== "all") setFilter({ who: "all" });                    // a person filter that hides the row
+    focusColumn(pid, true, true);
+    var row = rowEl(tid);
+    if (!row) { var nm = doc.querySelector('[data-fk="name:' + pid + '"]'); if (nm) nm.focus({ preventScroll: true }); return; }   // never leave focus on <body>
+    var r = row.getBoundingClientRect();
+    if (r.top < 70 || r.bottom > win.innerHeight - 8) row.scrollIntoView({ block: "center", behavior: "auto" });
+    row.focus({ preventScroll: true });
+    announce("Showing " + short(row.querySelector(".pj-text") ? row.querySelector(".pj-text").textContent : "", 60) + " in " + projLabel(findP(App.board, pid) || {}) + ".");
+  }
+
+  // ---------------------------------------------------------------- the agenda model (pure: the board, the filters, a clock)
+  var AG_GROUPS = [["overdue", "Overdue"], ["today", "Today"], ["tomorrow", "Tomorrow"], ["week", "Next 7 days"], ["later", "Later"], ["none", "No date"]];
+  // the My tasks group an item's date falls in
+  function dueKey(due, today) {
+    var n = due && validISO(due) ? diffDays(today, due) : null;
+    return n == null ? "none" : n < 0 ? "overdue" : n === 0 ? "today" : n === 1 ? "tomorrow" : n <= 7 ? "week" : "later";
+  }
+  function agendaModel(now, today) {
+    now = now == null ? Date.now() : now; today = today || todayISO();
+    var b = App.board, f = App.f, q = norm(f.q.trim()), G = {}, done = [], hasAny = false, rowsN = 0;
+    AG_GROUPS.forEach(function (g) { G[g[0]] = []; });
+    if (!b) return { groups: [], hasAny: false, rowsN: 0, q: q };
+    b.projects.forEach(function (p, pi) {
+      if (p.archived && !f.archived) return;
+      var pm = !!q && (norm(p.name).indexOf(q) >= 0 || norm(p.venue).indexOf(q) >= 0);
+      p.tasks.forEach(function (t, ti) {
+        if (t.assignee !== "me") return;
+        var recent = !!t.done && !!t.done_at && t.done_at * 1000 >= now - 7 * DAY;
+        if (t.done && !recent) return;
+        hasAny = true;
+        if (!(App.sticky[t.id] || !q || pm || matchTask(t, q))) return;
+        rowsN++;
+        if (t.done) { done.push({ kind: "task", id: t.id, t: t, p: p, at: t.done_at }); return; }
+        var key = dueKey(t.due, today), n = t.due && validISO(t.due) ? diffDays(today, t.due) : null;
+        G[key].push({ kind: "task", id: t.id, t: t, p: p, date: n == null ? "" : t.due, ord: 1, pi: pi, ti: ti });
+      });
+      if (q) return;                                                          // dates are hidden while searching
+      var nx = nextEvent(p, now);
+      (p.events || []).forEach(function (e) {
+        var at = instantOf(e);
+        if (!(at > now)) return;
+        var loc = isoOf(new Date(at)), d = loc < e.date ? loc : e.date;       // the earlier of its own date and the viewer's date of the instant: 03:30 GMT+8 can be tonight here
+        var n = Math.max(0, diffDays(today, d));                              // an event whose own date is behind us but whose instant is not (AoE) is today's
+        var key = n === 0 ? "today" : n === 1 ? "tomorrow" : n <= 7 ? "week" : "later";
+        G[key].push({ kind: "event", id: e.id, ev: e, p: p, at: at, next: e === nx, date: addDays(today, n), local: loc !== e.date, ord: 0, pi: pi, ti: 0 });
+      });
+    });
+    function cmp(a, c) { return a.date < c.date ? -1 : a.date > c.date ? 1 : a.ord - c.ord || (a.kind === "event" ? a.at - c.at : 0) || a.pi - c.pi || a.ti - c.ti; }
+    var groups = [];
+    AG_GROUPS.forEach(function (g) {
+      var rows = G[g[0]]; if (!rows.length) return;
+      rows.sort(cmp);
+      var day = g[0] === "today" ? today : g[0] === "tomorrow" ? addDays(today, 1) : null;
+      groups.push({ key: g[0], label: g[1], sub: day ? fmtDay(day) : "", title: g[1] + (day ? " · " + fmtDay(day) : ""), rows: rows });
+    });
+    if (done.length) {
+      done.sort(function (a, c) { return c.at - a.at; });
+      groups.push({ key: "done", label: "", sub: "", title: done.length + " done this week", rows: done });
+    }
+    return { groups: groups, hasAny: hasAny, rowsN: rowsN, q: q };
+  }
+
+  // ---------------------------------------------------------------- the agenda view
+  function agendaRows(done) { return Array.prototype.slice.call($("agenda").querySelectorAll(".pj-arow" + (done ? ".is-done" : ":not(.is-done)"))); }
+  function renderAgenda() {
+    var box = $("agenda-body"), st = $("agenda-state"), M = agendaModel(App.now, App.today);
+    var kind = !M.hasAny ? "mine-none" : !M.rowsN ? "mine-nomatch" : null;
+    box.textContent = "";
+    if (kind) { showState(kind, st); st.hidden = false; box.hidden = true; return; }
+    st.hidden = true; st.textContent = ""; st.removeAttribute("data-kind"); box.hidden = false;
+    M.groups.forEach(function (g) {
+      if (g.key === "done") return agendaDone(box, g);
+      var hid = "ag-h-" + g.key;
+      var sec = h("section", { class: "pj-ag-g", "data-key": g.key, "aria-labelledby": hid });
+      sec.appendChild(h("h2", { class: "pj-ag-h", id: hid }, [g.label, g.sub ? h("span", { class: "pj-ag-hd", text: " · " + g.sub }) : null]));
+      var ul = h("ul", { class: "pj-list pj-ag-list", "aria-labelledby": hid });
+      g.rows.forEach(function (r) { ul.appendChild(r.kind === "event" ? agendaEvent(r, g.key) : itemRow(r.t, r.p, null)); });
+      sec.appendChild(h("div", { class: "pj-ag-card" }, [ul]));
+      box.appendChild(sec);
+    });
+  }
+  // the disclosure at the end: your items ticked in the last 7 days, newest first, collapsed until asked (remembered)
+  function agendaDone(box, g) {
+    var open = App.agendaDone, sec = h("section", { class: "pj-ag-g pj-ag-donesec" });
+    var btn = h("button", { class: "pj-done-btn pj-ag-donebtn", type: "button", "aria-expanded": open ? "true" : "false", "aria-controls": "ag-done-list", "data-fk": "adone" }, [icon("chev", 12), h("span", { text: g.title })]);
+    btn.addEventListener("click", function () { App.agendaDone = !open; lsSet("agenda-done", App.agendaDone ? "1" : "0"); render(); });
+    btn.addEventListener("keydown", function (e) {
+      if (e.altKey || e.metaKey || e.ctrlKey) return;
+      if (e.key === "ArrowUp") { var rows = agendaRows(); if (rows.length) { e.preventDefault(); rows[rows.length - 1].focus(); } }
+      else if (e.key === "ArrowDown" && open) { var d = agendaRows(true); if (d.length) { e.preventDefault(); d[0].focus(); } }
+    });
+    sec.appendChild(btn);
+    if (open) {
+      var ul = h("ul", { class: "pj-list pj-ag-list", id: "ag-done-list", "aria-label": "Items you finished this week" });
+      g.rows.forEach(function (r) { ul.appendChild(itemRow(r.t, r.p, null)); });
+      sec.appendChild(h("div", { class: "pj-ag-card" }, [ul]));
+    }
+    box.appendChild(sec);
+  }
+  // a project date in its day's group: quiet and not focusable (the glyph says deadline or wait, filled when it is that project's next)
+  function agendaEvent(r, key) {
+    var e = r.ev, wait = e.kind === "wait", at = r.at;
+    var when = (key === "week" || key === "later" ? fmtDay(e.date) : "") + (e.time ? (key === "week" || key === "later" ? ", " : "") + e.time + " " + zoneShort(e.tz, nameAt(e, at)) : "");
+    if (r.local && e.time && e.tz !== "local") when += (when ? " · " : "") + hhmm(new Date(at)) + " your time";   // its own date is not the viewer's: say the local clock too
+    var li = h("li", { class: "pj-ag-ev " + (r.next ? "is-next" : "is-later") + (wait ? " is-wait" : " is-deadline"), "data-eid": e.id,
+      title: evName(e) + " · " + fmtWhen(e) + yourTime(e, at) + " · " + relIn(at - App.now) });
+    li.append(evGlyph(e.kind), h("span", { class: "pj-ag-ev-t" }, [h("span", { class: "sr-only", text: wait ? "Waiting for: " : "Deadline: " }), projLabel(r.p) + " · " + e.label]),
+      when ? h("span", { class: "pj-ag-ev-w", text: when }) : null);
+    return li;
+  }
+  // the project chip: a 6 px ink square, the venue (else the name), a click shows the item on the board
+  function projChip(t, p) {
+    var c = h("button", { class: "pj-pchip", type: "button", tabindex: "-1", title: "Show in the board", "aria-label": "Show in the board: " + p.name },
+      [h("i", { class: "pj-pchip-sq", "aria-hidden": "true" }), h("span", { text: short(projLabel(p), 28) })]);
+    c.addEventListener("click", function (e) { e.stopPropagation(); showInBoard(p.id, t.id); });
+    return c;
+  }
+
   // ---------------------------------------------------------------- the board
   function renderBoard(m) {
-    var board = $("board"), state = $("board-state"), b = App.board;
+    var board = $("board"), state = $("board-state"), b = App.board, stack = App.layout === "stack";
     var keep = board.scrollLeft;
+    board.classList.toggle("is-stack", stack); board.classList.toggle("is-columns", !stack);
     var stateKind = !b.projects.length ? "empty" : !m.cols.length ? (m.filtering ? "nomatch" : "archived") : null;
     if (stateKind) { showState(stateKind); board.hidden = true; } else { state.hidden = true; state.textContent = ""; state.removeAttribute("data-kind"); board.hidden = false; }
     var seen = {}, order = [];
@@ -638,48 +943,53 @@
     var ghost = App.ghost || (App.ghost = makeGhost());
     if (board.lastElementChild !== ghost) board.appendChild(ghost);
     App.order = order;
-    board.scrollLeft = keep;
+    board.scrollLeft = stack ? 0 : keep;
     order.forEach(function (id) { drawRail(App.cols[id]); });
   }
   function makeGhost() {
     var g = h("button", { class: "pj-newcol", type: "button", "data-fk": "ghost", "aria-label": "New project" }, [
       h("span", { class: "pj-newcol-plus", "aria-hidden": "true" }, [icon("plus", 14)]),
-      h("span", { text: "New project" }), h("span", { class: "pj-newcol-sub", text: "A paper, its venue and its deadline" })]);
+      h("span", { class: "pj-newcol-t", text: "New project" }), h("span", { class: "pj-newcol-sub", text: "A paper, its venue and its dates" })]);
     g.addEventListener("click", function () { Dialog.open(null, { ret: g }); });
     return g;
   }
+  // two stacked mini cards (a header pane, a hairline, a list with its rail) and a dashed ghost bar
   function boardArt() {
-    var s = sv("svg", { class: "pj-card-art", viewBox: "0 0 168 84", width: 168, height: 84, "aria-hidden": "true", focusable: "false" });
-    function col(x, ink, close) {
-      sv("rect", { x: x, y: 4, width: 48, height: 76, rx: 6, class: "art-col" }, s);
-      sv("rect", { x: x + 8, y: 11, width: 18, height: 2.5, rx: 1.25, class: "art-line is-dark" }, s);
-      sv("rect", { x: x + 8, y: 17, width: 30, height: 3.5, rx: 1.75, class: "art-line is-dark" }, s);
-      var X = x + 9, y0 = 30, y1 = 72, yt = y0 + (y1 - y0) * ink;
+    var s = sv("svg", { class: "pj-card-art", viewBox: "0 0 184 100", width: 184, height: 100, "aria-hidden": "true", focusable: "false" });
+    function card(y, h2, ink, close, rows) {
+      sv("rect", { x: 4, y: y, width: 176, height: h2, rx: 6, class: "art-col" }, s);
+      sv("rect", { x: 13, y: y + 8, width: 20, height: 2.5, rx: 1.25, class: "art-line is-dark" }, s);
+      sv("rect", { x: 13, y: y + 14, width: 36, height: 3.5, rx: 1.75, class: "art-line is-dark" }, s);
+      sv("rect", { x: 13, y: y + 22, width: 24, height: 3, rx: 1.5, class: "art-line" }, s);
+      sv("line", { x1: 64, x2: 64, y1: y + 1, y2: y + h2 - 1, class: "art-hair" }, s);
+      var X = 75, y0 = y + 7, y1 = y + h2 - 7, yt = y0 + (y1 - y0) * ink;
       sv("line", { x1: X, x2: X, y1: y0, y2: yt, class: "art-ink" }, s);
-      sv("line", { x1: X, x2: X, y1: yt, y2: y1, class: close ? "art-dash" : "art-hair" }, s);
+      sv("line", { x1: X, x2: X, y1: yt, y2: y1 - 3, class: close ? "art-dash" : "art-hair" }, s);
       sv("circle", { cx: X, cy: yt, r: 3.6, class: "art-halo" }, s);
       sv("circle", { cx: X, cy: yt, r: 2, class: "art-fill" }, s);
       sv("path", { d: "M" + X + " " + (y1 - 3) + "l3 3-3 3-3-3z", class: "art-fill" }, s);
-      [33, 43, 53].forEach(function (y, i) {
-        sv("circle", { cx: x + 19, cy: y, r: 2.6, class: "art-ring" }, s);
-        sv("rect", { x: x + 25, y: y - 1.5, width: [16, 12, 15][i], height: 3, rx: 1.5, class: "art-line" }, s);
+      rows.forEach(function (w, i) {
+        var ry = y + 11 + i * 9;
+        sv("circle", { cx: 89, cy: ry, r: 2.4, class: "art-ring" }, s);
+        sv("rect", { x: 96, y: ry - 1.5, width: w, height: 3, rx: 1.5, class: "art-line" }, s);
       });
     }
-    col(4, .62, true); col(60, .3, false);
-    sv("rect", { x: 116, y: 4, width: 48, height: 46, rx: 6, class: "art-col is-ghost" }, s);
-    sv("path", { d: "M140 21v12M134 27h12", class: "art-ink" }, s);
+    card(4, 40, .5, true, [58, 44, 52]);
+    card(50, 31, .28, false, [50, 38]);
+    sv("rect", { x: 4, y: 87, width: 176, height: 11, rx: 5.5, class: "art-col is-ghost" }, s);
+    sv("path", { d: "M92 90.5v4M90 92.5h4", class: "art-ink" }, s);
     return s;
   }
-  function showState(kind) {
-    var box = $("board-state");
-    if (box.getAttribute("data-kind") === kind && kind !== "nomatch") { box.hidden = false; return; }
+  function showState(kind, box) {
+    box = box || $("board-state");
+    if (box.getAttribute("data-kind") === kind && kind !== "nomatch" && kind !== "mine-nomatch") { box.hidden = false; return; }
     box.textContent = ""; box.setAttribute("data-kind", kind); box.hidden = false;
     var card = h("div", { class: "pj-card" });
     if (kind === "empty") {
       var newBtn = h("button", { class: "btn primary", type: "button", "data-fk": "empty-new" }, [icon("plus", 13), "New project"]);
       newBtn.addEventListener("click", function () { Dialog.open(null, { ret: newBtn }); });
       card.append(boardArt(), h("h2", { text: "Your research board" }),
-        h("p", { text: "One column per paper: its venue, links and deadline on top, the action items that get it there below, and a timeline that shows how close the deadline is." }),
+        h("p", { text: "One card per paper: its venue, links, collaborators and dates on top, the action items that get it there, and a timeline that shows what is coming next." }),
         h("div", { class: "pj-card-actions" }, [newBtn, h("a", { class: "btn", href: "./?demo=1", text: "See an example" })]));
     } else if (kind === "archived") {
       var show = h("button", { class: "btn primary", type: "button", "data-fk": "state-primary" }, ["Show archived"]);
@@ -694,6 +1004,22 @@
       var what = App.f.q.trim() ? "Nothing matches “" + short(App.f.q.trim(), 40) + "”" + (App.f.who !== "all" ? " for " + whoLabel(App.f.who) : "") + "." : "Nothing is assigned to " + whoLabel(App.f.who) + ".";
       card.append(h("span", { class: "eyebrow", text: "No matches" }), h("h2", { text: "Nothing to show" }), h("p", { text: what + " Search looks at item text, notes, people, project names and venues." }),
         h("div", { class: "pj-card-actions" }, [clear]));
+    } else if (kind === "mine-none") {
+      var go = h("button", { class: "btn", type: "button", text: "Go to the board", "data-fk": "state-primary" });
+      go.addEventListener("click", function () { gotoView("board", true); });
+      card.append(h("span", { class: "eyebrow", text: "My tasks" }), h("h2", { text: "Nothing on your plate" }),
+        h("p", { text: "Items assigned to Me show up here by date: overdue first, then today, tomorrow and the days after." }), h("div", { class: "pj-card-actions" }, [go]));
+    } else if (kind === "mine-nomatch") {
+      var clr = h("button", { class: "btn", type: "button", text: "Clear the search", "data-fk": "state-primary" });
+      clr.addEventListener("click", function () { $("search").value = ""; setFilter({ q: "" }); $("search").focus(); });
+      card.append(h("span", { class: "eyebrow", text: "No matches" }), h("h2", { text: "Nothing matches “" + short(App.f.q.trim(), 40) + "”" }),
+        h("p", { text: "Only items assigned to Me are listed here. Search looks at item text, notes, project names and venues." }), h("div", { class: "pj-card-actions" }, [clr]));
+    } else if (kind === "stale") {
+      var again = h("button", { class: "btn primary", type: "button", text: "Reload" });
+      again.addEventListener("click", function () { location.reload(); });
+      card.append(h("span", { class: "eyebrow", text: "Old server" }), h("h2", { text: "The server is older than this page" }),
+        h("p", null, ["It was started before the board learned about several dates and collaborators, so it would lose them. Stop it and start it again with ", h("code", { text: "uv run harness projects" }), ", then reload."]),
+        h("div", { class: "pj-card-actions" }, [again, h("a", { class: "btn", href: "./?demo=1", text: "See an example" })]));
     } else if (kind === "offline") {
       var reload = h("button", { class: "btn primary", type: "button", text: "Reload" });
       reload.addEventListener("click", function () { location.reload(); });
@@ -711,20 +1037,25 @@
     var rec = { pid: pid, p: null, c: null };
     rec.el = h("section", { class: "pj-col", "data-pid": pid, "aria-labelledby": "pj-name-" + pid });
     rec.head = h("header", { class: "pj-head" });
-    rec.body = h("div", { class: "pj-body" });
+    rec.body = h("div", { class: "pj-body", id: "pj-body-" + pid });
     rec.svg = sv("svg", { class: "pj-rail", "aria-hidden": "true", focusable: "false" });
     rec.list = h("ul", { class: "pj-list" });
     rec.doneBox = h("div", { class: "pj-done" });
     rec.add = makeAdd(rec);
     rec.body.append(rec.svg, rec.list, rec.doneBox, rec.add.el);
     rec.el.append(rec.head, rec.body);
-    if (win.ResizeObserver) { rec.ro = new ResizeObserver(function () { drawRail(rec); }); rec.ro.observe(rec.body); }
+    if (win.ResizeObserver) {
+      rec.ro = new ResizeObserver(function () { drawRail(rec); rec.el.style.setProperty("--hh", rec.head.offsetHeight + "px"); });
+      rec.ro.observe(rec.body); rec.ro.observe(rec.head);
+    }
     return rec;
   }
   function fillColumn(rec, c) {
     var p = c.p;
     rec.p = p; rec.c = c;
     rec.el.classList.toggle("is-archived", !!p.archived);
+    var folded = isCollapsed(p.id);
+    rec.el.classList.toggle("is-collapsed", folded); rec.body.hidden = folded;
     rec.head.textContent = "";
     buildHead(rec, c);
     rec.list.textContent = "";
@@ -733,11 +1064,39 @@
     buildDone(rec, c);
     rec.add.sync();
   }
+  // the card's header, top to bottom: the row (venue, countdown, menu), name, links, collaborators, dates, progress. Each part is
+  // its own function so a layout can add to the row (a collapse chevron) without touching the rest
   function buildHead(rec, c) {
     var p = c.p, head = rec.head, cd = countdown(p, App.now);
-    var grip = h("button", { class: "pj-grip pj-cgrip", type: "button", tabindex: "-1", "aria-hidden": "true", title: "Drag to move the column" }, [gripIcon()]);
+    var grip = h("button", { class: "pj-grip pj-cgrip", type: "button", tabindex: "-1", "aria-hidden": "true", title: "Drag to move the project" }, [gripIcon()]);
     grip.addEventListener("pointerdown", function (e) { Drag.colDown(e, rec); });
-    var row = h("div", { class: "pj-head-row" });
+    // two wrappers so a folded card can lay its header out in two columns on a wide screen (identity at the left, dates and
+    // progress at the right); everywhere else they are plain blocks and the order is the one DESIGN.md §4.5 lists
+    var main = h("div", { class: "pj-head-main" }, [headRow(rec, c, cd), headName(rec, c), headLinks(rec, c)]), side = h("div", { class: "pj-head-side" });
+    var team = headTeam(rec, c);
+    if (team) main.appendChild(team);
+    // a folded card ends with a quiet line that opens it again (drawn only while the card is collapsed)
+    var open = p.tasks.filter(function (t) { return !t.done; }), yours = open.filter(function (t) { return t.assignee === "me"; }).length;
+    var sum = (open.length ? plural(open.length, "open item") : "No open items") + (yours ? " · " + yours + " yours" : "");
+    var ex = h("button", { class: "pj-exp", type: "button", "data-fk": "expand:" + p.id, title: "Expand " + p.name, "aria-label": "Expand " + p.name + ": " + sum }, [icon("chev", 11), h("span", { text: sum })]);
+    ex.addEventListener("click", function () { setCollapsed(p.id, false); });
+    main.appendChild(ex);
+    side.appendChild(headDates(rec, c));
+    if (p.tasks.length) {
+      var dn = p.tasks.filter(function (t) { return t.done; }).length, pct = Math.round(100 * dn / p.tasks.length);
+      var bar = h("span", { class: "pj-bar", "aria-hidden": "true" }, [h("i")]);
+      bar.firstChild.style.width = pct + "%";
+      side.appendChild(h("div", { class: "pj-prog" }, [bar, h("span", { class: "pj-prog-t", text: dn + " of " + p.tasks.length + " done" })]));
+    }
+    head.append(grip, main, side);
+  }
+  function headRow(rec, c, cd) {
+    var p = c.p;
+    var row = h("div", { class: "pj-head-row" }), folded = isCollapsed(p.id);
+    var chev = h("button", { class: "pj-chev", type: "button", "aria-expanded": folded ? "false" : "true", "aria-controls": "pj-body-" + p.id, "aria-label": (folded ? "Expand " : "Collapse ") + p.name,
+                             title: folded ? "Expand" : "Collapse", "data-fk": "chev:" + p.id }, [icon("chev", 12)]);
+    chev.addEventListener("click", function () { setCollapsed(p.id, !isCollapsed(p.id)); });
+    row.appendChild(chev);
     if (p.venue) row.appendChild(h("span", { class: "pj-venue", text: p.venue, title: p.venue }));
     row.appendChild(h("span", { class: "spacer" }));
     if (p.archived) row.appendChild(h("span", { class: "badge pj-cd is-arch", text: "Archived" }));
@@ -745,36 +1104,82 @@
     var more = h("button", { class: "pj-iconbtn", type: "button", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "Project actions for " + p.name, title: "Project actions", "data-fk": "pmenu:" + p.id }, [icon("dots", 16)]);
     more.addEventListener("click", function () { projectMenu(more, rec); });
     row.appendChild(more);
+    return row;
+  }
+  function headName(rec, c) {
+    var p = c.p;
     var name = h("h2", { class: "pj-name", id: "pj-name-" + p.id, tabindex: "0", "data-fk": "name:" + p.id, "aria-describedby": "pj-name-help", title: "Click to rename" }, marked(p.name, c.pm ? App.qn : ""));
     name.addEventListener("click", function () { if (Date.now() - Drag.lastEnd > 300) editName(rec); });
     name.addEventListener("keydown", function (e) {
-      if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); kbMoveColumn(rec, e.key === "ArrowLeft" ? -1 : 1); }
+      if (e.altKey && !e.metaKey && !e.ctrlKey && /^Arrow(Left|Right|Up|Down)$/.test(e.key)) { e.preventDefault(); kbMoveColumn(rec, e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1); }
       else if (e.key === "Enter" && !e.altKey && !e.metaKey && !e.ctrlKey) { e.preventDefault(); editName(rec); }
     });
+    return name;
+  }
+  function headLinks(rec, c) {
+    var p = c.p;
     var links = h("div", { class: "pj-links" });
-    (p.links || []).forEach(function (l) {
+    (p.links || []).forEach(function (l, li) {
       var href = safeHref(l.url); if (!href) return;
       var k = linkKind(href);
-      links.appendChild(h("a", { class: "pj-link", href: href, target: "_blank", rel: "noopener noreferrer", title: (l.label || k.label) + " · " + l.url }, [icon(k.icon, 12), h("span", { class: "pj-link-t", text: l.label || k.label })]));
+      links.appendChild(h("a", { class: "pj-link", "data-fk": "link:" + p.id + ":" + li, href: href, target: "_blank", rel: "noopener noreferrer", title: (l.label || k.label) + " · " + l.url }, [icon(k.icon, 12), h("span", { class: "pj-link-t", text: l.label || k.label })]));
     });
-    var addL = h("button", { class: "pj-link pj-link-add" + ((p.links || []).length ? "" : " is-solo"), type: "button", "aria-label": "Add a link to " + p.name, title: "Add a link (Overleaf, GitHub, …)", "aria-haspopup": "dialog", "aria-expanded": "false" },
+    var addL = h("button", { class: "pj-link pj-link-add" + ((p.links || []).length ? "" : " is-solo"), type: "button", "data-fk": "addlink:" + p.id, "aria-label": "Add a link to " + p.name, title: "Add a link (Overleaf, GitHub, …)", "aria-haspopup": "dialog", "aria-expanded": "false" },
       [icon("plus", 11), (p.links || []).length ? null : h("span", { text: "Link" })]);
     addL.addEventListener("click", function () { linkPop(addL, rec); });
     links.appendChild(addL);
-    head.append(grip, row, name, links);
-    if (p.deadline) {
-      head.appendChild(h("div", { class: "pj-dl", title: cd ? cdTitle(p, cd) : null }, [h("span", { class: "pj-dl-lbl", text: p.deadline.label || "Deadline" }), h("span", { class: "dot", "aria-hidden": "true", text: "·" }), h("span", { text: fmtDeadline(p.deadline) })]));
-    } else {
-      var addD = h("button", { class: "pj-dl-add", type: "button" }, [icon("plus", 11), "Add deadline"]);
-      addD.addEventListener("click", function () { Dialog.open(p.id, { focus: "deadline", ret: addD }); });
-      head.appendChild(addD);
+    return links;
+  }
+  // "With" + up to four overlapping avatars (+N) + the names; a click edits the collaborators (only when there are any)
+  function headTeam(rec, c) {
+    var p = c.p, team = p.team || [];
+    if (!team.length) return null;
+    var avs = h("span", { class: "pj-team-avs", "aria-hidden": "true" });
+    team.slice(0, 4).forEach(function (n) { avs.appendChild(avatar(n)); });
+    if (team.length > 4) avs.appendChild(h("span", { class: "pj-av is-more", text: "+" + (team.length - 4) }));
+    var btn = h("button", { class: "pj-team", type: "button", "data-fk": "team:" + p.id, title: "With " + team.join(", ") + " (click to edit)", "aria-label": "Collaborators: " + team.join(", ") + ". Edit" },
+      [h("span", { class: "pj-team-w", text: "With" }), avs, h("span", { class: "pj-team-n", text: team.join(", ") })]);
+    btn.addEventListener("click", function () { Dialog.open(p.id, { focus: "team", ret: btn }); });
+    return btn;
+  }
+  // DESIGN.md §4.5 item 5: one row per event in stored order; the next one in ink with its relative line, the passed ones
+  // muted; past four events the passed ones but the latest fold behind "N earlier dates"
+  function evGlyph(kind) {
+    var s = sv("svg", { class: "ev-g", viewBox: "0 0 10 10", width: 10, height: 10, "aria-hidden": "true", focusable: "false" });
+    if (kind === "wait") sv("circle", { cx: 5, cy: 5, r: 3.8 }, s); else sv("path", { d: "M5 .9L9.1 5 5 9.1.9 5z" }, s);
+    return s;
+  }
+  function headDates(rec, c) {
+    var p = c.p, evs = p.events || [], now = App.now, nxt = nextEvent(p, now);
+    var box = h("div", { class: "pj-dates" });
+    if (evs.length) {
+      var at = evs.map(instantOf), latestPassed = -1;
+      evs.forEach(function (e, i) { if (at[i] <= now && (latestPassed < 0 || at[i] >= at[latestPassed])) latestPassed = i; });
+      var fold = [];
+      if (evs.length > 4) evs.forEach(function (e, i) { if (at[i] <= now && i !== latestPassed) fold.push(i); });
+      var open = !!App.eventsOpen[p.id], ol = h("ol", { class: "pj-events", "aria-label": "Dates for " + p.name });
+      if (fold.length) {
+        var fb = h("button", { class: "pj-ev-fold", type: "button", "aria-expanded": open ? "true" : "false", "data-fk": "fold:" + p.id }, [icon("chev", 11), h("span", { text: plural(fold.length, "earlier date") })]);
+        fb.addEventListener("click", function () { App.eventsOpen[p.id] = !open; render(); });
+        ol.appendChild(h("li", { class: "pj-ev-foldrow" }, [fb]));
+      }
+      evs.forEach(function (e, i) {
+        var state = e === nxt ? "next" : at[i] > now ? "later" : "passed";
+        if (state === "passed" && !open && fold.indexOf(i) >= 0) return;
+        var wait = e.kind === "wait";
+        var li = h("li", { class: "pj-ev is-" + state + (wait ? " is-wait" : " is-deadline"), "data-id": e.id,
+          title: e.label + " (" + (wait ? "waiting" : "deadline") + ") · " + fmtDay(e.date, true) + (e.time ? ", " + e.time + " " + zoneShort(e.tz, nameAt(e, at[i])) : "") + yourTime(e, at[i]) + " · " + relIn(at[i] - now) });
+        li.append(evGlyph(e.kind), h("span", { class: "pj-ev-l" }, [h("span", { class: "sr-only", text: wait ? "Waiting for: " : "Deadline: " }), e.label]),
+          h("span", { class: "pj-ev-d", text: state === "passed" ? fmtShort(e.date) : fmtWhen(e) }));
+        if (state === "next") li.appendChild(h("span", { class: "pj-ev-rel", text: relIn(at[i] - now) }));
+        ol.appendChild(li);
+      });
+      box.appendChild(ol);
     }
-    if (p.tasks.length) {
-      var dn = p.tasks.filter(function (t) { return t.done; }).length, pct = Math.round(100 * dn / p.tasks.length);
-      var bar = h("span", { class: "pj-bar", "aria-hidden": "true" }, [h("i")]);
-      bar.firstChild.style.width = pct + "%";
-      head.appendChild(h("div", { class: "pj-prog" }, [bar, h("span", { class: "pj-prog-t", text: dn + " of " + p.tasks.length + " done" })]));
-    }
+    var add = h("button", { class: "pj-dl-add", type: "button", "data-fk": "adddate:" + p.id }, [icon("plus", 11), "Add a date"]);
+    add.addEventListener("click", function () { Dialog.open(p.id, { focus: "newdate", ret: add }); });
+    box.appendChild(add);
+    return box;
   }
   function buildDone(rec, c) {
     var box = rec.doneBox, p = c.p;
@@ -797,9 +1202,13 @@
   }
 
   // ---------------------------------------------------------------- an item
+  // one row for both views: on the board (`rec` is its project's card: grip, assignee chip, rail and drag) and in My tasks
+  // (`rec` null: a project chip in place of the assignee chip, keys keyed `a:<id>`, nothing to drag)
   function itemRow(t, p, rec) {
-    var real = ID.test(t.id), q = App.qn;
-    var li = h("li", { class: "pj-item" + (t.done ? " is-done" : "") + (real ? "" : " is-temp"), "data-id": t.id, "data-fk": t.id, tabindex: "0", "aria-describedby": "pj-item-help" });
+    var real = ID.test(t.id), q = App.qn, ag = !rec;
+    var li = h("li", { class: "pj-item" + (ag ? " pj-arow" : "") + (t.done ? " is-done" : "") + (real ? "" : " is-temp"), "data-id": t.id, "data-fk": ag ? "a:" + t.id : t.id, tabindex: "0",
+      "aria-describedby": ag ? "pj-ag-help" : "pj-item-help" });
+    if (ag) li.setAttribute("data-pid", p.id);
     var cb = h("input", { type: "checkbox", tabindex: "-1", "aria-label": (t.done ? "Done: " : "Tick off: ") + t.text });
     cb.checked = !!t.done;
     cb.addEventListener("change", function () { toggleDone(t, cb.checked, li); });
@@ -808,9 +1217,10 @@
     text.addEventListener("click", function () { if (Date.now() - Drag.lastEnd > 400) editText(li, t); });
     var main = h("div", { class: "pj-itext" }, [text]);
     var due = dueInfo(t, App.today);
-    if (t.assignee || due) {
+    if (ag || t.assignee || due) {
       var meta = h("div", { class: "pj-meta" });
-      if (t.assignee) {
+      if (ag) meta.appendChild(projChip(t, p));
+      else if (t.assignee) {
         var who = h("button", { class: "pj-who", type: "button", tabindex: "-1", title: "Assigned to " + whoLong(t.assignee) + " (A to change)", "aria-label": "Assigned to " + whoLong(t.assignee) + ". Change" },
           [avatar(t.assignee), h("span", { class: "pj-who-t" }, marked(whoLabel(t.assignee), q && norm(whoLabel(t.assignee)).indexOf(q) >= 0 ? q : ""))]);
         who.addEventListener("click", function (e) { e.stopPropagation(); openWho(li, t, who); });
@@ -843,9 +1253,10 @@
     mb.addEventListener("click", function (e) { e.stopPropagation(); itemMenu(li, t, p, mb); });
     acts.appendChild(mb);
     var kids = [check, main, acts];
-    if (!t.done) kids.unshift(h("span", { class: "pj-grip pj-igrip", "aria-hidden": "true", title: "Drag to move" }, [gripIcon()]));
+    if (!t.done && !ag) kids.unshift(h("span", { class: "pj-grip pj-igrip", "aria-hidden": "true", title: "Drag to move" }, [gripIcon()]));
     kids.forEach(function (k) { li.appendChild(k); });
     li.addEventListener("keydown", function (e) { rowKeys(e, li, t, p, rec); });
+    if (ag) return li;
     li.addEventListener("pointerdown", function (e) { Drag.itemDown(e, li, t, rec); });
     li.addEventListener("contextmenu", function (e) { if (Drag.s) e.preventDefault(); });
     li.addEventListener("mouseenter", function () { railLight(rec, t.id, true); });
@@ -856,6 +1267,12 @@
   }
   function rowsOf(rec) { return Array.prototype.slice.call(rec.el.querySelectorAll(".pj-item")); }
   function neighbours(li) {
+    if (li.classList.contains("pj-arow")) {                                  // My tasks: the next row of the agenda, else the one before, else the tab
+      var rows = agendaRows(li.classList.contains("is-done")), i = rows.indexOf(li), o = [];
+      if (rows[i + 1]) o.push(rows[i + 1].getAttribute("data-fk"));
+      if (i > 0) o.push(rows[i - 1].getAttribute("data-fk"));
+      return o.concat(["adone", "tab:mine"]);
+    }
     var out = [], n = li.nextElementSibling, pv = li.previousElementSibling;
     if (n && n.getAttribute("data-fk")) out.push(n.getAttribute("data-fk"));
     if (pv && pv.getAttribute("data-fk")) out.push(pv.getAttribute("data-fk"));
@@ -866,7 +1283,7 @@
     if (e.target !== li || e.metaKey || e.ctrlKey) return;
     var k = e.key;
     if (e.altKey) {
-      if (k === "ArrowUp" || k === "ArrowDown" || k === "ArrowLeft" || k === "ArrowRight") { e.preventDefault(); kbMoveItem(t, rec, k); }
+      if (k === "ArrowUp" || k === "ArrowDown" || k === "ArrowLeft" || k === "ArrowRight") { e.preventDefault(); if (rec) kbMoveItem(t, rec, k); else announce("Reorder items on the board."); }
       return;
     }
     if (k === " " || k === "x" || k === "X") { e.preventDefault(); var pend = App.ticks[t.id]; toggleDone(t, !(pend ? pend.done : t.done), li); }
@@ -877,10 +1294,11 @@
     else if (k === "m" || k === "M" || k === "ContextMenu" || (k === "F10" && e.shiftKey)) { e.preventDefault(); itemMenu(li, t, p); }
     else if (k === "ArrowDown" || k === "ArrowUp" || k === "Home" || k === "End") {
       e.preventDefault();
-      var rows = rowsOf(rec), i = rows.indexOf(li);
+      var rows = rec ? rowsOf(rec) : agendaRows(li.classList.contains("is-done")), i = rows.indexOf(li);
       var j = k === "Home" ? 0 : k === "End" ? rows.length - 1 : i + (k === "ArrowDown" ? 1 : -1);
       if (j >= 0 && j < rows.length) rows[j].focus();
-      else if (j >= rows.length) { var ab = rec.add.el.querySelector(".pj-add-btn"); if (ab && !ab.hidden) ab.focus(); }
+      else if (j >= rows.length) { var ab = rec ? rec.add.el.querySelector(".pj-add-btn") : (li.classList.contains("is-done") ? null : $("agenda").querySelector(".pj-ag-donebtn")); if (ab && !ab.hidden) ab.focus(); }
+      else if (!rec && li.classList.contains("is-done")) { var db = $("agenda").querySelector(".pj-ag-donebtn"); if (db) db.focus(); }
     }
   }
 
@@ -888,7 +1306,7 @@
   // ticking off waits 340 ms so the tick and the strike land before the row moves to the done list. One pending tick per
   // item: a second toggle inside that window (a quick double click, Space twice) cancels it instead of racing it, so
   // what is saved is always the last state the learner chose, and a repeat of the same change is ignored.
-  function rowEl(tid) { return doc.querySelector('.pj-item[data-id="' + tid + '"]'); }
+  function rowEl(tid) { return ($("agenda").hidden ? $("board") : $("agenda")).querySelector('.pj-item[data-id="' + tid + '"]'); }
   function cancelTick(tid) {
     var pend = App.ticks[tid]; if (!pend) return;
     clearTimeout(pend.timer); delete App.ticks[tid];
@@ -1005,15 +1423,19 @@
   }
   function openWho(li, t, trig) {
     if (!ID.test(t.id)) return;
+    var at = locate(App.board, t.id);
     whoPop(trig || li.querySelector(".pj-who") || li, t.assignee, function (v) {
       if (v === t.assignee) return;
+      if (li.classList.contains("pj-arow") && v !== "me") App.refocus = neighbours(li);    // the row leaves My tasks: focus goes to the one that takes its place
       patchTask(t, { assignee: v }, v ? "Assigned to " + whoLabel(v) + "." : "Unassigned.");
-    }, li);
+    }, li, at ? at.p.team : []);
   }
   function openDate(li, t, p, trig) {
     if (!ID.test(t.id)) return;
     datePop(trig || li.querySelector(".pj-date") || li, t.due, p, function (v) {
       if (v === t.due) return;
+      // an agenda row that lands in another group is gone from here: focus goes to the row that takes its place, not after the item
+      if (li.classList.contains("pj-arow") && !t.done && dueKey(v, App.today) !== dueKey(t.due, App.today)) { App.refocus = neighbours(li); li.blur(); }
       patchTask(t, { due: v }, v ? "Due " + fmtDay(v) + "." : "Date cleared.");
     }, li);
   }
@@ -1031,7 +1453,9 @@
       others.forEach(function (x) {
         items.push({ icon: "move", label: x.name, right: x.venue ? short(x.venue, 14) : null, act: function () {
           var rows = x.tasks.filter(function (z) { return !z.done; }).map(function (z) { return z.id; });
-          App.refocus = [t.id];
+          var keys = [li.getAttribute("data-fk") || t.id].concat(neighbours(li));     // read while the row is still here
+          ensureExpanded(x.id);                                                      // a folded card opens first, so the moved row can take focus
+          App.refocus = keys;
           moveTask(t, x.id, dropIndex(x, rows, rows.length, t.id), rows.length);
         } });
       });
@@ -1068,7 +1492,8 @@
       return;
     }
     var at = App.order.indexOf(rec.pid) + (key === "ArrowLeft" ? -1 : 1), to = App.cols[App.order[at]];
-    if (!to) { announce(key === "ArrowLeft" ? "Already in the first column." : "Already in the last column."); return; }
+    if (!to) { announce(key === "ArrowLeft" ? "Already in the first project." : "Already in the last project."); return; }
+    ensureExpanded(to.pid);                                                 // a folded target opens first, so the row lands where it can be seen
     var dIds = rowsOf(to).filter(function (r) { return !r.classList.contains("is-done"); }).map(function (r) { return r.getAttribute("data-id"); });
     var slot = Math.min(Math.max(i, 0), dIds.length);
     moveTask(t, to.pid, dropIndex(to.p, dIds, slot, t.id), slot);
@@ -1102,7 +1527,7 @@
     });
     inp.addEventListener("blur", function () { finish(true); });
   }
-  // where focus goes when the column it was in leaves the board: the + New project column, else the empty / all-archived card
+  // where focus goes when the card it was in leaves the board: the + New project card, else the empty / all-archived card
   var AWAY = ["ghost", "state-primary", "empty-new"];
   function removeProject(p) {
     App.refocus = AWAY;
@@ -1111,7 +1536,7 @@
     }, function () {});
   }
   // the full order (every project, archived and filtered-out ones included) after `moved` took its new place among the
-  // visible columns: it goes before its new right-hand neighbour (or after its left-hand one); the others keep the order
+  // visible cards: it goes before its new right-hand neighbour (or after its left-hand one); the others keep the order
   // `b` has, so a project created in another tab since the last poll keeps its place too
   function mergeOrder(b, visible, moved) {
     if (!findP(b, moved)) return null;
@@ -1128,16 +1553,18 @@
     send("/api/projects/order", function () { return fresh().then(function (b) { var ids = mergeOrder(b, visible, moved); return ids && { ids: ids }; }); },
       function (b) { Ops.order(b, local); }).then(function () {}, function () {});
     var p = findP(App.board, moved);
-    if (p) announce("Moved " + projLabel(p) + " to column " + (to + 1) + " of " + visible.length);
+    if (p) announce("Moved " + projLabel(p) + " to project " + (to + 1) + " of " + visible.length);
   }
   function kbMoveColumn(rec, dir) {
     var ids = App.order.slice(), i = ids.indexOf(rec.pid), j = i + dir;
     if (i < 0) return;
-    if (j < 0 || j >= ids.length) { announce(j < 0 ? "Already the first column." : "Already the last column."); return; }
+    if (j < 0 || j >= ids.length) { announce(j < 0 ? "Already the first project." : "Already the last project."); return; }
     ids.splice(i, 1); ids.splice(j, 0, rec.pid);
     reorder(ids, rec.pid, j);
+    var moved = App.cols[rec.pid];                                          // the card may have jumped out of view: bring it back
+    if (moved) moved.el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" });
   }
-  // archive (with Undo) or bring back; focus lands on the next sensible thing because the column leaves the board
+  // archive (with Undo) or bring back; focus lands on the next sensible thing because the card leaves the board
   function setArchived(p, on) {
     App.refocus = on ? AWAY : ["name:" + p.id];
     patchProject(p.id, { archived: on }, on ? "Archived." : "Back on the board.");
@@ -1147,12 +1574,15 @@
     var p = rec.p;
     openMenu(trig, [
       { icon: "pencil", label: "Edit project", act: function () { Dialog.open(p.id, { ret: trig }); } },
-      { icon: "diamond", label: "Add a stage", act: function () { Dialog.open(p.id, { focus: "stage", ret: trig }); } },
-      { icon: "clock", label: p.deadline ? "Change the deadline" : "Add a deadline", act: function () { Dialog.open(p.id, { focus: "deadline", ret: trig }); } },
+      { icon: "cal", label: "Add a date", act: function () { Dialog.open(p.id, { focus: "newdate", ret: trig }); } },
+      { icon: "user", label: "Edit collaborators", act: function () { Dialog.open(p.id, { focus: "team", ret: trig }); } }
+    ].concat(App.layout === "stack" && !App.filtering ? [
+      isCollapsed(p.id) ? { icon: "unfold", label: "Expand", act: function () { setCollapsed(p.id, false); } } : { icon: "fold", label: "Collapse", act: function () { setCollapsed(p.id, true); } }
+    ] : [], [
       { icon: "archive", label: p.archived ? "Unarchive" : "Archive", act: function () { setArchived(p, !p.archived); } },
       { sep: true },
       { icon: "trash", label: "Delete project…", danger: true, act: function () { confirmDelete(trig, p); } }
-    ], { label: "Project actions", align: "right" });
+    ]), { label: "Project actions", align: "right", ret: trig });
   }
   function confirmDelete(trig, p) {
     Pop.open(trig, { role: "alertdialog", label: "Delete " + p.name, align: "right" }, function (el) {
@@ -1260,9 +1690,11 @@
     var prev = h("div", { class: "pj-add-prev", "aria-hidden": "true" });
     var form = h("div", { class: "pj-add-form", hidden: true }, [h("div", { class: "pj-add-line" }, [h("span", { class: "pj-add-plus", "aria-hidden": "true" }, [icon("plus", 10)]), inp]), prev]);
     var el = h("div", { class: "pj-add" }, [btn, form]);
+    var forced = null;                                                      // "me" when My tasks' N opened this row: the new item is yours unless @name says otherwise
+    function dwho() { return forced != null ? forced : defaultWho(); }
     function preview() {
       prev.textContent = "";
-      var r = parseSmart(inp.value), who = r.who != null ? r.who : defaultWho();
+      var r = parseSmart(inp.value), who = r.who != null ? r.who : dwho();
       if (who) prev.appendChild(h("span", { class: "pj-who" }, [avatar(who), h("span", { class: "pj-who-t", text: whoLabel(who) })]));
       if (r.due) { var di = dueInfo({ due: r.due, done: false }, todayISO()); prev.appendChild(h("span", { class: "pj-date " + di.cls, title: fmtDay(r.due, true) }, [fmtDay(r.due)])); }
       r.bad.forEach(function (b) { prev.appendChild(h("span", { class: "pj-tok-bad", text: b + " is not a date" })); });
@@ -1271,14 +1703,14 @@
       else if (!r.bad.length) prev.appendChild(h("span", { class: "pj-add-hint" }, [h("kbd", { text: "Enter" }), " adds · ", h("kbd", { text: "Esc" }), " closes"]));
       return r;
     }
-    function open() { btn.hidden = true; form.hidden = false; preview(); inp.focus(); }
-    function close(focusBtn) { form.hidden = true; btn.hidden = false; inp.value = ""; prev.textContent = ""; if (focusBtn) btn.focus({ preventScroll: true }); }
+    function open(o) { forced = o && o.who ? o.who : null; btn.hidden = true; form.hidden = false; preview(); inp.focus(); }
+    function close(focusBtn) { forced = null; form.hidden = true; btn.hidden = false; inp.value = ""; prev.textContent = ""; if (focusBtn) btn.focus({ preventScroll: true }); }
     function submit() {
       if (!inp.value.trim()) { close(true); return; }
       var r = preview();
       if (r.bad.length) { announce(r.bad[0] + " is not a date. Fix it or remove it."); return; }   // never save a date that was meant but misread
       if (!r.text) { announce("Add a few words too."); return; }
-      addTask(pid, r.text, r.who != null ? r.who : defaultWho(), r.due);
+      addTask(pid, r.text, r.who != null ? r.who : dwho(), r.due);
       inp.value = "";
       preview();
     }
@@ -1297,9 +1729,27 @@
     return { el: el, open: open, close: close, isOpen: function () { return !form.hidden; }, sync: function () { if (!form.hidden) preview(); } };
   }
   function newItemHere() {
+    var who = null;
+    if (mineView()) {                                                       // from My tasks: the Board, the focused row's project (else the first row's), the item for Me
+      var ae = doc.activeElement, row = ae && ae.closest ? ae.closest(".pj-arow") : null, first = $("agenda").querySelector(".pj-arow"), pid = (row || first) ? (row || first).getAttribute("data-pid") : null;
+      if (!pid) { var open = App.board.projects.filter(function (x) { return !x.archived; })[0]; pid = open && open.id; }
+      setView("board", { quiet: true });
+      if (App.f.who !== "all" && App.f.who !== "me") setFilter({ who: "all" });
+      who = "me";
+      App.refocus = null;
+      if (pid && !App.cols[pid] && App.f.q) { $("search").value = ""; setFilter({ q: "" }); }
+      var rc = pid && App.cols[pid];
+      if (!rc) { Dialog.open(null); return; }
+      ensureExpanded(rc.pid);
+      rc = App.cols[rc.pid];
+      rc.add.open({ who: who });
+      rc.add.el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+      return;
+    }
     var col = doc.activeElement && doc.activeElement.closest ? doc.activeElement.closest(".pj-col") : null;
     var rec = col ? App.cols[col.getAttribute("data-pid")] : App.cols[App.order[0]];
     if (!rec) { Dialog.open(null); return; }
+    ensureExpanded(rec.pid);                                                // the add row lives in the body: a folded card opens first
     rec.add.open();
     rec.add.el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
   }
@@ -1308,7 +1758,7 @@
   function diamondPath(x, y, r) { return "M" + x + " " + (y - r) + "L" + (x + r) + " " + y + "L" + x + " " + (y + r) + "L" + (x - r) + " " + y + "Z"; }
   // the rail's x: its 2 px line starts flush with the header's text (16 px column padding + the 1 px border)
   var RX = 17, RAIL_W = 36;
-  // dots that would sit on top of each other (or of today's dot, a stage or the deadline) are spread apart: each dot
+  // dots that would sit on top of each other (or of today's dot or an event marker) are spread apart: each dot
   // stays on its side of every marker (an overdue item never slips below today), 7 px from its neighbours where the
   // room allows, and as close to its own date as it can be
   function dodge(items, marks, lo0, hi0) {
@@ -1332,43 +1782,47 @@
     svg.setAttribute("width", String(RAIL_W)); svg.setAttribute("height", String(H));
     var X = RX, y0 = 16, y1 = Math.max(y0 + 40, H - 22);
     rec.dots = {}; rec.conn = null;
-    if (!p.deadline) { sv("line", { x1: X, x2: X, y1: y0 - 6, y2: y1 + 6, class: "r-plain" }, svg); return; }
-    var now = App.now, dl = instantOf(p.deadline), s = msOfDay(p.start) || msOfDay(isoOfTs(p.created)), end = dl;
-    (p.stages || []).forEach(function (st) { var m = msOfDay(st.date) + DAY - 1; if (m > end) end = m; });
+    var evs = (p.events || []).filter(function (e) { return !isNaN(instantOf(e)); });
+    if (!evs.length) { sv("line", { x1: X, x2: X, y1: y0 - 6, y2: y1 + 6, class: "r-plain" }, svg); return; }
+    var now = App.now, s = msOfDay(p.start) || msOfDay(isoOfTs(p.created)), end = -Infinity, nxt = nextEvent(p, now);
+    evs.forEach(function (e) { end = Math.max(end, instantOf(e)); });                 // the axis ends at the latest event
     if (!(end > s)) s = end - 14 * DAY;
-    // the scale bends at today: the days left (what the rail is for) get at least 22 px each, up to 60 % of the rail,
-    // and the week just gone at least 14 px a day, up to 18 % (so yesterday's overdue dot and a stage just past stay
-    // clear of today's); each never less than its linear share, so the ink still grows every day. The older weeks
-    // share the rest.
+    // the scale bends at today: the days left up to a little past the next event (what the rail is for) get at least 22 px
+    // each, up to 60 % of the rail, and the week just gone at least 14 px a day, up to 18 % (so yesterday's overdue dot and a
+    // stage just past stay clear of today's); each never less than its linear share, so the ink still grows every day. The
+    // older weeks and the far future (a wait months out sets the axis end) share the rest in proportion to their length, so
+    // a decision 100 days away never squeezes the coming week into a few pixels.
     var L = y1 - y0, tN = clamp(now, s, end), t1 = Math.max(s, tN - 7 * DAY);
+    var nat0 = nxt ? instantOf(nxt) : tN, fe = clamp(Math.max(nat0 + 7 * DAY, tN + 14 * DAY), tN, end);
     var share = function (a, b, px, cap) { return Math.max((b - a) / (end - s), Math.min(cap, (b - a) / DAY * px / L)); };
-    var F = share(tN, end, 22, 0.6), R = share(t1, tN, 14, 0.18), sum = F + R;
+    var F = share(tN, fe, 22, 0.6), R = share(t1, tN, 14, 0.18), sum = F + R;
     if (sum > 1) { F /= sum; R /= sum; }
-    var P = 1 - F - R;
+    var rest = 1 - F - R, dP = t1 - s, dG = end - fe, P = dP + dG > 0 ? rest * dP / (dP + dG) : 0, G = rest - P;
     var y = function (ms) {
       var t = clamp(ms, s, end), f;
       if (tN <= s || tN >= end) f = (t - s) / (end - s);
-      else if (t >= tN) f = P + R + (t - tN) / (end - tN) * F;
+      else if (t >= fe && end > fe) f = P + R + F + (t - fe) / (end - fe) * G;
+      else if (t >= tN) f = P + R + (t - tN) / (fe - tN) * F;
       else if (t >= t1) f = P + (t - t1) / (tN - t1) * R;
       else f = (t - s) / (t1 - s) * P;
       return y0 + f * L;
     };
     rec.ry = y;
-    var yt = y(now), left = dl - now, ydl = y(dl);
+    var nat = nxt ? instantOf(nxt) : NaN, yt = y(now), left = nxt ? nat - now : -1, ynx = nxt ? y(nat) : yt;
     var lines = sv("g", null, svg);
-    if (now < end) {                                                         // what is left: dashed ink in the last week, up to the deadline only
-      var close = left > 0 && left <= 7 * DAY;
-      if (close) sv("line", { x1: X, x2: X, y1: yt, y2: ydl, class: "r-close" }, lines);
-      if (!close || ydl < y1) sv("line", { x1: X, x2: X, y1: close ? ydl : yt, y2: y1, class: "r-rest" }, lines);
+    if (now < end) {                                                         // what is left: dashed ink only toward a deadline in its last week, never toward a wait
+      var close = !!nxt && nxt.kind === "deadline" && left > 0 && left <= 7 * DAY;
+      if (close) sv("line", { x1: X, x2: X, y1: yt, y2: ynx, class: "r-close" }, lines);
+      if (!close || ynx < y1) sv("line", { x1: X, x2: X, y1: close ? ynx : yt, y2: y1, class: "r-rest" }, lines);
     }
     if (now > s) sv("line", { x1: X, x2: X, y1: y0, y2: now >= end ? y1 : yt, class: "r-done" }, lines);
     rec.connLayer = sv("g", null, svg);
-    var today = dayNum(App.today), marks = [{ y: ydl, e: 7 }];
+    var today = dayNum(App.today), marks = [];
     if (now >= s && now < end) marks.push({ y: yt, e: 8.5 });
-    (p.stages || []).forEach(function (st) {
-      var ys = y(msOfDay(st.date) + DAY / 2), past = dayNum(st.date) < today;
-      marks.push({ y: ys, e: 6.5 });
-      svTip(sv("path", { d: diamondPath(X, ys, 3.6), class: "r-st" + (past ? " is-past" : "") }, svg), st.label + " · " + fmtDay(st.date));
+    var evMarks = evs.map(function (e) {                                       // every event keeps the dots off its marker
+      var at = instantOf(e), state = e === nxt ? "next" : at > now ? "later" : "passed", ye = y(at);
+      marks.push({ y: ye, e: state === "next" ? 7 : 6 });
+      return { e: e, y: ye, state: state };
     });
     var dots = sv("g", null, svg), pts = [];
     (rec.c ? rec.c.open : p.tasks).forEach(function (t) {                     // one dot per visible open row
@@ -1376,24 +1830,37 @@
       var ms = msOfDay(t.due) + 12 * HOUR;
       pts.push({ t: t, after: ms > end, over: dayNum(t.due) < today, y: ms > end ? y1 + 9 : y(ms) });
     });
-    dodge(pts.filter(function (d) { return !d.after; }).sort(function (a, b) { return a.y - b.y; }), marks, y0, y1);
+    var ranked = pts.filter(function (d) { return !d.after; }).sort(function (a, b) { return a.y - b.y; });
+    dodge(ranked, marks, y0, y1);
+    ranked.forEach(function (d, i) {                                         // hit areas never overlap, so every dot stays pickable
+      var gap = Math.min(i ? d.y - ranked[i - 1].y : Infinity, i < ranked.length - 1 ? ranked[i + 1].y - d.y : Infinity);
+      d.ry = clamp(gap / 2, 1.5, 4);
+    });
+    pts.forEach(function (d) { if (d.ry == null) d.ry = 4; });
     pts.forEach(function (d) {
       var t = d.t, yd = d.y, el;
       if (d.after) el = sv("path", { d: "M" + (X - 3) + " " + (y1 + 7) + "l3 3 3-3", class: "r-chev" }, dots);
       else el = sv("circle", { cx: X, cy: yd, r: 2.5, class: "r-dot" + (d.over ? " is-over" : "") }, dots);
-      var hit = sv("ellipse", { cx: X, cy: yd, rx: 8, ry: 4, class: "r-hit" }, dots);     // wide, but no taller than the 7 px between dots
+      var hit = sv("ellipse", { cx: X, cy: yd, rx: 8, ry: d.ry, class: "r-hit" }, dots);   // wide, but no taller than half the gap to its nearest neighbour
       svTip(hit, t.text + " · " + (d.over ? (today - dayNum(t.due)) + "d overdue" : fmtDay(t.due)));
       hit.addEventListener("mouseenter", function () { rowLight(rec, t.id, true); railLight(rec, t.id, true); });
       hit.addEventListener("mouseleave", function () { rowLight(rec, t.id, false); railLight(rec, t.id, false); });
       hit.addEventListener("click", function () { var r = rec.el.querySelector('.pj-item[data-id="' + t.id + '"]'); if (r) { r.focus(); r.scrollIntoView({ block: "nearest" }); } });
       rec.dots[t.id] = { el: el, y: yd, over: d.over };
     });
-    svTip(sv("path", { d: diamondPath(X, ydl, 4.6), class: "r-dl" }, svg), (p.deadline.label || "Deadline") + " · " + fmtDay(p.deadline.date));
+    // event markers by kind (a diamond for a deadline, a circle for a wait) and state (the next one filled ink and larger, later
+    // ones hollow, passed ones filled grey); no labels in the narrow gutter: the header's dates list carries the text
+    evMarks.forEach(function (m) {
+      var big = m.state === "next", r = big ? 4.5 : 3.5, cls = "r-ev is-" + m.state, el;
+      if (m.e.kind === "wait") el = sv("circle", { cx: X, cy: m.y, r: r, class: cls }, svg);
+      else el = sv("path", { d: diamondPath(X, m.y, r + (big ? .2 : .1)), class: cls }, svg);
+      svTip(el, m.e.label + " · " + fmtDay(m.e.date) + (big ? " · next" : ""));
+    });
     if (now >= s && now < end) {
       var tg = sv("g", null, svg);
       sv("circle", { cx: X, cy: yt, r: 6.5, class: "r-halo" }, tg);
       sv("circle", { cx: X, cy: yt, r: 3.5, class: "r-today" }, tg);
-      svTip(tg, left > 0 ? "Today · " + (left < 2 * DAY ? Math.floor(left / HOUR) + " h" : plural(Math.floor(left / DAY), "day")) + " to the deadline" : "Today · the deadline has passed");
+      svTip(tg, nxt ? "Today · " + (left < 2 * DAY ? Math.floor(left / HOUR) + " h" : plural(Math.floor(left / DAY), "day")) + " to " + nxt.label : "Today");
     }
     // a connector that was lit before the redraw stays lit
     var lit = rec.el.querySelector(".pj-item:hover, .pj-item:focus-within");
@@ -1427,9 +1894,10 @@
   function textW(s, font) { if (!measureCtx) measureCtx = doc.createElement("canvas").getContext("2d"); measureCtx.font = font; return measureCtx.measureText(s).width; }
   function renderHorizon(m) {
     var box = $("horizon"), now = App.now, today = App.today, marks = [];
+    // every active project's next event (labelled, filled) and its later upcoming events (hollow, unlabelled)
     m.active.forEach(function (p) {
-      if (p.deadline) { var at = instantOf(p.deadline); if (at > now) marks.push({ kind: "dl", p: p, at: at }); }
-      (p.stages || []).forEach(function (st) { if (dayNum(st.date) >= dayNum(today)) marks.push({ kind: "st", p: p, st: st, at: msOfDay(st.date) + DAY / 2 }); });
+      var nx = nextEvent(p, now);
+      (p.events || []).forEach(function (e) { var at = instantOf(e); if (at > now) marks.push({ kind: e === nx ? "next" : "later", p: p, ev: e, at: at }); });
     });
     if (!marks.length || !App.board.projects.length) { box.hidden = true; box.textContent = ""; return; }
     box.hidden = false;
@@ -1440,25 +1908,51 @@
     marks.forEach(function (k) { far = Math.max(far, k.at); });
     var days = clamp(Math.ceil((far - t0) / DAY) + 4, 28, 182), t1 = t0 + days * DAY;
     var x = function (ms) { return clamp((ms - t0) / (t1 - t0), 0, 1) * W; };
-    // labels for deadlines, stacked on up to three rows; the rest keep only their tooltip
+    // labels for each project's next event, stacked on up to three rows; the rest keep only their tooltip
     var fam = getComputedStyle(doc.body).fontFamily, FONT = "600 11px " + fam, ROW = 15, placed = [], used = 0;
     var todayW = textW("TODAY", "700 10.24px " + fam) + 5 * 1.2;
-    var dls = marks.filter(function (k) { return k.kind === "dl"; }).sort(function (a, b) { return a.at - b.at; });
-    dls.forEach(function (k) {
-      var days2 = Math.max(0, Math.floor((k.at - now) / DAY)), lab = short(projLabel(k.p), 26), tail = " · " + (k.at - now < 2 * DAY ? Math.max(1, Math.floor((k.at - now) / HOUR)) + "h" : days2 + "d");
-      var w = textW(lab + tail, FONT) + 2, xx = x(k.at), sx = Math.round(xx) + .5, right = xx + 6 + w <= W + 2;
-      var a = right ? xx + 6 : xx - 6 - w, b = a + w;
-      k.lab = lab; k.tail = tail; k.anchor = right ? "start" : "end";
-      // row 0 sits nearest the axis; a label on row r has a stem that rises through rows 0..r-1, so a row is free when no
-      // label there overlaps this one, this stem misses every label below it, and no stem from above runs through this label
-      for (var r = 0; r < 3; r++) {
-        var free = placed.every(function (o) {
-          if (o.row === r) return b + 10 < o.a || a - 10 > o.b;
-          if (o.row < r) return sx < o.a - 4 || sx > o.b + 4;
-          return o.sx < a - 4 || o.sx > b + 4;
-        });
-        if (free) { placed.push({ row: r, a: a, b: b, sx: sx }); k.row = r; used = Math.max(used, r + 1); break; }
-      }
+    var dls = marks.filter(function (k) { return k.kind === "next"; }).sort(function (a, b) { return a.at - b.at; });
+    var cands = dls.map(function (k) {
+      var days2 = Math.max(0, Math.floor((k.at - now) / DAY)), tail = " · " + (k.at - now < 2 * DAY ? Math.max(1, Math.floor((k.at - now) / HOUR)) + "h" : days2 + "d");
+      var pl = short(projLabel(k.p), 22), xx = x(k.at);
+      // the full label first, then the one without the event's name
+      return { k: k, xx: xx, sx: Math.round(xx) + .5, tail: tail, forms: [pl + " · " + short(k.ev.label, 18), pl].map(function (lab) { return { lab: lab, w: textW(lab + tail, FONT) + 2 }; }) };
+    });
+    // Row 0 sits nearest the axis; a label on row r has a stem that rises through rows 0..r-1, so a spot is free when no label
+    // on its row is within 10 px, its stem misses every label on a row below it, and no stem from a row above crosses it.
+    // Each label tries its full text, then the short one; on each row its preferred side of the marker, then the other; and
+    // never a spot that leaves the strip. Greedy placement is order-sensitive (the soonest label, right-anchored, spans the
+    // stems of later ones that a later-first order keeps clear), so it is run soonest-first and latest-first and the layout
+    // that labels more markers wins (a tie goes to soonest-first, which keeps the soonest label nearest the axis).
+    function lay(list) {
+      var placed = [], n = 0, picks = [];
+      list.forEach(function (c) {
+        c.pick = null;
+        for (var fi = 0; fi < c.forms.length && !c.pick; fi++) {
+          var f = c.forms[fi], pref = c.xx + 6 + f.w <= W + 2 ? "start" : "end";
+          for (var r = 0; r < 3 && !c.pick; r++) {
+            [pref, pref === "start" ? "end" : "start"].forEach(function (anchor) {
+              if (c.pick) return;
+              var a = anchor === "start" ? c.xx + 6 : c.xx - 6 - f.w, b = a + f.w;
+              if (a < 0 || b > W + 2) return;
+              var free = placed.every(function (o) {
+                if (o.row === r) return b + 10 < o.a || a - 10 > o.b;
+                if (o.row < r) return c.sx < o.a - 2 || c.sx > o.b + 2;
+                return o.sx < a - 2 || o.sx > b + 2;
+              });
+              if (free) { placed.push({ row: r, a: a, b: b, sx: c.sx }); c.pick = { lab: f.lab, anchor: anchor, row: r }; n++; }
+            });
+          }
+        }
+        picks.push({ c: c, pick: c.pick });
+      });
+      return { n: n, picks: picks };
+    }
+    var asc = lay(cands.slice()), desc = lay(cands.slice().reverse()), best = desc.n > asc.n ? desc : asc;
+    best.picks.forEach(function (e) {                                        // the text, side and row are stored: the drawing below reads them, not the marker
+      var k = e.c.k, pk = e.pick;
+      if (pk) { k.lab = pk.lab; k.tail = e.c.tail; k.anchor = pk.anchor; k.row = pk.row; used = Math.max(used, pk.row + 1); }
+      else k.row = null;
     });
     var top = used * ROW + (used ? 6 : 0), axisY = top + 8, H = axisY + 24;
     var s = sv("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, focusable: "false" }, box);
@@ -1487,12 +1981,17 @@
       return g;
     }
     box.classList.remove("is-focus");
-    // stages first (under the deadlines), hollow, unlabelled
-    marks.filter(function (k) { return k.kind === "st"; }).forEach(function (k) {
+    // the shape is the kind (a diamond for a deadline, a circle for a wait); tooltip: "CVPR 2027 · Reviews (waiting) · Tue 20 Jan · in 63 days"
+    function shape(g, k, xx, r, cls) {
+      if (k.ev.kind === "wait") sv("circle", { cx: xx, cy: axisY, r: r - .5, class: cls }, g);
+      else sv("path", { d: diamondPath(xx, axisY, r), class: cls }, g);
+      svTip(g, projLabel(k.p) + " · " + evName(k.ev) + " · " + fmtWhen(k.ev) + " · " + relIn(k.at - now));
+    }
+    // later events first (under the labelled ones), hollow, unlabelled
+    marks.filter(function (k) { return k.kind === "later"; }).forEach(function (k) {
       var g = marker(k), xx = x(k.at);
       sv("rect", { x: xx - 7, y: axisY - 8, width: 14, height: 16, class: "hz-hit" }, g);
-      sv("path", { d: diamondPath(xx, axisY, 3.4), class: "hz-st" }, g);
-      svTip(g, projLabel(k.p) + " · " + k.st.label + " · " + fmtDay(k.st.date));
+      shape(g, k, xx, 3.6, "hz-later");
     });
     dls.forEach(function (k) {
       var g = marker(k), xx = x(k.at);
@@ -1506,11 +2005,13 @@
         sv("rect", { x: k.anchor === "start" ? xx : xx - bw - 8, y: baseY - 11, width: bw + 8, height: 14, class: "hz-hit" }, g);
       }
       sv("rect", { x: xx - 7, y: axisY - 8, width: 14, height: 16, class: "hz-hit" }, g);
-      sv("path", { d: diamondPath(xx, axisY, 4.6), class: "hz-dl" }, g);
-      svTip(g, projLabel(k.p) + " · " + (k.p.deadline.label || "Deadline") + " · " + fmtDeadline(k.p.deadline) + " · " + relIn(k.at - now));
+      shape(g, k, xx, 4.8, "hz-next");
     });
   }
-  function focusColumn(pid, flash) {
+  // bring a card into view (the summary's link, a horizon marker): a folded card opens first; Stacked scrolls the page to
+  // the card's top, Columns scrolls the board sideways (and the page, when the board is out of view)
+  function focusColumn(pid, flash, instant) {
+    if (App.view === "mine") setView("board", { quiet: true });                         // a card is on the Board
     var rec = App.cols[pid];
     if (!rec) {
       var p = findP(App.board, pid);
@@ -1518,11 +2019,16 @@
       else if (App.f.q || App.f.who !== "all") { $("search").value = ""; setFilter({ q: "", who: "all" }); rec = App.cols[pid]; }
       if (!rec) return;
     }
-    var board = $("board"), pad = parseFloat(getComputedStyle(board).paddingLeft) || 0;
-    var delta = rec.el.getBoundingClientRect().left - board.getBoundingClientRect().left - pad;
-    board.scrollTo({ left: board.scrollLeft + delta, behavior: reduceMotion ? "auto" : "smooth" });
-    var wbTop = $("wb").getBoundingClientRect().top;
-    if (wbTop < 0 || wbTop > win.innerHeight * .6) win.scrollTo({ top: Math.max(0, wbTop + win.scrollY - 120), behavior: reduceMotion ? "auto" : "smooth" });
+    if (isCollapsed(pid)) { ensureExpanded(pid); rec = App.cols[pid] || rec; }
+    var behavior = reduceMotion || instant ? "auto" : "smooth";
+    if (axisY()) rec.el.scrollIntoView({ block: "start", behavior: behavior });       // html's scroll-padding-top clears the top bar
+    else {
+      var board = $("board"), pad = parseFloat(getComputedStyle(board).paddingLeft) || 0;
+      var delta = rec.el.getBoundingClientRect().left - board.getBoundingClientRect().left - pad;
+      board.scrollTo({ left: board.scrollLeft + delta, behavior: behavior });
+      var wbTop = $("wb").getBoundingClientRect().top;
+      if (wbTop < 0 || wbTop > win.innerHeight * .6) win.scrollTo({ top: Math.max(0, wbTop + win.scrollY - 120), behavior: behavior });
+    }
     if (flash) { rec.el.classList.remove("is-flash"); void rec.el.offsetWidth; rec.el.classList.add("is-flash"); setTimeout(function () { rec.el.classList.remove("is-flash"); }, 1500); }
   }
 
@@ -1633,7 +2139,9 @@
       el.addEventListener("keydown", listKeys);
     });
   }
-  function whoPop(trig, current, onPick, ret) {
+  // the assignee picker: Me, the project's collaborators under "On this project", everyone else (under "Others" when there was a
+  // team heading), Nobody, and a field for someone new; the headings are not options (the arrow keys skip them)
+  function whoPop(trig, current, onPick, ret, team) {
     var b = App.board;
     Pop.open(trig, { role: "dialog", label: "Assign to", ret: ret }, function (el) {
       el.appendChild(h("div", { class: "pj-pop-h", text: "Assign to" }));
@@ -1645,7 +2153,10 @@
         el.appendChild(btn);
       }
       opt("me", "Me", b.me || null);
-      b.people.forEach(function (n) { opt(n, n); });
+      var inTeam = (team || []).filter(function (n) { return b.people.indexOf(n) >= 0; }), others = b.people.filter(function (n) { return inTeam.indexOf(n) < 0; });
+      if (inTeam.length) { el.appendChild(h("div", { class: "pj-pop-h", role: "presentation", text: "On this project" })); inTeam.forEach(function (n) { opt(n, n); }); }
+      if (inTeam.length && others.length) el.appendChild(h("div", { class: "pj-pop-h", role: "presentation", text: "Others" }));
+      others.forEach(function (n) { opt(n, n); });
       opt("", "Nobody");
       el.appendChild(h("div", { class: "pj-sep" }));
       var inp = h("input", { class: "pj-in pj-pop-nav", type: "text", maxlength: "40", placeholder: "Someone else…", "aria-label": "Someone else: type a name, Enter assigns", autocomplete: "off" });
@@ -1662,10 +2173,11 @@
     Pop.open(trig, { role: "dialog", label: "Due date", ret: ret }, function (el) {
       el.appendChild(h("div", { class: "pj-pop-h", text: "Due date" }));
       var picks = [["Today", t], ["Tomorrow", addDays(t, 1)], [dateOf(t).getDay() === 5 ? "Next Friday" : "Friday", nextWeekday(t, 5)], ["Next Monday", nextWeekday(t, 1)]];
-      if (p && p.deadline && validISO(p.deadline.date)) {
-        var wk = addDays(p.deadline.date, -7);
-        if (dayNum(wk) >= dayNum(t)) picks.push(["A week before the deadline", wk]);
-        picks.push(["The deadline day", p.deadline.date]);
+      var nd = p && nextOfKind(p, "deadline", Date.now());                  // the project's next deadline still ahead
+      if (nd && validISO(nd.date)) {
+        var wk = addDays(nd.date, -7), nl = short(nd.label, 26);
+        if (dayNum(wk) >= dayNum(t)) picks.push(["A week before " + nl, wk]);
+        picks.push([nl + " day", nd.date]);
       }
       picks.forEach(function (pk) {
         var on = pk[1] === current;
@@ -1721,7 +2233,7 @@
     var trig = $("export-btn"), src = App.src, live = !!(src && src.exportUrl), why = "Needs the server: uv run harness projects";
     openMenu(trig, [
       { icon: "doc", label: "Markdown", sub: live ? "A checklist per project, for notes or a README" : why, href: live && src.exportUrl("md"), download: "", off: !live, after: function () { toast("Saving the board as Markdown…"); } },
-      { icon: "cal", label: "Calendar (.ics)", sub: live ? "Deadlines, stages and dated items for your calendar" : why, href: live && src.exportUrl("ics"), download: "", off: !live, after: function () { toast("Saving the calendar file…"); } },
+      { icon: "cal", label: "Calendar (.ics)", sub: live ? "Dates and dated items for your calendar" : why, href: live && src.exportUrl("ics"), download: "", off: !live, after: function () { toast("Saving the calendar file…"); } },
       { sep: true },
       { icon: "braces", label: "JSON backup", sub: live ? "The whole board, to keep or to move" : why, href: live && src.exportUrl("json"), download: "", off: !live, after: function () { toast("Saving a backup of the board…"); } }
     ], { label: "Export", align: "right", anchored: true });
@@ -1780,29 +2292,29 @@
   function shortcuts() {
     var ae = doc.activeElement, mod = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "⌘" : "Ctrl";
     Pop.open(null, { role: "dialog", label: "Keyboard shortcuts", center: true, cls: "is-keys", focusSelf: true, ret: ae && ae !== doc.body ? ae : $("board") }, function (el) {
-      var rows = [["N", "New item in this column"], ["P", "New project"], ["/", "Search"], ["?", "This sheet"], [mod + " Z", "Undo a delete"], ["Esc", "Close or cancel"]];
-      var item = [["Space  X", "Tick off"], ["Enter  E", "Edit"], ["A", "Assign"], ["D", "Date"], ["M", "More: note, move, delete"], ["Delete", "Delete (with Undo)"], ["↑  ↓", "Previous / next item"], ["Alt ↑  Alt ↓", "Reorder"], ["Alt ←  Alt →", "Move to the next column"]];
-      var col = [["Enter", "Rename the project"], ["Alt ←  Alt →", "Move the column"]];
+      var rows = [["N", "New item in this project"], ["P", "New project"], ["/", "Search"], ["B", "The Board tab"], ["T", "The My tasks tab"], ["?", "This sheet"], [mod + " Z", "Undo a delete"], ["Esc", "Close or cancel"]];
+      var item = [["Space  X", "Tick off"], ["Enter  E", "Edit"], ["A", "Assign"], ["D", "Date"], ["M", "More: note, move, delete"], ["Delete", "Delete (with Undo)"], ["↑  ↓", "Previous / next item"], ["Alt ↑  Alt ↓", "Reorder"], ["Alt ←  Alt →", "Move to the previous / next project"]];
+      var mine = [["N", "Add to the focused item's project, on the Board, for you"], ["↑  ↓  Home  End", "Move between your items, across the days"], ["Space  X  Enter  A  D  M", "As on the Board (Space ticks it into Done recently)"], ["Alt ↑  Alt ↓", "Says to reorder on the Board"]];
+      var col = [["Enter", "Rename the project"], ["Alt ↑  Alt ↓", "Move the project earlier / later"], ["Alt ←  Alt →", "Move the project earlier / later"]];
       function dl(list) { var d = h("dl", { class: "pj-keys" }); list.forEach(function (r) { d.append(h("dt", null, r[0].split("  ").map(function (k) { return h("kbd", { text: k }); }).reduce(function (a, k, i) { if (i) a.push(" "); a.push(k); return a; }, [])), h("dd", { text: r[1] })); }); return d; }
       var close = h("button", { class: "pj-iconbtn", type: "button", "aria-label": "Close (Esc)", title: "Close (Esc)" }, [icon("x", 14)]);
       close.addEventListener("click", function () { Pop.close(); });
       el.append(h("div", { class: "pj-keys-head" }, [h("h2", { class: "pj-dlg-title", text: "Keyboard shortcuts" }), close]),
-        h("div", { class: "pj-pop-h", text: "Anywhere" }), dl(rows), h("div", { class: "pj-pop-h", text: "On an item" }), dl(item), h("div", { class: "pj-pop-h", text: "On a project name" }), dl(col),
+        h("div", { class: "pj-pop-h", text: "Anywhere" }), dl(rows), h("div", { class: "pj-pop-h", text: "On an item" }), dl(item), h("div", { class: "pj-pop-h", text: "On a project name" }), dl(col), h("div", { class: "pj-pop-h", text: "In My tasks" }), dl(mine),
         h("div", { class: "pj-pop-h", text: "In the add box" }), dl([["@name", "Assign"], ["!fri  !nov 12  !+3d", "Date"]]));
     });
   }
 
   // =========================================================================== the project dialog (DESIGN.md §4.6)
   var VENUES = ["CVPR", "ICCV", "ECCV", "NeurIPS", "ICML", "ICLR", "AAAI", "IJCAI", "ACL", "EMNLP", "NAACL", "COLING", "KDD", "WWW", "SIGIR", "CHI", "WACV", "BMVC", "MICCAI", "TPAMI", "IJCV", "TMLR", "JMLR", "Nature", "Science", "arXiv"];
-  var STAGE_LABELS = ["Abstract", "Full paper", "Supplementary", "Rebuttal", "Camera-ready", "Internal review", "Draft to advisor"];
+  var DEADLINE_LABELS = ["Abstract", "Paper submission", "Full paper", "Supplementary", "Rebuttal", "Camera-ready", "Internal review", "Draft to advisor"];
+  var WAIT_LABELS = ["Reviews", "Meta-reviews", "Rebuttal results", "Decision", "Notification"];
   var ZONES = [["AoE", "Anywhere on Earth (AoE)"], ["America/Los_Angeles", "Pacific (Los Angeles)"], ["America/New_York", "Eastern (New York)"], ["UTC", "UTC"],
                ["Europe/Paris", "Central Europe (Paris)"], ["Asia/Shanghai", "China (Shanghai)"], ["local", "Your local time"]];
   // the dialog's fields of a project in the shape the dialog collects them, to tell which ones the learner changed
   function projFields(p) {
-    var dl = p.deadline;
-    return { name: p.name, venue: p.venue || "", links: (p.links || []).map(function (l) { return { url: l.url, label: l.label }; }),
-             deadline: dl ? { label: dl.label || "", date: dl.date, time: dl.time || "", tz: dl.tz || "AoE" } : null,
-             stages: (p.stages || []).map(function (s) { return { label: s.label, date: s.date, id: s.id }; }), start: p.start || "" };
+    return { name: p.name, venue: p.venue || "", links: (p.links || []).map(function (l) { return { url: l.url, label: l.label }; }), team: (p.team || []).slice(),
+             events: (p.events || []).map(function (e) { return { id: e.id, kind: e.kind, label: e.label, date: e.date, time: e.time || "", tz: e.tz || "AoE" }; }), start: p.start || "" };
   }
   function datalist(id, values) {
     if ($(id)) return;
@@ -1820,7 +2332,8 @@
       if (pid && !p) return;
       var y = new Date().getFullYear();
       datalist("pj-venues", VENUES.reduce(function (a, v) { if (/^(arXiv|Nature|Science|TPAMI|IJCV|TMLR|JMLR)$/.test(v)) a.push(v); else a.push(v + " " + y, v + " " + (y + 1)); return a; }, []));
-      datalist("pj-stage-labels", STAGE_LABELS);
+      datalist("pj-ev-deadline", DEADLINE_LABELS);
+      datalist("pj-ev-wait", WAIT_LABELS);
       Dialog.ret = opts.ret || doc.activeElement;
       var form = h("form", { class: "pj-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "pj-dlg-title", novalidate: true, autocomplete: "off" });
       var close = h("button", { class: "pj-iconbtn", type: "button", "aria-label": "Close (Esc)", title: "Close (Esc)" }, [icon("x", 15)]);
@@ -1867,59 +2380,143 @@
       });
       var fLinks = field("Links", linkRows, { note: "Overleaf, GitHub, anything" , extra: [addBtns] });
       fLinks.querySelector("label").removeAttribute("for");
-      // deadline
-      var dl = p && p.deadline;
-      f.dlLabel = h("input", { class: "pj-in", type: "text", maxlength: "60", placeholder: "Paper submission", "aria-label": "Deadline label" });
-      f.dlDate = h("input", { class: "pj-in", type: "date", "aria-label": "Deadline date" });
-      f.dlTime = h("input", { class: "pj-in", type: "text", inputmode: "numeric", maxlength: "5", placeholder: "23:59", "aria-label": "Deadline time, 24 hours (optional)" });
-      f.dlTz = h("select", { class: "pj-in", "aria-label": "Time zone" });
-      var zones = ZONES.slice();
-      if (dl && dl.tz && !zones.some(function (z) { return z[0] === dl.tz; })) zones.splice(zones.length - 1, 0, [dl.tz, dl.tz.replace(/_/g, " ")]);
-      zones.forEach(function (z) { f.dlTz.appendChild(h("option", { value: z[0], text: z[1] })); });
-      f.dlLabel.value = dl ? dl.label : ""; f.dlDate.value = dl ? dl.date : ""; f.dlTime.value = dl ? dl.time : ""; f.dlTz.value = dl ? dl.tz : "AoE";
-      var live = h("p", { class: "pj-live-line", "aria-live": "polite" });
-      function normTime() {
-        var v = f.dlTime.value.trim(), m;
-        if ((m = /^(\d{1,2})[:.h]?(\d{2})$/.exec(v)) && +m[1] < 24 && +m[2] < 60) f.dlTime.value = pad2(+m[1]) + ":" + m[2];
-        else if ((m = /^(\d{1,2})$/.exec(v)) && +m[1] < 24) f.dlTime.value = pad2(+m[1]) + ":00";
+      // collaborators: the chosen names as chips, then an input (DESIGN.md §4.6)
+      var team = p ? (p.team || []).slice() : [];
+      var chips = h("span", { class: "pj-chips" });
+      f.team = h("input", { class: "pj-chip-in", type: "text", id: "f-team-" + hex8(), maxlength: "40", list: "pj-team-names", placeholder: "Add a name", autocomplete: "off", "aria-label": "Add a collaborator: type a name, then Enter or a comma" });
+      var teamList = h("datalist", { id: "pj-team-names" });
+      var chipBox = h("div", { class: "pj-chipbox" }, [chips, f.team, teamList]);
+      var fTeam = field("Collaborators", chipBox, { note: "Optional · who works on this with you" });
+      fTeam.querySelector("label").setAttribute("for", f.team.id);
+      function syncTeam() {
+        chips.textContent = "";
+        team.forEach(function (n) {
+          var x = h("button", { class: "pj-chip-x", type: "button", "aria-label": "Remove " + n, title: "Remove " + n }, [icon("x", 10)]);
+          x.addEventListener("click", function () { team.splice(team.indexOf(n), 1); syncTeam(); f.team.focus(); announce("Removed " + n + "."); });
+          chips.appendChild(h("span", { class: "pj-chip" }, [avatar(n), h("span", { class: "pj-chip-t", text: n }), x]));
+        });
+        teamList.textContent = "";
+        App.board.people.forEach(function (n) { if (!team.some(function (z) { return bareName(z) === bareName(n); })) teamList.appendChild(h("option", { value: n })); });
       }
-      function updateLive() {
-        live.textContent = "";
-        var d = f.dlDate.value;
-        if (!validISO(d)) return;
-        var tm = /^([01]\d|2[0-3]):[0-5]\d$/.test(f.dlTime.value.trim()) ? f.dlTime.value.trim() : "", z = f.dlTz.value;
-        var o = { date: d, time: tm, tz: z }, at = instantOf(o);
-        var src = fmtDay(d, true) + ", " + (tm ? tm : "end of the day") + (z === "local" ? " your time" : " " + zoneShort(z, nameAt(o, at)));
-        live.append(icon("clock", 13), h("span", { text: src + (z === "local" ? "" : " = " + fmtLocal(at) + " your time") + " · " + relIn(at - Date.now()) }));
+      function teamErr(msg) { fail(fTeam, f.team, msg); chipBox.classList.add("is-bad"); }
+      // a typed name is matched to an existing person ignoring case, dots and extra spaces ("dr lee" is "Dr. Lee"), else kept as typed
+      // (it joins the people list on save); yourself is refused, a repeat is ignored, at most 20. True when the text was dealt with.
+      function addTeam(raw) {
+        var v = String(raw).replace(/\s+/g, " ").trim();
+        if (!v) return true;
+        var key = bareName(v), b = App.board, name = v;
+        if (key === "me" || (b.me && key === bareName(b.me))) { teamErr("You are on every project already."); return false; }
+        for (var i = 0; i < b.people.length; i++) if (bareName(b.people[i]) === key) { name = b.people[i]; break; }
+        if (team.some(function (n) { return bareName(n) === key; })) return true;
+        if (team.length >= 20) { teamErr("A project has at most 20 collaborators."); return false; }
+        team.push(name); syncTeam(); announce("Added " + name + ".");
+        return true;
       }
-      [f.dlDate, f.dlTime, f.dlTz].forEach(function (i) { i.addEventListener("input", updateLive); i.addEventListener("change", updateLive); });
-      f.dlTime.addEventListener("blur", function () { normTime(); updateLive(); });
-      var dlClear = h("button", { class: "btn", type: "button", style: "height:28px;padding:0 .7em;font-size:.74rem", text: "Clear" });
-      dlClear.addEventListener("click", function () { f.dlLabel.value = ""; f.dlDate.value = ""; f.dlTime.value = ""; f.dlTz.value = "AoE"; updateLive(); f.dlDate.focus(); });
-      var fDl = field("Deadline", f.dlLabel, { note: "Time optional: no time means the end of the day", extra: [h("div", { class: "pj-dl-grid" }, [f.dlDate, f.dlTime, f.dlTz]), live] });
-      // stages
-      var stageRows = h("div", { class: "pj-rows" }), stages = [];
-      function addStageRow(s, focus) {
-        var r = { id: s && s.id, label: h("input", { class: "pj-in", type: "text", maxlength: "60", list: "pj-stage-labels", placeholder: "Abstract", "aria-label": "Stage" }),
-                  date: h("input", { class: "pj-in", type: "date", "aria-label": "Stage date" }) };
-        r.label.value = s ? s.label : ""; r.date.value = s ? s.date : "";
-        var x = h("button", { class: "pj-iconbtn", type: "button", "aria-label": "Remove this stage", title: "Remove" }, [icon("x", 13)]);
-        r.row = h("div", { class: "pj-rowf is-stage" }, [r.label, r.date, x]);
-        x.addEventListener("click", function () { stages.splice(stages.indexOf(r), 1); r.row.remove(); addStage.focus(); });
-        stages.push(r); stageRows.appendChild(r.row);
+      f.team.addEventListener("input", function (e) {
+        fTeam._err.hidden = true; chipBox.classList.remove("is-bad"); f.team.classList.remove("is-bad"); f.team.removeAttribute("aria-invalid");
+        var v = f.team.value;
+        // a name picked from the list, or a pasted one that is exactly a person ("Smith, J."), goes in whole; only then does a
+        // comma or semicolon end a name (and split a pasted list)
+        var whole = e.inputType === "insertReplacementText" || (/[,;]/.test(v) && App.board.people.some(function (n) { return bareName(n) === bareName(v); }));
+        if (whole) { if (addTeam(v)) f.team.value = ""; }
+        else if (/[,;]/.test(v)) {
+          var parts = v.split(/[,;]/), rest = "";
+          for (var i = 0; i < parts.length; i++) {
+            if (i === parts.length - 1) rest = parts[i];
+            else if (!addTeam(parts[i])) { rest = parts.slice(i).join(","); break; }
+          }
+          f.team.value = rest;
+        }
+      });
+      f.team.addEventListener("keydown", function (e) {
+        if (e.isComposing) return;
+        var v = f.team.value.trim();
+        if (e.key === "Enter" && v && !e.metaKey && !e.ctrlKey) { e.preventDefault(); if (addTeam(v)) f.team.value = ""; }
+        else if (e.key === "Tab" && v && !e.shiftKey) { if (addTeam(v)) f.team.value = ""; else e.preventDefault(); }
+        else if (e.key === "Backspace" && !f.team.value && team.length) { e.preventDefault(); var gone = team.pop(); syncTeam(); announce("Removed " + gone + "."); }
+      });
+      chipBox.addEventListener("click", function (e) { if (e.target === chipBox || e.target === chips) f.team.focus(); });
+      syncTeam();
+      // dates: one row per event, two lines each (DESIGN.md §4.6)
+      var evRows = h("div", { class: "pj-rows" }), events = [], evAdd = {};
+      function normTimeIn(inp) {
+        var v = inp.value.trim(), m;
+        if ((m = /^(\d{1,2})[:.h]?(\d{2})$/.exec(v)) && +m[1] < 24 && +m[2] < 60) inp.value = pad2(+m[1]) + ":" + m[2];
+        else if ((m = /^(\d{1,2})$/.exec(v)) && +m[1] < 24) inp.value = pad2(+m[1]) + ":00";
+      }
+      function addEventRow(ev, focus) {
+        var r = { id: ev && ev.id, kind: ev && ev.kind === "wait" ? "wait" : "deadline" }, tz = (ev && ev.tz) || "AoE";
+        r.label = h("input", { class: "pj-in", type: "text", maxlength: "60", autocomplete: "off", "aria-label": "Label of the date" });
+        r.date = h("input", { class: "pj-in", type: "date", "aria-label": "Date" });
+        r.time = h("input", { class: "pj-in", type: "text", inputmode: "numeric", maxlength: "5", placeholder: "23:59", "aria-label": "Time, 24 hours (optional)" });
+        r.tz = h("select", { class: "pj-in", "aria-label": "Time zone" });
+        var zones = ZONES.slice();
+        if (tz && !zones.some(function (z) { return z[0] === tz; })) zones.splice(zones.length - 1, 0, [tz, tz.replace(/_/g, " ")]);
+        zones.forEach(function (z) { r.tz.appendChild(h("option", { value: z[0], text: z[1] })); });
+        r.label.value = ev && ev.label || ""; r.date.value = ev && ev.date || ""; r.time.value = ev && ev.time || ""; r.tz.value = tz;
+        r.live = h("p", { class: "pj-live-line", "aria-live": "polite" });
+        r.err = h("p", { class: "pj-err", hidden: true, id: "ev-err-" + hex8() });
+        // the kind: a two-button radiogroup, the arrows switch it
+        var kb = {};
+        r.kindBox = h("div", { class: "pj-kind", role: "radiogroup", "aria-label": "Kind of date" });
+        [["deadline", "Deadline"], ["wait", "Waiting"]].forEach(function (k) {
+          kb[k[0]] = h("button", { class: "pj-kind-b", type: "button", role: "radio", "aria-checked": "false", tabindex: "-1", text: k[1], title: k[0] === "wait" ? "Something you wait to hear: reviews, the decision" : "Something you deliver: a submission, a rebuttal" });
+          kb[k[0]].addEventListener("click", function () { setKind(k[0], false); });
+          r.kindBox.appendChild(kb[k[0]]);
+        });
+        function setKind(k, focusIt) {
+          r.kind = k;
+          ["deadline", "wait"].forEach(function (x) { kb[x].setAttribute("aria-checked", x === k ? "true" : "false"); kb[x].tabIndex = x === k ? 0 : -1; });
+          r.label.setAttribute("placeholder", k === "wait" ? "Reviews" : "Paper submission");
+          r.label.setAttribute("list", k === "wait" ? "pj-ev-wait" : "pj-ev-deadline");
+          if (focusIt) kb[k].focus();
+        }
+        r.kindBox.addEventListener("keydown", function (e) {
+          if (/^Arrow(Left|Right|Up|Down)$/.test(e.key)) { e.preventDefault(); setKind(r.kind === "deadline" ? "wait" : "deadline", true); }
+        });
+        setKind(r.kind, false);
+        function updateLive() {
+          r.live.textContent = "";
+          var d = r.date.value;
+          if (!validISO(d)) return;
+          var tm = /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time.value.trim()) ? r.time.value.trim() : "", z = r.tz.value, o = { date: d, time: tm, tz: z }, at = instantOf(o);
+          var src = fmtDay(d, true) + (tm ? ", " + tm + " " + (z === "local" ? "your time" : zoneShort(z, nameAt(o, at))) : "");
+          r.live.append(icon("clock", 13), h("span", { text: src + (tm && z !== "local" ? " = " + fmtLocal(at) + " your time" : "") + " · " + relIn(at - Date.now()) }));
+        }
+        [r.date, r.time, r.tz].forEach(function (i) { i.addEventListener("input", updateLive); i.addEventListener("change", updateLive); });
+        [r.label, r.date, r.time].forEach(function (i) {                       // an error goes away when the field is touched
+          i.addEventListener("input", function () { r.err.hidden = true; [r.label, r.date, r.time].forEach(function (z) { z.classList.remove("is-bad"); z.removeAttribute("aria-invalid"); }); });
+        });
+        r.time.addEventListener("blur", function () { normTimeIn(r.time); updateLive(); });
+        var x = h("button", { class: "pj-iconbtn", type: "button", "aria-label": "Remove this date", title: "Remove this date" }, [icon("x", 13)]);
+        x.addEventListener("click", function () {
+          var i = events.indexOf(r); events.splice(i, 1); r.row.remove(); syncEvAdd();
+          var nx = events[i] || events[i - 1]; (nx ? nx.label : evAdd.deadline).focus();
+        });
+        r.row = h("div", { class: "pj-evrow" }, [h("div", { class: "pj-evl1" }, [r.kindBox, r.label, x]), h("div", { class: "pj-evl2" }, [r.date, r.time, r.tz]), r.live, r.err]);
+        events.push(r); evRows.appendChild(r.row); syncEvAdd(); updateLive();
         if (focus) r.label.focus();
         return r;
       }
-      (p ? p.stages : []).forEach(function (s) { addStageRow(s); });
-      var addStage = h("button", { class: "btn", type: "button" }, [icon("plus", 11), "Stage"]);
-      addStage.addEventListener("click", function () { if (stages.length < 12) addStageRow(null, true); });
-      var fStages = field("Stages", stageRows, { note: "Abstract, rebuttal, camera-ready…", extra: [h("div", { class: "pj-addbtns" }, [addStage])] });
-      fStages.querySelector("label").removeAttribute("for");
+      function syncEvAdd() {
+        var full = events.length >= 16;
+        Object.keys(evAdd).forEach(function (k) { evAdd[k].disabled = full; evAdd[k].title = full ? "A project has at most 16 dates" : ""; });
+      }
+      var evAddBox = h("div", { class: "pj-addbtns" });
+      [["deadline", "Deadline"], ["wait", "Waiting for…"]].forEach(function (k) {
+        evAdd[k[0]] = h("button", { class: "btn", type: "button" }, [icon("plus", 11), k[1]]);
+        // the zone is copied from the row above, else AoE
+        evAdd[k[0]].addEventListener("click", function () { if (events.length < 16) addEventRow({ kind: k[0], tz: events.length ? events[events.length - 1].tz.value : "AoE" }, true); });
+        evAddBox.appendChild(evAdd[k[0]]);
+      });
+      (p ? p.events || [] : []).forEach(function (e) { addEventRow(e, false); });
+      var fEvents = field("Dates", evRows, { note: "Deadlines you meet and answers you wait for", extra: [evAddBox] });
+      fEvents.querySelector("label").removeAttribute("for");
       // start
       f.start = h("input", { class: "pj-in", type: "date" });
       f.start.value = p ? (p.start || isoOfTs(p.created)) : todayISO();
       var fStart = field("Timeline starts", f.start, { note: "Where the rail begins" });
-      body.append(formErr, fName, fVenue, fLinks, fDl, fStages, h("div", { class: "pj-f-half" }, [fStart]));
+      body.append(formErr, fName, fVenue, fTeam, fLinks, fEvents, h("div", { class: "pj-f-half" }, [fStart]));
       // footer
       var foot = h("div", { class: "pj-dlg-foot" });
       var cancel = h("button", { class: "btn", type: "button", text: "Cancel" });
@@ -1934,7 +2531,7 @@
           del.addEventListener("click", confirmFoot);
           foot.append(arch, del);
         }
-        foot.append(h("span", { class: "spacer" }), cancel, save);
+        foot.append(h("div", { class: "pj-foot-r" }, [cancel, save]));
       }
       function confirmFoot() {
         foot.textContent = "";
@@ -1952,8 +2549,10 @@
       function fail(fieldBox, input, msg) { fieldBox._err.textContent = msg; fieldBox._err.hidden = false; if (input) { input.classList.add("is-bad"); input.setAttribute("aria-invalid", "true"); input.setAttribute("aria-describedby", fieldBox._err.id); } }
       function clearErrs() { form.querySelectorAll(".pj-err").forEach(function (e) { e.hidden = true; }); form.querySelectorAll(".is-bad").forEach(function (i) { i.classList.remove("is-bad"); i.removeAttribute("aria-invalid"); }); formErr.hidden = true; }
       function collect() {
-        clearErrs(); normTime();
+        clearErrs(); events.forEach(function (r) { normTimeIn(r.time); });
         var out = {}, first = null;
+        var pending = f.team.value.trim();                                      // a name typed but not yet added counts
+        if (pending) { if (addTeam(pending)) f.team.value = ""; else first = f.team; }
         function no(box, input, msg) { fail(box, input, msg); if (!first) first = input; }
         out.name = f.name.value.replace(/\s+/g, " ").trim();
         if (!out.name) no(fName, f.name, "Give the project a name.");
@@ -1965,32 +2564,33 @@
           if (!safeHref(u)) { no(fLinks, r.url, "Each link needs a full address that starts with http:// or https://."); return; }
           out.links.push({ url: u, label: l });
         });
-        var d = f.dlDate.value, tm = f.dlTime.value.trim(), lb = f.dlLabel.value.replace(/\s+/g, " ").trim();
-        if (d) {
-          if (!validISO(d)) no(fDl, f.dlDate, "Pick a real date for the deadline.");
-          if (tm && !/^([01]\d|2[0-3]):[0-5]\d$/.test(tm)) no(fDl, f.dlTime, "Write the time as HH:MM, 24 hours (like 23:59), or leave it empty.");
-          out.deadline = { label: lb, date: d, time: tm, tz: f.dlTz.value };
-        } else {
-          if (tm || lb) no(fDl, f.dlDate, "Pick a date for the deadline, or clear its label and time.");
-          out.deadline = null;
-        }
-        out.stages = [];
-        stages.forEach(function (r) {
-          var l = r.label.value.replace(/\s+/g, " ").trim(), sd = r.date.value;
-          if (!l && !sd) return;
-          if (!l) { no(fStages, r.label, "Each stage needs a name and a date."); return; }
-          if (!validISO(sd)) { no(fStages, r.date, "Each stage needs a name and a date."); return; }
-          var o = { label: l, date: sd }; if (r.id) o.id = r.id; out.stages.push(o);
+        out.team = team.slice();
+        out.events = [];
+        events.forEach(function (r) {
+          var lb = r.label.value.replace(/\s+/g, " ").trim(), d = r.date.value, tm = r.time.value.trim();
+          if (!lb && !d && !tm) return;                                        // a row left completely empty is dropped
+          function noRow(input, msg) {
+            r.err.textContent = msg; r.err.hidden = false; input.classList.add("is-bad"); input.setAttribute("aria-invalid", "true"); input.setAttribute("aria-describedby", r.err.id);
+            if (!first) first = input;
+          }
+          if (!lb) return noRow(r.label, "Give this date a name.");
+          if (!d) return noRow(r.date, "Pick a date for " + short(lb, 40) + ".");
+          if (!validISO(d)) return noRow(r.date, "Pick a real date.");
+          if (tm && !/^([01]\d|2[0-3]):[0-5]\d$/.test(tm)) return noRow(r.time, "Write the time as HH:MM, 24 hours (like 23:59), or leave it empty.");
+          var o = {}; if (r.id) o.id = r.id;
+          o.kind = r.kind; o.label = lb; o.date = d; o.time = tm; o.tz = r.tz.value;
+          out.events.push(o);
         });
+        if (out.events.length > 16) no(fEvents, events[events.length - 1].label, "A project has at most 16 dates; remove one first.");
         if (f.start.value) { if (validISO(f.start.value)) out.start = f.start.value; else no(fStart, f.start, "Pick a real date, or leave it empty."); }
         if (first) { first.focus(); return null; }
         return out;
       }
       // an edit sends only the fields changed here, so a change another tab made to any other field survives; when another
       // tab changed one of these same fields while the dialog was open, the first Save says so instead of overwriting it
-      var snap = p ? projFields(p) : null, FIELDS = ["name", "venue", "links", "deadline", "stages", "start"];
+      var snap = p ? projFields(p) : null, FIELDS = ["name", "venue", "links", "team", "events", "start"];
       function same(a, b) { return JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b); }
-      var FIELD_NAMES = { name: "the name", venue: "the venue", links: "the links", deadline: "the deadline", stages: "the stages", start: "the start date" };
+      var FIELD_NAMES = { name: "the name", venue: "the venue", links: "the links", team: "the collaborators", events: "the dates", start: "the start date" };
       form.addEventListener("submit", function (e) {
         e.preventDefault();
         var out = collect(); if (!out) return;
@@ -2041,7 +2641,7 @@
         else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); form.requestSubmit ? form.requestSubmit() : save.click(); }
         else if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.type !== "submit") {
           // Enter in a field saves (like a form), except in the rows where it adds the next row
-          if (stages.some(function (r) { return r.label === e.target; })) { e.preventDefault(); r2Next(e.target); }
+          if (events.some(function (r) { return r.label === e.target; })) { e.preventDefault(); r2Next(e.target); }
         } else if (e.key === "Tab") {
           var fs = Array.prototype.filter.call(form.querySelectorAll("button, [href], input, select, textarea"), function (x) { return !x.disabled && x.offsetParent !== null; });
           if (!fs.length) return;
@@ -2050,17 +2650,21 @@
         }
         e.stopPropagation();
       });
-      function r2Next(inp) { var r = null; stages.forEach(function (x) { if (x.label === inp) r = x; }); if (r) r.date.focus(); }
+      function r2Next(inp) { var r = null; events.forEach(function (x) { if (x.label === inp) r = x; }); if (r) r.date.focus(); }
       Dialog.scrim = h("div", { class: "pj-scrim" });
       Dialog.scrim.addEventListener("click", function () { Dialog.close(); });
       doc.body.append(Dialog.scrim, form);
       Dialog.el = form; Dialog.retEl = Dialog.ret;
       doc.body.classList.add("has-overlay");
       hold("dialog", true);
-      updateLive();
-      var target = opts.focus === "deadline" ? f.dlDate : opts.focus === "stage" ? addStageRow(null, false).label : f.name;
+      var target = f.name;
+      if (opts.focus === "team") target = f.team;
+      else if (opts.focus === "newdate") {
+        if (events.length < 16) target = addEventRow({ kind: "deadline", tz: events.length ? events[events.length - 1].tz.value : "AoE" }, false).label;
+        else { target = events[events.length - 1].label; fail(fEvents, null, "A project has at most 16 dates; remove one first."); }   // never a 17th row
+      }
       target.focus({ preventScroll: true });
-      if (opts.focus) { var box = target.closest(".pj-f"); if (box) box.scrollIntoView({ block: "center" }); }
+      if (opts.focus) { var box = target.closest(".pj-evrow") || target.closest(".pj-f"); if (box) box.scrollIntoView({ block: "center" }); }
     },
     close: function (quiet) {
       if (!Dialog.el) return;
@@ -2143,41 +2747,61 @@
         s.li.classList.add("is-drag-src");
         s.line = h("div", { class: "pj-insert", "aria-hidden": "true" });
       } else {
-        s.board = board; s.scroll0 = board.scrollLeft;
-        s.maxScroll = Math.max(0, board.scrollWidth - board.clientWidth);   // before the lifted column widens the overflow
-        s.cols = App.order.map(function (id) { var rc = App.cols[id], r2 = rc.el.getBoundingClientRect(); return { rec: rc, cx: r2.left + r2.width / 2 + board.scrollLeft }; });
+        // a card moves along the layout's axis: up and down in Stacked (page coordinates, the page scrolls), sideways in Columns
+        var y = axisY();
+        s.y_ = y; s.board = board;
+        s.scroll0 = y ? win.scrollY : board.scrollLeft;
+        s.maxScroll = y ? Math.max(0, doc.documentElement.scrollHeight - win.innerHeight) : Math.max(0, board.scrollWidth - board.clientWidth);   // before the lifted card widens the overflow
+        s.cards = App.order.map(function (id) {
+          var rc = App.cols[id], r2 = rc.el.getBoundingClientRect();
+          return { rec: rc, pos: y ? r2.top + win.scrollY : r2.left + board.scrollLeft, size: y ? r2.height : r2.width };
+        });
         s.from = App.order.indexOf(s.rec.pid); s.to = s.from;
-        var rr = s.rec.el.getBoundingClientRect(); s.W = rr.width + (parseFloat(getComputedStyle(board).columnGap) || 20);
+        s.gap = parseFloat(getComputedStyle(board)[y ? "rowGap" : "columnGap"]) || (y ? 16 : 20);
+        s.H = s.cards[s.from].size + s.gap;                                  // what the cards it passes slide aside by
         s.rec.el.classList.add("is-col-drag");
-        s.cols.forEach(function (c) { if (c.rec !== s.rec) c.rec.el.classList.add("is-col-shift"); });
+        s.cards.forEach(function (c) { if (c.rec !== s.rec) c.rec.el.classList.add("is-col-shift"); });
       }
       s.raf = requestAnimationFrame(Drag.loop);
       Drag.update();
     },
-    // the board scrolls sideways near its edges and the page near the window's
+    // the board scrolls sideways near its edges (Columns) and the page up and down near the window's (items; a lifted card in Stacked)
     loop: function () {
       var s = Drag.s; if (!s || !s.started) return;
       var board = $("board"), r = board.getBoundingClientRect(), E = 64, vx = 0, vy = 0, topEdge = 54;
-      if (s.x < r.left + E) vx = -Math.min(22, Math.ceil((r.left + E - s.x) / 3));
-      else if (s.x > r.right - E) vx = Math.min(22, Math.ceil((s.x - (r.right - E)) / 3));
-      if (s.kind === "item") {
+      if (!axisY()) {
+        if (s.x < r.left + E) vx = -Math.min(22, Math.ceil((r.left + E - s.x) / 3));
+        else if (s.x > r.right - E) vx = Math.min(22, Math.ceil((s.x - (r.right - E)) / 3));
+      }
+      if (s.kind === "item" || s.y_) {
         if (s.y < topEdge + E) vy = -Math.min(22, Math.ceil((topEdge + E - s.y) / 3));
         else if (s.y > win.innerHeight - E) vy = Math.min(22, Math.ceil((s.y - (win.innerHeight - E)) / 3));
       }
       var bx = board.scrollLeft, wy = win.scrollY;
-      if (vx) board.scrollLeft = s.kind === "col" ? clamp(bx + vx, 0, s.maxScroll) : bx + vx;   // a lifted column never scrolls past the last one
-      if (vy) win.scrollTo(win.scrollX, win.scrollY + vy);
+      if (vx) board.scrollLeft = s.kind === "col" ? clamp(bx + vx, 0, s.maxScroll) : bx + vx;   // a lifted card never scrolls past the last one
+      if (vy) win.scrollTo(win.scrollX, s.kind === "col" ? clamp(wy + vy, 0, s.maxScroll) : wy + vy);
       if (board.scrollLeft !== bx || win.scrollY !== wy) Drag.update();
       s.raf = requestAnimationFrame(Drag.loop);
     },
+    // where the lifted card's leading edge would sit if it were dropped into slot k (the others keep their order and sizes)
+    slotPos: function (s, k) {
+      var order = [], pos = s.cards[0].pos, i;
+      for (i = 0; i < s.cards.length; i++) if (i !== s.from) order.push(i);
+      order.splice(k, 0, s.from);
+      for (i = 0; i < order.length; i++) { if (order[i] === s.from) return pos; pos += s.cards[order[i]].size + s.gap; }
+      return pos;
+    },
     target: function (x, y) {
-      var s = Drag.s, recs = App.order.map(function (id) { return App.cols[id]; }).filter(Boolean), best = null, bd = Infinity;
+      // the card nearest the pointer along the layout's axis (Stacked: vertically, Columns: horizontally); 0 inside a card
+      var s = Drag.s, recs = App.order.map(function (id) { return App.cols[id]; }).filter(Boolean), best = null, bd = Infinity, vert = axisY();
       recs.forEach(function (rc) {
-        var r = rc.el.getBoundingClientRect(), d = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+        var r = rc.el.getBoundingClientRect(), d = vert ? (y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0) : (x < r.left ? r.left - x : x > r.right ? x - r.right : 0);
         if (d < bd) { bd = d; best = rc; }
       });
       if (!best || bd > 60) return null;
       var rows = Array.prototype.filter.call(best.list.children, function (n) { return n !== s.li && n.classList && n.classList.contains("pj-item"); });
+      if (best.el.classList.contains("is-collapsed"))                         // a folded card takes the row at the end of its open list
+        return { rec: best, rows: rows, slot: rows.length, ids: rows.map(function (n) { return n.getAttribute("data-id"); }), folded: true };
       var slot = rows.length;
       for (var j = 0; j < rows.length; j++) { var rr = rows[j].getBoundingClientRect(); if (y < rr.top + rr.height / 2) { slot = j; break; } }
       return { rec: best, rows: rows, slot: slot, ids: rows.map(function (n) { return n.getAttribute("data-id"); }) };
@@ -2189,25 +2813,37 @@
         var tg = Drag.target(s.x, s.y);
         s.tg = tg;
         if (!tg) { if (s.line.parentNode) s.line.remove(); return; }
-        var body = tg.rec.body, br = body.getBoundingClientRect(), y;
+        if (tg.folded) {                                                      // along the bottom of the folded card's header
+          var card = tg.rec.el, cr = card.getBoundingClientRect(), hr = tg.rec.head.getBoundingClientRect();
+          if (s.line.parentNode !== card) card.appendChild(s.line);
+          s.line.style.left = "21px"; s.line.style.width = Math.max(40, Math.round(cr.width - 21 - 16 - 2)) + "px";
+          s.line.style.top = Math.round(hr.bottom - cr.top - 1) + "px";
+          return;
+        }
+        var body = tg.rec.body, br = body.getBoundingClientRect(), lr = tg.rec.list.getBoundingClientRect(), y;
         if (tg.slot < tg.rows.length) y = tg.rows[tg.slot].getBoundingClientRect().top - br.top - 1;
         else if (tg.rows.length) y = tg.rows[tg.rows.length - 1].getBoundingClientRect().bottom - br.top + 1;
-        else y = tg.rec.list.getBoundingClientRect().top - br.top + 2;
+        else y = lr.top - br.top + 2;
         if (s.line.parentNode !== body) body.appendChild(s.line);
+        s.line.style.left = Math.round(lr.left - br.left - body.clientLeft + 2) + "px";   // the list's own width (capped in Stacked)
+        s.line.style.width = Math.max(40, Math.round(lr.width - 2)) + "px";
         s.line.style.top = Math.round(y) + "px";
       } else {
-        // the lifted column's centre stays between the first and the last slot
-        var cx0 = s.cols[s.from].cx, dx = clamp((s.x - s.x0) + (s.board.scrollLeft - s.scroll0), s.cols[0].cx - cx0, s.cols[s.cols.length - 1].cx - cx0);
-        s.rec.el.style.transform = "translate3d(" + Math.round(dx) + "px,-4px,0)";
-        var c = cx0 + dx, to = s.from, best = Infinity;
-        s.cols.forEach(function (o, i) { var d = Math.abs(o.cx - c); if (d < best) { best = d; to = i; } });   // the nearest slot
+        // the lifted card stays between the first and the last slot, follows the pointer (and the page's scroll) along the axis,
+        // and the slot nearest its centre is where it will land; the cards it passes slide aside by its size plus the gap
+        var n = s.cards.length, me = s.cards[s.from], sc = s.y_ ? win.scrollY : s.board.scrollLeft;
+        var raw = (s.y_ ? s.y - s.y0 : s.x - s.x0) + (sc - s.scroll0);
+        var d = clamp(raw, Drag.slotPos(s, 0) - me.pos, Drag.slotPos(s, n - 1) - me.pos);
+        s.rec.el.style.transform = s.y_ ? "translate3d(0," + Math.round(d) + "px,0)" : "translate3d(" + Math.round(d) + "px,-4px,0)";
+        var c = me.pos + d + me.size / 2, to = s.from, best = Infinity;
+        for (var k = 0; k < n; k++) { var dk = Math.abs(Drag.slotPos(s, k) + me.size / 2 - c); if (dk < best) { best = dk; to = k; } }   // the nearest slot
         s.to = to;
-        s.cols.forEach(function (o, i) {
+        s.cards.forEach(function (o, i) {
           if (i === s.from) return;
           var sh = 0;
-          if (s.from < to && i > s.from && i <= to) sh = -s.W;
-          else if (s.from > to && i >= to && i < s.from) sh = s.W;
-          o.rec.el.style.transform = sh ? "translate3d(" + sh + "px,0,0)" : "";
+          if (s.from < to && i > s.from && i <= to) sh = -s.H;
+          else if (s.from > to && i >= to && i < s.from) sh = s.H;
+          o.rec.el.style.transform = sh ? (s.y_ ? "translate3d(0," + sh + "px,0)" : "translate3d(" + sh + "px,0,0)") : "";
         });
       }
     },
@@ -2219,9 +2855,9 @@
         if (s.line) s.line.remove();
         s.li.classList.remove("is-drag-src");
       } else {
-        (s.cols || []).forEach(function (c) { var el = c.rec.el; el.style.transition = "none"; el.style.transform = ""; el.classList.remove("is-col-shift", "is-col-drag"); });
+        (s.cards || []).forEach(function (c) { var el = c.rec.el; el.style.transition = "none"; el.style.transform = ""; el.classList.remove("is-col-shift", "is-col-drag"); });
         void $("board").offsetWidth;
-        (s.cols || []).forEach(function (c) { c.rec.el.style.transition = ""; });
+        (s.cards || []).forEach(function (c) { c.rec.el.style.transition = ""; });
       }
     },
     up: function (e) {
@@ -2239,15 +2875,17 @@
       if (s.kind === "col" && s.to !== s.from) { ids = App.order.slice(); ids.splice(s.from, 1); ids.splice(s.to, 0, s.rec.pid); }
       Drag.teardown(s);
       Drag.s = null;
-      App.refocus = s.kind === "item" ? [s.t.id] : ["name:" + s.rec.pid];
+      var nb = s.kind === "item" && s.li && s.li.isConnected ? neighbours(s.li) : [];      // read while the dragged row is still where it was
+      if (plan) ensureExpanded(plan.pid);                                        // a card folded under the pointer opens for what lands in it
+      App.refocus = s.kind === "item" ? [s.t.id].concat(nb) : ["name:" + s.rec.pid];
       hold("press", false);                                                   // the drop is the gesture's end: show it now (the glide measures it)
       hold("drag", false);
       if (plan) moveTask(s.t, plan.pid, plan.idx, plan.slot);
       if (ids) reorder(ids, s.rec.pid, s.to);
-      if (fromRect && !reduceMotion) {                                          // glide the dropped column into its slot
-        var el = s.rec.el, to = el.getBoundingClientRect(), dx = fromRect.left - to.left;
-        if (Math.abs(dx) > 1) {
-          el.style.transition = "none"; el.style.transform = "translate3d(" + dx + "px,-4px,0)";
+      if (fromRect && !reduceMotion) {                                          // glide the dropped card into its slot
+        var el = s.rec.el, to = el.getBoundingClientRect(), dx = fromRect.left - to.left, dy = fromRect.top - to.top;
+        if (Math.abs(s.y_ ? dy : dx) > 1) {
+          el.style.transition = "none"; el.style.transform = s.y_ ? "translate3d(0," + dy + "px,0)" : "translate3d(" + dx + "px,-4px,0)";
           void el.offsetWidth;
           el.style.transition = "transform .22s cubic-bezier(.2,.7,.3,1)"; el.style.transform = "";
           setTimeout(function () { el.style.transition = ""; }, 260);
@@ -2291,10 +2929,28 @@
     });
     search.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (search.value) { search.value = ""; setFilter({ q: "" }); } else search.blur(); }
-      else if (e.key === "Enter") { e.preventDefault(); var first = doc.querySelector(".pj-item"); if (first) first.focus(); }
+      else if (e.key === "Enter") { e.preventDefault(); clearTimeout(st); if (search.value !== App.f.q) setFilter({ q: search.value }); var first = Array.prototype.filter.call(doc.querySelectorAll(".pj-item"), function (r) { return r.offsetParent !== null; })[0]; if (first) first.focus(); }
     });
     $("hide-done").addEventListener("change", function () { setFilter({ hideDone: $("hide-done").checked }); });
     $("archived-btn").addEventListener("click", function () { setFilter({ archived: !App.f.archived }); });
+    doc.querySelectorAll("#layout-toggle button").forEach(function (lb) { lb.addEventListener("click", function () { setLayout(lb.getAttribute("data-layout")); }); });
+    // the tabs: automatic activation, ← / → (wrapping) / Home / End move and select
+    var tabs = Array.prototype.slice.call(doc.querySelectorAll("#view-tabs [role=tab]"));
+    tabs.forEach(function (tb) { tb.addEventListener("click", function () { setView(tb.getAttribute("data-view")); }); });
+    $("view-tabs").addEventListener("keydown", function (e) {
+      if (e.altKey || e.metaKey || e.ctrlKey || !/^(ArrowLeft|ArrowRight|Home|End)$/.test(e.key)) return;
+      var i = Math.max(0, tabs.indexOf(doc.activeElement)), j = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+      e.preventDefault();
+      setView(tabs[j].getAttribute("data-view"));
+      tabs[j].focus();
+    });
+    // the address follows the tab (#mine = My tasks, none = Board); other fragments (the skip link's) leave the view alone
+    win.addEventListener("hashchange", function () {
+      var v = location.hash === "#mine" ? "mine" : location.hash === "" ? "board" : null;
+      if (!v || v === App.view) return;
+      Pop.close(true); App.view = v;
+      if (App.board) render();
+    });
     // a press holds re-renders back until its click has landed: a board that arrives mid-press (a poll, an edit's answer,
     // the update a closing popover lets through) would otherwise rebuild the row under the pointer and the click would
     // fall on a detached node. Registered before the popover's own handler so the hold is already on when that one closes.
@@ -2320,7 +2976,7 @@
       clearTimeout(rt);
       rt = setTimeout(function () {
         if (Pop.el) Pop.place();
-        if (!App.board) return;
+        if (!App.board || mineView()) return;
         renderHorizon(buildModel());
         App.order.forEach(function (id) { drawRail(App.cols[id]); });
       }, 120);
@@ -2340,6 +2996,8 @@
       else if (e.key === "p" || e.key === "P") { e.preventDefault(); Dialog.open(null); }
       else if (e.key === "n" || e.key === "N") { e.preventDefault(); newItemHere(); }
       else if (e.key === "?") { e.preventDefault(); shortcuts(); }
+      else if (e.key === "b" || e.key === "B") { e.preventDefault(); gotoView("board", true); }
+      else if (e.key === "t" || e.key === "T") { e.preventDefault(); gotoView("mine", true); }
     });
     // Tab inside a centred popover or sheet stays inside it
     doc.addEventListener("keydown", function (e) {
@@ -2359,19 +3017,25 @@
   function loadPrefs() {
     try { var f = JSON.parse(lsGet("filters") || "{}"); App.f.hideDone = !!f.hideDone; App.f.archived = !!f.archived; } catch (e) {}
     try { App.doneOpen = JSON.parse(lsGet("done-open") || "{}") || {}; } catch (e) { App.doneOpen = {}; }
+    try { var c = JSON.parse(lsGet("collapsed") || "{}"); App.collapsed = c && typeof c === "object" && !Array.isArray(c) ? c : {}; } catch (e) { App.collapsed = {}; }
+    App.layout = lsGet("layout") === "columns" ? "columns" : "stack";
+    App.agendaDone = lsGet("agenda-done") === "1";
+    App.view = location.hash === "#mine" ? "mine" : "board";
   }
   function start(board) {
+    if (tooOld(board)) { goStale(); return; }
     App.board = board;
     App.offline = false;
     render();
     win.__pjReady = true;
   }
-  function offline() {
+  function offline(kind) {
     App.offline = true;
-    ["new-project", "export-btn", "people-btn"].forEach(function (id) { var b = $(id); b.disabled = true; b.title = "The board needs its server: uv run harness projects"; });
+    ["new-project", "export-btn", "people-btn"].forEach(function (id) { var b = $(id); b.disabled = true; b.title = kind === "stale" ? "The server is older than this page: restart it (uv run harness projects)" : "The board needs its server: uv run harness projects"; });
     $("toolbar").hidden = true; $("horizon").hidden = true; $("board").hidden = true;
+    $("panel-board").hidden = false; $("agenda").hidden = true;                                   // the no-server card is the board's
     $("summary").textContent = "";
-    showState("offline");
+    showState(kind || "offline");
     win.__pjReady = true;
   }
   function boot() {
@@ -2396,7 +3060,9 @@
       }).then(start, function () { linkApps(null); offline(); });
     }
   }
-  // hooks for the tests and the screenshot scripts; instantOf answers a Date here (inside, instants are ms numbers)
-  win.LearnerProjects = { App: App, render: function () { render(); }, parseSmart: parseSmart, instantOf: function (dl) { return new Date(instantOf(dl)); }, countdown: countdown };
+  // hooks for the tests and the screenshot scripts; instantOf answers a Date here (inside, instants are ms numbers); agenda() is the
+  // My tasks model for the current filters (search, Archived): [{key, title, rows: [{kind: "task" | "event", id}]}]
+  win.LearnerProjects = { App: App, render: function () { render(); }, parseSmart: parseSmart, instantOf: function (ev) { return new Date(instantOf(ev)); }, countdown: countdown, nextEvent: nextEvent,
+    agenda: function () { return agendaModel().groups.map(function (g) { return { key: g.key, title: g.title, rows: g.rows.map(function (r) { return { kind: r.kind, id: r.id }; }) }; }); } };
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", boot); else boot();
 })();

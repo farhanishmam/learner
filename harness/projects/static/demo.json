@@ -1,6 +1,6 @@
 {
   "anchor": "2026-11-16",
-  "version": 1,
+  "version": 2,
   "rev": 1,
   "me": "",
   "people": ["Rahim", "Dr. Lee", "Mitra", "Nadia"],
@@ -14,10 +14,13 @@
         {"label": "GitHub", "url": "https://github.com/example/sparse-video-attention"},
         {"label": "W&B", "url": "https://wandb.ai/example/sparse-video"}
       ],
-      "deadline": {"label": "Paper submission", "date": "2026-11-21", "time": "23:59", "tz": "AoE"},
-      "stages": [
-        {"id": "s-1a000001", "label": "Abstract", "date": "2026-11-14"},
-        {"id": "s-1a000002", "label": "Supplementary", "date": "2026-11-28"}
+      "team": ["Rahim", "Dr. Lee", "Mitra"],
+      "events": [
+        {"id": "s-1a000001", "kind": "deadline", "label": "Abstract", "date": "2026-11-14", "time": "23:59", "tz": "AoE"},
+        {"id": "s-0c1a2b3d", "kind": "deadline", "label": "Paper submission", "date": "2026-11-21", "time": "23:59", "tz": "AoE"},
+        {"id": "s-1a000002", "kind": "deadline", "label": "Supplementary", "date": "2026-11-28", "time": "23:59", "tz": "AoE"},
+        {"id": "s-1a000003", "kind": "wait", "label": "Reviews", "date": "2027-01-22", "time": "", "tz": "AoE"},
+        {"id": "s-1a000004", "kind": "wait", "label": "Decision", "date": "2027-02-26", "time": "", "tz": "AoE"}
       ],
       "start": "2026-09-01",
       "archived": false,
@@ -47,10 +50,12 @@
         {"label": "GitHub", "url": "https://github.com/example/calibrated-rag"},
         {"label": "Notion", "url": "https://www.notion.so/example/calibrated-rag-notes"}
       ],
-      "deadline": {"label": "ARR submission", "date": "2026-12-29", "time": "12:00", "tz": "UTC"},
-      "stages": [
-        {"id": "s-2b000001", "label": "Draft to advisor", "date": "2026-12-07"},
-        {"id": "s-2b000002", "label": "Internal review", "date": "2026-12-15"}
+      "team": ["Nadia", "Mitra", "Dr. Lee"],
+      "events": [
+        {"id": "s-2b000001", "kind": "deadline", "label": "Draft to advisor", "date": "2026-12-07", "time": "", "tz": "local"},
+        {"id": "s-2b000002", "kind": "deadline", "label": "Internal review", "date": "2026-12-15", "time": "", "tz": "local"},
+        {"id": "s-0c1a2b3e", "kind": "deadline", "label": "ARR submission", "date": "2026-12-29", "time": "12:00", "tz": "UTC"},
+        {"id": "s-2b000003", "kind": "wait", "label": "Reviews", "date": "2027-02-16", "time": "", "tz": "AoE"}
       ],
       "start": "2026-10-19",
       "archived": false,
@@ -74,8 +79,8 @@
       "links": [
         {"label": "Overleaf", "url": "https://www.overleaf.com/project/000000000000000000thes"}
       ],
-      "deadline": null,
-      "stages": [],
+      "team": ["Dr. Lee"],
+      "events": [],
       "start": "2026-10-01",
       "archived": false,
       "created": 1790812800.0,
@@ -95,9 +100,12 @@
         {"label": "GitHub", "url": "https://github.com/example/bengali-tokenizers"},
         {"label": "arXiv", "url": "https://arxiv.org/abs/0000.00000"}
       ],
-      "deadline": {"label": "Paper submission", "date": "2026-05-19", "time": "23:59", "tz": "AoE"},
-      "stages": [
-        {"id": "s-4d000001", "label": "Camera-ready", "date": "2026-09-20"}
+      "team": ["Rahim", "Mitra"],
+      "events": [
+        {"id": "s-0c1a2b40", "kind": "deadline", "label": "Paper submission", "date": "2026-05-19", "time": "23:59", "tz": "AoE"},
+        {"id": "s-4d000002", "kind": "wait", "label": "Reviews", "date": "2026-07-08", "time": "", "tz": "AoE"},
+        {"id": "s-4d000003", "kind": "wait", "label": "Decision", "date": "2026-08-20", "time": "", "tz": "AoE"},
+        {"id": "s-4d000001", "kind": "deadline", "label": "Camera-ready", "date": "2026-09-20", "time": "23:59", "tz": "AoE"}
       ],
       "start": "2026-02-09",
       "archived": true,

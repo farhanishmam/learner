@@ -11,14 +11,19 @@ backups/board-YYYY-MM-DD.json (the newest 30 are kept). `rev` counts mutations s
 tasks and projects go to a trash (capped at 50) that `restore` brings back from.
 
 Validation raises ValueError with a sentence the UI can show (the API's 400); NotFound and Conflict become 404 and 409. Ids
-(`p-` project, `t-` task, `s-` stage, `x-` trash, then 8 hex) are matched by strict regexes before any lookup. Every public
+(`p-` project, `t-` task, `s-` event, `x-` trash, then 8 hex) are matched by strict regexes before any lookup. Every public
 method returns the *public* board (no trash, plus `trash_count`); the ones that create or delete return `(board, id)`.
+
+Version 2 (events and a team per project) replaced version 1 (one deadline + stages). A version-1 file, and version-1
+projects inside the trash, are migrated on read, deterministically (DESIGN.md §2 "Version 1"); the first save writes version 2
+after copying the old file once to backups/board-v1.json (not a daily backup: never rotated).
 """
 from __future__ import annotations
 
 import copy
 import contextlib
 import functools
+import hashlib
 import json
 import os
 import re
@@ -38,13 +43,17 @@ try:                                                   # no flock on Windows: th
 except ImportError:                                    # pragma: no cover
     fcntl = None
 
-VERSION = 1
-MAX_PROJECTS, MAX_TASKS, MAX_PEOPLE, MAX_LINKS, MAX_STAGES = 100, 500, 50, 12, 12
+VERSION = 2
+MAX_PROJECTS, MAX_TASKS, MAX_PEOPLE, MAX_LINKS, MAX_EVENTS, MAX_TEAM = 100, 500, 50, 12, 16, 20
 MAX_TRASH, KEEP_BACKUPS = 50, 30
-NAME_MAX, VENUE_MAX, LABEL_MAX, LINK_LABEL_MAX, STAGE_MAX = 120, 60, 60, 40, 60
+NAME_MAX, VENUE_MAX, LABEL_MAX, LINK_LABEL_MAX, EVENT_MAX = 120, 60, 60, 40, 60
+EVENT_KINDS = ("deadline", "wait")
+LEGACY_FIELDS = ("deadline", "stages")                  # the version-1 fields: a client still sending them is a stale page
+LEGACY_MESSAGE = "This page is older than the server: reload it."
+V1_BACKUP = "board-v1.json"
 TEXT_MAX, NOTE_MAX, PERSON_MAX, URL_MAX = 500, 2000, 40, 2000
 
-PREFIX = {"project": "p", "task": "t", "stage": "s", "trash": "x"}
+PREFIX = {"project": "p", "task": "t", "stage": "s", "event": "s", "trash": "x"}      # "stage" = the old name of "event"
 ID_RE = {k: re.compile(rf"{p}-[0-9a-f]{{8}}") for k, p in PREFIX.items()}
 DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")                                      # ASCII digits only: \d would take Arabic-Indic ones
 TIME_RE = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
@@ -78,6 +87,11 @@ def valid_id(kind: str, value) -> bool:
     return isinstance(value, str) and bool(ID_RE[kind].fullmatch(value))
 
 
+def is_blank(text: str) -> bool:
+    """Nothing a reader can see: empty, whitespace, or only format characters (zero-width space, joiners, BOM...)."""
+    return not any(not c.isspace() and unicodedata.category(c) != "Cf" for c in text)
+
+
 def clean_text(value, what: str, *, maximum: int, required: bool = False, multiline: bool = False) -> str:
     """A trimmed string of at most `maximum` characters; one line unless `multiline`. None counts as empty."""
     if value is None:
@@ -87,7 +101,7 @@ def clean_text(value, what: str, *, maximum: int, required: bool = False, multil
     if (NOTE_BAD if multiline else LINE_BAD).search(value):
         raise ValueError(f"{what} must be one line of plain text" if not multiline else f"{what} has characters that cannot be stored")
     t = value.replace("\r\n", "\n").replace("\r", "\n").strip() if multiline else value.strip()
-    if required and not any(not c.isspace() and unicodedata.category(c) != "Cf" for c in t):      # zero-width characters look empty
+    if required and is_blank(t):
         raise ValueError(f"{what} cannot be empty")
     if len(t) > maximum:
         raise ValueError(f"{what} is longer than {maximum} characters")
@@ -207,37 +221,37 @@ def clean_links(value) -> list[dict]:
     return out
 
 
-def clean_deadline(value) -> dict | None:
-    if value is None:
-        return None
-    if not isinstance(value, dict):
-        raise ValueError("the deadline must be an object (or null for none)")
-    return {"label": clean_text(value.get("label"), "the deadline label", maximum=LABEL_MAX),
-            "date": clean_date(value.get("date"), "the deadline date"),
-            "time": clean_time(value.get("time")),
-            "tz": clean_tz(value.get("tz"))}
-
-
-def clean_stages(value, taken: set[str]) -> list[dict]:
-    """Stages sorted by date (stable); a stage without a valid, unused id gets one from the server."""
+def clean_events(value, taken: set[str]) -> list[dict]:
+    """A project's dated events, sorted by (date, time) with an all-day one after the timed ones of its day (stable for ties).
+    `kind` defaults to "deadline" and nothing but "deadline" / "wait" is accepted; the label is required; an event without a
+    valid, unused id gets one from the server (`taken` = every id that is not this project's own)."""
     if value is None:
         return []
     if not isinstance(value, list):
-        raise ValueError("stages must be a list")
-    if len(value) > MAX_STAGES:
-        raise ValueError(f"a project can have at most {MAX_STAGES} stages")
+        raise ValueError("dates must be a list")
+    if len(value) > MAX_EVENTS:
+        raise ValueError(f"a project can have at most {MAX_EVENTS} dates")
     out, seen = [], set()
     for item in value:
         if not isinstance(item, dict):
-            raise ValueError("each stage needs a label and a date")
-        sid = item.get("id")
-        if not valid_id("stage", sid) or sid in seen or sid in taken:
-            sid = new_id("stage", taken | seen)
-        seen.add(sid)
-        out.append({"id": sid, "label": clean_text(item.get("label"), "a stage label", maximum=STAGE_MAX, required=True),
-                    "date": clean_date(item.get("date"), "a stage date")})
-    out.sort(key=lambda s: s["date"])
+            raise ValueError("each date needs a label and a date")
+        eid = item.get("id")
+        if not valid_id("event", eid) or eid in seen or eid in taken:
+            eid = new_id("event", taken | seen)
+        seen.add(eid)
+        kind = item.get("kind")
+        if kind is None:
+            kind = "deadline"
+        if kind not in EVENT_KINDS:
+            raise ValueError('a date is either a "deadline" or a "wait"')
+        out.append({"id": eid, "kind": kind, "label": clean_text(item.get("label"), "a date's label", maximum=EVENT_MAX, required=True),
+                    "date": clean_date(item.get("date"), "a date"), "time": clean_time(item.get("time")), "tz": clean_tz(item.get("tz"))})
+    out.sort(key=_event_key)
     return out
+
+
+def _event_key(e: dict) -> tuple[str, str]:
+    return (e["date"], e.get("time") or "24:00")
 
 
 def new_id(kind: str, taken) -> str:
@@ -335,15 +349,24 @@ class Store:
         if not self._shape_ok(data):
             return self._corrupt(f"{self.file.name} does not look like a board", data)
         board = {**self.empty(), **data}
-        board["people"] = [n for n in board["people"] if isinstance(n, str)] if isinstance(board["people"], list) else []
+        board["people"] = [n for n in board["people"] if isinstance(n, str) and not is_blank(n)] if isinstance(board["people"], list) else []
         board["trash"] = ([x for x in board["trash"] if isinstance(x, dict) and valid_id("trash", x.get("id"))
-                           and isinstance(x.get("item"), dict) and x.get("kind") in ("task", "project")]
+                           and isinstance(x.get("item"), dict) and x.get("kind") in ("task", "project")
+                           and not (x["kind"] == "project" and self._unlisted(x["item"]))]
                           if isinstance(board["trash"], list) else [])
         if not isinstance(board["me"], str):
             board["me"] = ""
         if not isinstance(board["rev"], int) or isinstance(board["rev"], bool):
             board["rev"] = 0
+        self._migrate(board)
         return board
+
+    @staticmethod
+    def _unlisted(item: dict) -> bool:
+        """A trashed project whose `tasks` or `events` is not a list (only a hand-edit makes one): it could not be restored, so it
+        is dropped like any other junk trash entry rather than failing every read. (A `stages` that is not a list is harmless:
+        the migration ignores it.)"""
+        return any(k in item and not isinstance(item[k], list) for k in ("tasks", "events"))
 
     @staticmethod
     def _shape_ok(data) -> bool:
@@ -358,22 +381,90 @@ class Store:
             return (isinstance(t, dict) and valid_id("task", t.get("id")) and text(t.get("text"))
                     and all(text(t.get(k, "")) for k in ("assignee", "note")) and (t.get("due") is None or day(t["due"])))
 
-        def stage(x):
+        def stage(x):                                                  # version 1
             return isinstance(x, dict) and valid_id("stage", x.get("id")) and text(x.get("label")) and day(x.get("date"))
+
+        def event(x):                                                  # version 2
+            return (isinstance(x, dict) and valid_id("event", x.get("id")) and text(x.get("label")) and day(x.get("date"))
+                    and x.get("kind", "deadline") in EVENT_KINDS and all(text(x.get(k, "")) for k in ("time", "tz")))
 
         def link(x):
             return isinstance(x, dict) and text(x.get("url")) and text(x.get("label", ""))
 
-        def deadline(d):
+        def deadline(d):                                               # version 1
             return d is None or (isinstance(d, dict) and day(d.get("date")) and all(text(d.get(k, "")) for k in ("label", "time", "tz")))
+
+        def dates(p):
+            """`events` when the project has them (a project that also carries the old fields keeps `events` and drops the
+            rest, so those are not looked at); else the version-1 deadline and stages."""
+            if p.get("events") is not None:                           # `events: null` counts as absent
+                return isinstance(p["events"], list) and all(event(x) for x in p["events"])
+            return (isinstance(p.get("stages", []), list) and all(stage(x) for x in p.get("stages", []))
+                    and deadline(p.get("deadline")))
 
         def project(p):
             return (isinstance(p, dict) and valid_id("project", p.get("id")) and text(p.get("name")) and text(p.get("venue", ""))
                     and isinstance(p.get("tasks"), list) and all(task(t) for t in p["tasks"])
-                    and isinstance(p.get("stages", []), list) and all(stage(x) for x in p.get("stages", []))
+                    and (p.get("team") is None or (isinstance(p["team"], list) and all(text(n) for n in p["team"])))
                     and isinstance(p.get("links", []), list) and all(link(x) for x in p.get("links", []))
-                    and deadline(p.get("deadline")) and (p.get("start") is None or day(p["start"])))
+                    and dates(p) and (p.get("start") is None or day(p["start"])))
         return isinstance(data, dict) and isinstance(data.get("projects"), list) and all(project(p) for p in data["projects"])
+
+    # ---- version 1 -> 2, on read
+    def _migrate(self, board: dict) -> None:
+        """Turn every version-1 project (a `deadline` and `stages`) on the board, and inside the trash, into the version-2 shape,
+        in memory and deterministically: the same file always gives the same ids, so a tab polling the board sees no churn before
+        the first save writes version 2. The board then reads as version 2 whatever the file says."""
+        taken = self._taken(board)
+        for p in board["projects"]:
+            self._migrate_project(p, taken)
+        for x in board["trash"]:
+            if x["kind"] == "project":
+                self._migrate_project(x["item"], taken)
+        board["version"] = VERSION
+
+    @staticmethod
+    def _migrate_project(p: dict, taken: set) -> None:
+        """One project, in place. `taken` = every id on the board and in the trash (grown as ids are handed out)."""
+        old_deadline, old_stages = p.pop("deadline", None), p.pop("stages", None)
+        if not isinstance(p.get("team"), list):
+            p["team"] = []
+        p["team"] = [n for n in p["team"] if isinstance(n, str) and not is_blank(n)]
+        if isinstance(p.get("events"), list):                          # already version 2 (or both shapes: events win)
+            return
+        deadline = old_deadline if isinstance(old_deadline, dict) and isinstance(old_deadline.get("date"), str) else None
+        zone = (deadline.get("tz") if deadline else None) or "AoE"
+        events = []
+        if deadline:
+            pid = p.get("id")
+            eid = Store._free_id(pid, "deadline", taken)
+            events.append({"id": eid, "kind": "deadline", "label": deadline.get("label") or "Deadline", "date": deadline["date"],
+                           "time": deadline.get("time") or "", "tz": zone})
+        for i, st in enumerate(old_stages if isinstance(old_stages, list) else []):
+            if isinstance(st, dict) and isinstance(st.get("date"), str):
+                sid = st.get("id") if valid_id("event", st.get("id")) else Store._free_id(p.get("id"), f"stage/{i}", taken)
+                events.append({"id": sid, "kind": "deadline", "label": st.get("label") or "Date", "date": st["date"],
+                               "time": "", "tz": zone})
+        events.sort(key=_event_key)
+        p["events"] = events
+
+    @staticmethod
+    def _free_id(pid, what: str, taken: set) -> str:
+        """The id a migrated version-1 `deadline` gets (what = "deadline"): `s-` + the project id's 8 hex digits when that is free,
+        else the first free `s-` + 8-hex window of sha256(project id + "/deadline"), then of the hash of that hash, and so on.
+        (A stage with no usable id, which only a hand-edited trash entry can have, is numbered the same way: what = "stage/<i>".)"""
+        def candidates():
+            if what == "deadline" and valid_id("project", pid):
+                yield "s-" + pid[2:]
+            digest = hashlib.sha256(f"{pid}/{what}".encode("utf-8", "replace")).hexdigest()
+            while True:
+                for i in range(0, 64, 8):
+                    yield "s-" + digest[i:i + 8]
+                digest = hashlib.sha256(digest.encode()).hexdigest()
+        for cand in candidates():
+            if cand not in taken:
+                taken.add(cand)
+                return cand
 
     def _corrupt(self, why: str, data=None) -> dict:
         """Never overwrite what could not be read: move it aside and start from an empty board. The new board's rev starts
@@ -411,9 +502,34 @@ class Store:
         except OSError as e:
             self._warn(f"could not write the daily backup: {e}")
 
+    def _backup_v1(self) -> None:
+        """The first save over a version-1 file (or one with no version): keep that file once as backups/board-v1.json, so the
+        old shape can always be recovered. Not a daily backup (BACKUP_RE does not match it): never rotated, never overwritten.
+        Unlike the daily copy this must not fail quietly: an error here stops the save, and the old file stays as it is."""
+        try:
+            on_disk = json.loads(self.file.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return
+        except (ValueError, RecursionError):                      # not a board the app could have read: _read moved it aside
+            return
+        if not isinstance(on_disk, dict):
+            return
+        version = on_disk.get("version")
+        if not (version is None or (version == 1 and not isinstance(version, bool))):
+            return
+        dest = self.backups / V1_BACKUP
+        if dest.exists():
+            return
+        self.backups.mkdir(parents=True, exist_ok=True)
+        part = dest.with_name(dest.name + ".tmp")                 # copy, then rename: a crash never leaves a short "backup"
+        shutil.copy2(self.file, part)
+        os.replace(part, dest)
+        self._warn(f"{self.file.name} is a version-1 board; copied it to backups/{V1_BACKUP} before saving version {VERSION}")
+
     def _write(self, board: dict) -> None:
         board["version"] = VERSION
         board["rev"] = int(board.get("rev", 0)) + 1
+        self._backup_v1()
         self._backup()
         tmp = self.file.with_name(f"{self.file.name}.tmp-{os.getpid()}-{threading.get_ident()}")
         try:
@@ -475,18 +591,27 @@ class Store:
         raise NotFound("no such item")
 
     @staticmethod
-    def _taken(board: dict) -> set[str]:
+    def _ids(items) -> list[str]:
+        """The string ids of the dicts in `items`; anything else (not a list, a junk entry, an id that is not text) is skipped, so a
+        hand-edited field of the wrong shape can never make a read fail."""
+        return [x["id"] for x in items if isinstance(x, dict) and isinstance(x.get("id"), str)] if isinstance(items, list) else []
+
+    @classmethod
+    def _inner_ids(cls, p: dict) -> list[str]:
+        """The ids of a project's tasks, events and (version-1) stages."""
+        return [i for k in ("tasks", "events", "stages") for i in cls._ids(p.get(k))]
+
+    @classmethod
+    def _taken(cls, board: dict) -> set[str]:
         ids = set()
         for p in board["projects"]:
             ids.add(p["id"])
-            ids.update(s.get("id") for s in p.get("stages") or [])
-            ids.update(t["id"] for t in p["tasks"])
+            ids.update(cls._inner_ids(p))
         for x in board.get("trash") or []:
-            ids.add(x.get("id"))
-            item = x.get("item") or {}
-            ids.add(item.get("id"))
-            ids.update(t.get("id") for t in item.get("tasks") or [] if isinstance(t, dict))
-            ids.update(s.get("id") for s in item.get("stages") or [] if isinstance(s, dict))
+            item = x.get("item")
+            ids.update(i for i in (x.get("id"), item.get("id") if isinstance(item, dict) else None) if isinstance(i, str))
+            if isinstance(item, dict):
+                ids.update(cls._inner_ids(item))
         return ids
 
     def _mutate(self, fn):
@@ -502,7 +627,7 @@ class Store:
     def _who(board: dict, value) -> str:
         """"" (nobody) | "me" | a canonical name; a new name joins board.people."""
         name = clean_text(value, "a name", maximum=PERSON_MAX)
-        if not name:
+        if is_blank(name):                                    # a zero-width name is nobody, not a person nobody can remove
             return ""
         if name.lower() == "me":
             return "me"
@@ -514,20 +639,46 @@ class Store:
         board["people"].append(name)
         return name
 
+    def _team(self, board: dict, value) -> list[str]:
+        """A project's collaborators: names as written but trimmed, blanks dropped, "me" dropped (you are on every project), a
+        name matching someone in board.people (ignoring case) stored in their spelling, a new name joins board.people, repeats
+        dropped (the first spelling kept), at most MAX_TEAM."""
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise ValueError("team must be a list of names")
+        out, seen = [], set()
+        for n in value:
+            name = clean_text(n, "a collaborator's name", maximum=PERSON_MAX)
+            if is_blank(name) or name.lower() == "me" or name.lower() in seen:
+                continue
+            seen.add(name.lower())
+            out.append(self._who(board, name))
+            if len(out) > MAX_TEAM:
+                raise ValueError(f"a project can have at most {MAX_TEAM} collaborators")
+        return out
+
+    @staticmethod
+    def _refuse_legacy(data: dict) -> None:
+        """A tab still running the version-1 page sends `deadline` / `stages`: refuse, never drop its date edits silently."""
+        if any(k in data for k in LEGACY_FIELDS):
+            raise ValueError(LEGACY_MESSAGE)
+
     # ---- projects
     def create_project(self, data: dict) -> tuple[dict, str]:
         def fn(board):
+            self._refuse_legacy(data)
             if len(board["projects"]) >= MAX_PROJECTS:
                 raise ValueError(f"the board holds at most {MAX_PROJECTS} projects")
             taken = self._taken(board)
             now = self.now()
             p = {"id": new_id("project", taken), "name": clean_text(data.get("name"), "the project name", maximum=NAME_MAX, required=True),
                  "venue": clean_text(data.get("venue"), "the venue", maximum=VENUE_MAX),
-                 "links": clean_links(data.get("links")), "deadline": clean_deadline(data.get("deadline")),
-                 "stages": [], "start": clean_date(data["start"], "the start date") if data.get("start") else self.today(),
+                 "links": clean_links(data.get("links")), "team": self._team(board, data.get("team")), "events": [],
+                 "start": clean_date(data["start"], "the start date") if data.get("start") else self.today(),
                  "archived": False, "created": now, "updated": now, "tasks": []}
             taken.add(p["id"])
-            p["stages"] = clean_stages(data.get("stages"), taken)
+            p["events"] = clean_events(data.get("events"), taken)
             board["projects"].append(p)
             return p["id"]
         board, pid = self._mutate(fn)
@@ -535,6 +686,7 @@ class Store:
 
     def patch_project(self, pid: str, data: dict) -> dict:
         def fn(board):
+            self._refuse_legacy(data)
             p = self._project(board, pid)
             changed = False
             if "name" in data:
@@ -543,11 +695,11 @@ class Store:
                 p["venue"] = clean_text(data["venue"], "the venue", maximum=VENUE_MAX); changed = True
             if "links" in data:
                 p["links"] = clean_links(data["links"]); changed = True
-            if "deadline" in data:
-                p["deadline"] = clean_deadline(data["deadline"]); changed = True
-            if "stages" in data:
-                taken = self._taken(board) - {s.get("id") for s in p.get("stages") or []}
-                p["stages"] = clean_stages(data["stages"], taken); changed = True
+            if "team" in data:
+                p["team"] = self._team(board, data["team"]); changed = True
+            if "events" in data:
+                taken = self._taken(board) - {e.get("id") for e in p.get("events") or []}
+                p["events"] = clean_events(data["events"], taken); changed = True
             if "start" in data:
                 p["start"] = clean_date(data["start"], "the start date"); changed = True
             if "archived" in data:
@@ -667,7 +819,7 @@ class Store:
             if entry is None:
                 raise NotFound("nothing to restore")
             item, taken = entry["item"], self._taken({**board, "trash": []})
-            inner = [item.get("id")] + [x.get("id") for k in ("tasks", "stages") for x in item.get(k) or [] if isinstance(x, dict)]
+            inner = [item.get("id")] + self._inner_ids(item)
             if any(i in taken for i in inner):
                 raise Conflict("that is already back on the board")
             if entry["kind"] == "task":
@@ -703,7 +855,15 @@ class Store:
                     people.append(name)
                 if len(people) > MAX_PEOPLE:
                     raise ValueError(f"at most {MAX_PEOPLE} collaborators can be listed")
+                gone = {n.lower() for n in board["people"]} - {n.lower() for n in people}
                 board["people"] = people; changed = True
+                if gone:                                      # removing someone from the board removes them from every live team
+                    now = self.now()                          # (their items stay assigned to them; trashed projects keep theirs)
+                    spelling = {n.lower(): n for n in people}
+                    for p in board["projects"]:
+                        kept = [spelling.get(n.lower(), n) for n in p.get("team") or [] if n.lower() not in gone]
+                        if kept != p.get("team"):
+                            p["team"], p["updated"] = kept, now
             if not changed:
                 raise _Unchanged
         return self._run(fn)

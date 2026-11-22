@@ -6,9 +6,9 @@
 
   GET  /api/health                         {ok, app: "learner-projects", urls: {research, general, projects}, data}
   GET  /api/board                          {board}        the file minus the trash, plus trash_count
-  POST /api/projects            {name, venue?, links?, deadline?, stages?, start?}    -> 201 {board, id}
+  POST /api/projects            {name, venue?, links?, team?, events?, start?}        -> 201 {board, id}
   POST /api/projects/order      {ids}                      every project id, in the new order    -> {board}
-  POST /api/projects/<pid>      {name?, venue?, links?, deadline?, stages?, start?, archived?}    -> {board}   (a patch)
+  POST /api/projects/<pid>      {name?, venue?, links?, team?, events?, start?, archived?}    -> {board}   (a patch; team and events replaced whole)
   POST /api/projects/<pid>/delete                          -> {board, trash_id}
   POST /api/projects/<pid>/tasks {text, assignee?, due?, note?, index?}               -> 201 {board, id}
   POST /api/tasks/<tid>         {text?, done?, assignee?, due?, note?}                -> {board}   (a patch)
@@ -18,6 +18,10 @@
   POST /api/settings            {me?, people?}             -> {board}
   GET  /api/export?format=md|ics|json     an attachment: projects-YYYY-MM-DD.md|ics|json (harness/projects/exports.py)
 
+Every `board` in an answer also carries read-only `deadline` / `stages` on each project (the first "deadline" event, the other
+events as {id, label, date}): a tab opened before the server was upgraded keeps showing its dates instead of looking wiped.
+The current front end ignores them; nothing stores or exports them.
+A body naming the version-1 fields `deadline` / `stages` is a 400 ("This page is older than the server: reload it.").
 Status codes: 400 bad input, 403 a foreign Host / Origin, 404 unknown id or path, 409 a restore that cannot happen, 413 a body
 over 256 KB, 415 a POST that is not application/json. JSON only. The board lives in data/projects/board.json (store.py).
 
@@ -58,6 +62,21 @@ def is_loopback(host: str) -> bool:
         return ipaddress.ip_address((host or "").strip("[]")).is_loopback
     except ValueError:
         return False
+
+
+def legacy_view(board: dict) -> dict:
+    """The board as an API answer: the stored board plus, on every project, the version-1 fields `deadline` (the first event of
+    kind "deadline", or null) and `stages` (the other events as {id, label, date}), read-only. A tab that loaded the old front
+    end before the server was upgraded keeps showing its dates and can still open its dialogs; saving from it reaches the 400
+    "reload it" refusal. Never stored, never in an export, never read by the current front end."""
+    out = dict(board)
+    out["projects"] = []
+    for p in board.get("projects") or []:
+        events = p.get("events") or []
+        first = next((e for e in events if e.get("kind", "deadline") == "deadline"), None)
+        out["projects"].append({**p, "deadline": ({k: first.get(k) or "" for k in ("label", "date", "time", "tz")} if first else None),
+                                "stages": [{"id": e["id"], "label": e["label"], "date": e["date"]} for e in events if e is not first]})
+    return out
 
 
 def make_handler(store: Store, data: Path, cfg=None):
@@ -239,6 +258,8 @@ def make_handler(store: Store, data: Path, cfg=None):
             self.wfile.write(body)
 
         def _json(self, obj, status: int = 200):
+            if isinstance(obj, dict) and isinstance(obj.get("board"), dict):
+                obj = {**obj, "board": legacy_view(obj["board"])}
             payload = json.dumps(obj, ensure_ascii=False, default=str).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")

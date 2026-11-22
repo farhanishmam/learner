@@ -141,50 +141,83 @@ def test_bad_dates_rejected(store, bad):
     with pytest.raises(ValueError):
         store.create_task(pid, {"text": "x", "due": bad if bad not in (None, "") else "nope"})
     with pytest.raises(ValueError):
-        store.patch_project(pid, {"deadline": {"date": bad, "time": "10:00", "tz": "UTC"}})
+        store.patch_project(pid, {"events": [{"label": "x", "date": bad, "time": "10:00", "tz": "UTC"}]})
 
 
-def test_deadline_validation(store):
+def ev(label="Paper submission", date="2026-11-18", time="23:59", tz="AoE", kind="deadline", **kw) -> dict:
+    return {"kind": kind, "label": label, "date": date, "time": time, "tz": tz, **kw}
+
+
+def test_event_validation(store):
     pid = mk(store)
-    ok = store.patch_project(pid, {"deadline": {"label": "Paper submission", "date": "2026-11-18", "time": "23:59", "tz": "AoE"}})
-    assert proj(ok, pid)["deadline"] == {"label": "Paper submission", "date": "2026-11-18", "time": "23:59", "tz": "AoE"}
+    ok = store.patch_project(pid, {"events": [ev()]})
+    got = proj(ok, pid)["events"]
+    assert len(got) == 1 and re.fullmatch(r"s-[0-9a-f]{8}", got[0]["id"])
+    assert {k: v for k, v in got[0].items() if k != "id"} == ev()
     for bad in ({"date": "2026-11-18", "time": "24:00"}, {"date": "2026-11-18", "time": "9:00"}, {"date": "2026-11-18", "time": "23:60"},
                 {"date": "2026-11-18", "time": "noon"}, {"date": "2026-11-18", "time": 5},
                 {"date": "2026-11-18", "time": "10:00", "tz": "../etc/passwd"}, {"date": "2026-11-18", "time": "10:00", "tz": "/etc/localtime"},
                 {"date": "2026-11-18", "time": "10:00", "tz": "Europe/Nowhere"}, {"date": "2026-11-18", "time": "10:00", "tz": "Europe"},
                 {"date": "2026-11-18", "time": "10:00", "tz": "UTC+3"}, {"date": "2026-11-18", "tz": "Europe/../Paris"},
                 {"date": "2026-11-18", "tz": "a" * 41}, {"date": "2026-11-18", "tz": 3}, {"date": "2026-11-18", "label": "x" * 61},
-                {"time": "10:00"}, "2026-11-18", []):
+                {"date": "2026-11-18", "label": ""}, {"date": "2026-11-18", "label": "   "}, {"date": "2026-11-18", "label": "a\nb"},
+                {"date": "2026-11-18", "label": 5}, {"date": "2026-11-18", "label": None}, {"label": "x", "time": "10:00"}, {"label": "x", "date": None}):
         with pytest.raises(ValueError):
-            store.patch_project(pid, {"deadline": bad})
-    assert proj(store.board(), pid)["deadline"]["date"] == "2026-11-18"
+            store.patch_project(pid, {"events": [{"label": "x", **bad} if "label" not in bad else bad]})
+    for notalist in ("2026-11-18", {"date": "2026-11-18"}, 5):
+        with pytest.raises(ValueError, match="list"):
+            store.patch_project(pid, {"events": notalist})
+    for notadict in (["2026-11-18"], [None], [[1]]):
+        with pytest.raises(ValueError):
+            store.patch_project(pid, {"events": notadict})
+    assert proj(store.board(), pid)["events"][0]["date"] == "2026-11-18"                       # a rejected patch applied nothing
     # words are normalised, IANA names kept, a missing time is allowed (end of day), a missing zone defaults to AoE
     for given, want in (("aoe", "AoE"), ("utc", "UTC"), ("LOCAL", "local"), ("Europe/Paris", "Europe/Paris"),
-                        ("America/Argentina/Buenos_Aires", "America/Argentina/Buenos_Aires"), (None, "AoE")):
-        d = proj(store.patch_project(pid, {"deadline": {"date": "2026-11-18", "time": "08:00", "tz": given}}), pid)["deadline"]
-        assert d["tz"] == want
-    d = proj(store.patch_project(pid, {"deadline": {"date": "2026-11-18"}}), pid)["deadline"]
-    assert d["time"] == "" and d["label"] == ""
-    assert proj(store.patch_project(pid, {"deadline": None}), pid)["deadline"] is None
+                        ("America/Argentina/Buenos_Aires", "America/Argentina/Buenos_Aires"), (None, "AoE"), ("", "AoE")):
+        e = proj(store.patch_project(pid, {"events": [ev(time="08:00", tz=given)]}), pid)["events"][0]
+        assert e["tz"] == want
+    e = proj(store.patch_project(pid, {"events": [{"label": "Reviews", "date": "2026-11-18"}]}), pid)["events"][0]
+    assert (e["kind"], e["time"], e["tz"]) == ("deadline", "", "AoE")                           # kind defaults to "deadline"
+    assert proj(store.patch_project(pid, {"events": []}), pid)["events"] == []
+    assert proj(store.patch_project(pid, {"events": None}), pid)["events"] == []
 
 
-def test_stages_sorted_ids_assigned(store):
-    stages = [{"label": "Rebuttal", "date": "2026-12-20"}, {"label": "Abstract", "date": "2026-11-07"},
-              {"label": "Full paper", "date": "2026-11-14", "id": "s-aaaaaaaa"}, {"label": "Also", "date": "2026-11-07", "id": "bad"}]
-    b, pid = store.create_project({"name": "x", "stages": stages})
-    got = proj(b, pid)["stages"]
-    assert [s["label"] for s in got] == ["Abstract", "Also", "Full paper", "Rebuttal"]          # by date, stable for ties
-    assert all(re.fullmatch(r"s-[0-9a-f]{8}", s["id"]) for s in got) and len({s["id"] for s in got}) == 4
-    assert next(s for s in got if s["label"] == "Full paper")["id"] == "s-aaaaaaaa"             # a valid id is kept
-    dup = store.patch_project(pid, {"stages": [{"label": "A", "date": "2026-01-02", "id": "s-bbbbbbbb"},
-                                               {"label": "B", "date": "2026-01-01", "id": "s-bbbbbbbb"}]})
-    ids = [s["id"] for s in proj(dup, pid)["stages"]]
-    assert len(set(ids)) == 2 and [s["label"] for s in proj(dup, pid)["stages"]] == ["B", "A"]
-    for bad in ([{"label": "", "date": "2026-01-01"}], [{"label": "x", "date": "2026-02-30"}], [{"label": "x"}], ["x"], "x",
-                [{"label": "l" * 61, "date": "2026-01-01"}], [{"label": f"s{i}", "date": "2026-01-01"} for i in range(13)]):
-        with pytest.raises(ValueError):
-            store.patch_project(pid, {"stages": bad})
-    assert len(proj(store.board(), pid)["stages"]) == 2
+def test_event_kinds(store):
+    pid = mk(store)
+    b = store.patch_project(pid, {"events": [ev(kind="wait", label="Reviews", date="2027-01-20", time=""), ev()]})
+    assert [(e["kind"], e["label"]) for e in proj(b, pid)["events"]] == [("deadline", "Paper submission"), ("wait", "Reviews")]
+    for bad in ("Deadline", "waiting", "stage", "", 5, ["deadline"], True):
+        with pytest.raises(ValueError, match="deadline"):
+            store.patch_project(pid, {"events": [ev(kind=bad)]})
+    e = {"label": "x", "date": "2026-11-18", "kind": None}                                         # null = missing = "deadline"
+    assert proj(store.patch_project(pid, {"events": [e]}), pid)["events"][0]["kind"] == "deadline"
+
+
+def test_events_sorted_by_date_then_time_ids_assigned(store):
+    events = [ev("Rebuttal", "2026-12-20", "", kind="deadline"), ev("Abstract", "2026-11-07", ""), ev("Full paper", "2026-11-14", "", id="s-aaaaaaaa"),
+              ev("Also", "2026-11-07", "", id="bad"), ev("Early bird", "2026-11-07", "09:00"), ev("Late", "2026-11-07", "23:59"),
+              ev("Reviews", "2026-11-07", "", kind="wait")]
+    b, pid = store.create_project({"name": "x", "events": events})
+    got = proj(b, pid)["events"]
+    # by date; on one day the timed ones by time, then the all-day ones (their order kept)
+    assert [e["label"] for e in got] == ["Early bird", "Late", "Abstract", "Also", "Reviews", "Full paper", "Rebuttal"]
+    assert all(re.fullmatch(r"s-[0-9a-f]{8}", e["id"]) for e in got) and len({e["id"] for e in got}) == 7
+    assert next(e for e in got if e["label"] == "Full paper")["id"] == "s-aaaaaaaa"             # a valid id is kept
+    dup = store.patch_project(pid, {"events": [ev("A", "2026-01-02", id="s-bbbbbbbb"), ev("B", "2026-01-01", id="s-bbbbbbbb")]})
+    ids = [e["id"] for e in proj(dup, pid)["events"]]
+    assert len(set(ids)) == 2 and [e["label"] for e in proj(dup, pid)["events"]] == ["B", "A"]
+    assert proj(dup, pid)["events"][1]["id"] == "s-bbbbbbbb"                                    # the first use of an id keeps it
+
+
+def test_the_event_limit(store):
+    pid = mk(store)
+    sixteen = [ev(f"e{i}", "2026-12-01", "") for i in range(16)]
+    assert len(proj(store.patch_project(pid, {"events": sixteen}), pid)["events"]) == 16
+    with pytest.raises(ValueError, match="at most 16"):
+        store.patch_project(pid, {"events": sixteen + [ev("one more", "2026-12-02")]})
+    with pytest.raises(ValueError, match="at most 16"):
+        store.create_project({"name": "y", "events": sixteen + [ev("one more", "2026-12-02")]})
+    assert len(proj(store.board(), pid)["events"]) == 16 and len(store.board()["projects"]) == 1
 
 
 def test_default_start_is_today(store, clock):
@@ -201,7 +234,8 @@ def test_project_crud_and_restore(store):
     b, pid = store.create_project({"name": "A", "venue": "CVPR 2027"})
     assert b["rev"] == 1 and b["trash_count"] == 0 and "trash" not in b
     p = proj(b, pid)
-    assert (p["archived"], p["tasks"], p["links"], p["stages"], p["deadline"]) == (False, [], [], [], None)
+    assert (p["archived"], p["tasks"], p["links"], p["events"], p["team"]) == (False, [], [], [], [])
+    assert "deadline" not in p and "stages" not in p
     assert p["created"] == p["updated"] == T0
     b = store.patch_project(pid, {"name": "A2", "venue": "", "archived": True, "bogus": 1})
     assert (proj(b, pid)["name"], proj(b, pid)["venue"], proj(b, pid)["archived"]) == ("A2", "", True)
@@ -450,7 +484,7 @@ def test_public_board_is_a_copy(store):
     b["projects"][0]["name"] = "mutated"
     b["people"].append("x")
     assert store.board()["projects"][0]["name"] == "Sparse attention" and store.board()["people"] == []
-    assert "trash" not in b and b["version"] == 1 and b["me"] == "" and pid
+    assert "trash" not in b and b["version"] == 2 and b["me"] == "" and pid
 
 
 # =============================================================================================== disk
@@ -458,7 +492,7 @@ def test_atomic_write_leaves_no_temp_files(store):
     mk(store)
     assert [p.name for p in store.root.iterdir() if p.name != ".lock"] == ["board.json"]       # (.lock = the cross-process lock)
     data = json.loads(store.file.read_text())
-    assert data["version"] == 1 and set(data) >= {"rev", "me", "people", "projects", "trash"}
+    assert data["version"] == 2 and set(data) >= {"rev", "me", "people", "projects", "trash"}
 
 
 def test_failed_write_keeps_the_old_file(store, monkeypatch):
@@ -515,7 +549,7 @@ def test_corrupt_file_is_moved_aside(tmp_path, clock, capsys):
 
 def test_missing_file_is_an_empty_board(store):
     b = store.board()
-    assert b == {"version": 1, "rev": 0, "me": "", "people": [], "projects": [], "trash_count": 0}
+    assert b == {"version": 2, "rev": 0, "me": "", "people": [], "projects": [], "trash_count": 0}
     assert not store.file.exists()                        # reading never writes
 
 
@@ -550,14 +584,16 @@ def sample_board(store):
     b, pid = store.create_project({
         "name": "Sparse attention, for [long] video", "venue": "CVPR 2027",
         "links": [{"url": "https://www.overleaf.com/project/abc"}, {"label": "Code", "url": "https://github.com/me/repo"}],
-        "deadline": {"label": "Paper submission", "date": "2026-11-14", "time": "23:59", "tz": "AoE"},
-        "stages": [{"label": "Abstract", "date": "2026-11-07"}], "start": "2026-09-01"})
+        "team": ["Rahim", "Dr. Lee"],
+        "events": [ev("Paper submission", "2026-11-14"), ev("Abstract", "2026-11-07", ""),
+                   ev("Reviews", "2027-01-20", "", kind="wait")], "start": "2026-09-01"})
     store.settings({"me": "Farhan"})
     t1 = store.create_task(pid, {"text": "Run the ablations; on K400, twice", "assignee": "me", "due": "2026-11-10", "note": "line1\nline2"})[1]
     t2 = store.create_task(pid, {"text": "Write related work", "assignee": "Rahim"})[1]
     t3 = store.create_task(pid, {"text": "Finished thing", "due": "2026-11-01"})[1]
     store.patch_task(t3, {"done": True})
-    old = store.create_project({"name": "Old paper", "venue": "ICCV 2025", "deadline": {"date": "2025-03-07"}})[1]
+    old = store.create_project({"name": "Old paper", "venue": "ICCV 2025",
+                                    "events": [ev("Decision", "2025-03-07", ""), ev("Camera-ready", "2025-02-01", "")]})[1]
     store.create_task(old, {"text": "done one"})
     store.patch_project(old, {"archived": True})
     return pid, old, (t1, t2, t3)
@@ -569,14 +605,45 @@ def test_markdown_export(store):
     assert md.startswith("# Research projects\n")
     assert "## Sparse attention, for \\[long\\] video" in md              # Markdown syntax in text is escaped
     assert "**Venue:** CVPR 2027" in md and "[Overleaf](<https://www.overleaf.com/project/abc>)" in md and "[Code](<https://github.com/me/repo>)" in md
-    assert "**Deadline:** Paper submission — 2026-11-14 23:59 AoE" in md and "Abstract (2026-11-07)" in md
+    assert "**Team:** Rahim, Dr. Lee  \n" in md
+    assert ("**Dates:**\n\n- Abstract (deadline) — 2026-11-07\n- Paper submission (deadline) — 2026-11-14 23:59 AoE\n"
+            "- Reviews (waiting) — 2027-01-20\n\n**Timeline starts:** 2026-09-01  \n\n- [ ] Run") in md   # DESIGN §3 order: dates, the start, the items
+    assert "**Deadline:**" not in md and "**Stages:**" not in md
     assert "- [ ] Run the ablations; on K400, twice — @Farhan · due 2026-11-10" in md                # "me" is shown as the user's name
     assert "  > line1\n  > line2" in md
     assert "- [ ] Write related work — @Rahim" in md and "- [x] Finished thing — due 2026-11-01" in md
-    assert "## Old paper" not in md and "## Archived\n\n- Old paper — ICCV 2025 · Deadline — 2025-03-07 · 0 of 1 done" in md
+    assert "## Old paper" not in md and "## Archived\n\n- Old paper — ICCV 2025 · Decision 2025-03-07 · 0 of 1 done" in md
     assert md.endswith("\n") and not md.endswith("\n\n")
     assert "\n  >\n" not in md and "Write related work — @Rahim\n- " in md       # no empty quote bar under an item without a note
     assert exports.markdown({"projects": []}) == "# Research projects\n\nNo active projects.\n"
+
+
+def _top_lists(md: str) -> list[list[str]]:
+    """The top-level bullet lists of a rendered Markdown file, each as its items' text (CommonMark, so a blank line between two
+    `-` lists does NOT end the first: only something between them does)."""
+    from markdown_it import MarkdownIt
+    out, depth = [], 0
+    for tok in MarkdownIt("commonmark").parse(md):
+        if tok.type == "bullet_list_open" and tok.level == 0:
+            out.append([])
+        elif tok.type == "inline" and tok.level == 3 and tok.map and out:         # a list item's first paragraph
+            out[-1].append(tok.content)
+    return out
+
+
+def test_markdown_dates_and_items_are_separate_lists(store):
+    pid = mk(store, "P", events=[ev("Abstract", "2026-11-07", ""), ev("Reviews", "2027-01-20", "", kind="wait")], start="2026-09-01")
+    store.create_task(pid, {"text": "Run the ablations"})
+    store.create_task(pid, {"text": "Write intro"})
+    lists = _top_lists(exports.markdown(store.snapshot()))
+    assert [len(x) for x in lists] == [2, 2] and lists[0][0].startswith("Abstract") and lists[1][0].startswith("[ ] Run")
+    # a hand-edited file may have no start date: the two lists must still not merge
+    board = store.snapshot()
+    board["projects"][0]["start"] = None
+    lists = _top_lists(exports.markdown(board))
+    assert [len(x) for x in lists] == [2, 2]
+    board["projects"][0]["tasks"] = []                                            # no items: nothing to keep apart, no stray comment
+    assert "<!--" not in exports.markdown(board)
 
 
 def test_json_export_drops_trash(store):
@@ -640,20 +707,24 @@ def test_ics_structure_escaping_and_folding(store):
 
 
 def test_ics_contents_aoe_to_utc_and_all_day(store):
-    sample_board(store)
+    pid, *_ = sample_board(store)
     evs = events(exports.icalendar(store.snapshot(), now=T0))
     by = {e["SUMMARY"]: e for e in evs}
     dl = by["[Sparse attention\\, for [long] video] Paper submission"]
     assert dl["DTSTART"] == "20261115T115900Z"                                           # 23:59 AoE (UTC-12) = 11:59 UTC next day
-    assert dl["DTEND"] == "20261115T122900Z" and dl["DESCRIPTION"] == "CVPR 2027 · 23:59 AoE"
+    assert dl["DTEND"] == "20261115T122900Z" and dl["DESCRIPTION"] == "Deadline · CVPR 2027 · 23:59 AoE"
     st = by["[Sparse attention\\, for [long] video] Abstract"]
-    assert st["DTSTART;VALUE=DATE"] == "20261107" and st["DTEND;VALUE=DATE"] == "20261108"
+    assert st["DTSTART;VALUE=DATE"] == "20261107" and st["DTEND;VALUE=DATE"] == "20261108" and st["DESCRIPTION"] == "Deadline · CVPR 2027"
+    wt = by["[Sparse attention\\, for [long] video] Reviews"]
+    assert wt["DTSTART;VALUE=DATE"] == "20270120" and wt["DTEND;VALUE=DATE"] == "20270121" and wt["DESCRIPTION"] == "Waiting · CVPR 2027"
+    ids = {e["label"]: e["id"] for e in proj(store.snapshot(), pid)["events"]}
+    assert [e["UID"] for e in evs[:3]] == [f"{ids[k]}@learner-projects" for k in ("Abstract", "Paper submission", "Reviews")]
     task = by["[Sparse attention\\, for [long] video] Run the ablations\\; on K400\\, twice (Farhan)"]
     assert task["DTSTART;VALUE=DATE"] == "20261110" and task["DESCRIPTION"] == "line1\\nline2"
     assert not any("Finished thing" in s for s in by)                                    # done items are not on the calendar
     assert not any("Write related work" in s for s in by)                                # no date, no event
     assert not any("Old paper" in s for s in by)                                         # archived projects are left out
-    assert len(evs) == 3
+    assert len(evs) == 4
 
 
 @pytest.mark.parametrize("tz,time,start,end", [
@@ -666,15 +737,31 @@ def test_ics_contents_aoe_to_utc_and_all_day(store):
     ("local", "10:30", ":20261120T103000", ":20261120T110000"),                           # floating: no Z, no conversion
     ("AoE", "", ";VALUE=DATE:20261120", ";VALUE=DATE:20261121"),                          # no time: an all-day event
     ("local", "", ";VALUE=DATE:20261120", ";VALUE=DATE:20261121")])
-def test_deadline_conversion(tz, time, start, end):
-    assert exports.deadline_start({"date": "2026-11-20", "time": time, "tz": tz}) == (start, end)
+def test_event_span_conversion(tz, time, start, end):
+    assert exports.event_span({"date": "2026-11-20", "time": time, "tz": tz}) == (start, end)
+    assert exports.deadline_start is exports.event_span                                  # the version-1 name still works
 
 
-def test_ics_all_day_deadline_line(store):
-    b, pid = store.create_project({"name": "P", "deadline": {"date": "2026-12-31", "tz": "AoE"}})
+def test_ics_all_day_event_lines(store):
+    b, pid = store.create_project({"name": "P", "events": [{"label": "Deadline", "date": "2026-12-31", "tz": "AoE"},
+                                                          {"kind": "wait", "label": "Notification", "date": "2027-02-01"}]})
     text = exports.icalendar(store.snapshot(), now=T0)
     assert "DTSTART;VALUE=DATE:20261231\r\n" in text and "DTEND;VALUE=DATE:20270101\r\n" in text
-    assert "SUMMARY:[P] Deadline\r\n" in text
+    assert "SUMMARY:[P] Deadline\r\nDESCRIPTION:Deadline\r\n" in text                   # no venue, no time: just the kind
+    assert "SUMMARY:[P] Notification\r\nDESCRIPTION:Waiting\r\n" in text
+
+
+def test_ics_one_event_per_event_and_archived_left_out(store):
+    pid, old, _ = sample_board(store)
+    store.patch_project(pid, {"events": [ev("A", "2026-12-01", "10:00", "Europe/Paris"), ev("B", "2026-12-02", "", kind="wait"),
+                                         ev("C", "2026-12-03", "09:15", "local"), ev("D", "2026-12-04", "", "UTC")]})
+    by = {e["SUMMARY"].split("] ")[-1]: e for e in events(exports.icalendar(store.snapshot(), now=T0)) if "Old paper" not in e["SUMMARY"]}
+    assert by["A"]["DTSTART"] == "20261201T090000Z" and by["A"]["DESCRIPTION"] == "Deadline · CVPR 2027 · 10:00 Europe/Paris"
+    assert by["B"]["DTSTART;VALUE=DATE"] == "20261202" and by["B"]["DESCRIPTION"] == "Waiting · CVPR 2027"
+    assert by["C"]["DTSTART"] == "20261203T091500" and by["C"]["DESCRIPTION"].endswith("09:15 local")     # floating
+    assert by["D"]["DTSTART;VALUE=DATE"] == "20261204"
+    text = exports.icalendar(store.snapshot(), now=T0)
+    assert "Decision" not in text and "Camera-ready" not in text and not any(e["UID"].startswith(old) for e in events(text))
 
 
 def test_export_dispatch():
@@ -754,14 +841,18 @@ def test_http_round_trip(api, clock):
     st, j = call(base, "/api/board")
     assert st == 200 and j["board"]["projects"] == [] and j["board"]["trash_count"] == 0
     st, j = call(base, "/api/projects", {"name": "CVPR paper", "venue": "CVPR 2027", "links": [{"url": "https://github.com/me/r"}],
-                                         "deadline": {"label": "Submission", "date": "2026-11-18", "time": "23:59", "tz": "AoE"}})
+                                         "team": ["Rahim", "me", "Dr. Lee"],
+                                         "events": [{"label": "Submission", "date": "2026-11-18", "time": "23:59", "tz": "AoE"},
+                                                    {"kind": "wait", "label": "Reviews", "date": "2027-01-20"}]})
     assert st == 201 and re.fullmatch(r"p-[0-9a-f]{8}", j["id"])
     pid = j["id"]
     assert j["board"]["projects"][0]["links"][0]["label"] == "GitHub" and j["board"]["rev"] == 1
+    assert j["board"]["projects"][0]["team"] == ["Rahim", "Dr. Lee"] and j["board"]["people"] == ["Rahim", "Dr. Lee"]
+    assert [(e["kind"], e["label"]) for e in j["board"]["projects"][0]["events"]] == [("deadline", "Submission"), ("wait", "Reviews")]
     st, j = call(base, f"/api/projects/{pid}/tasks", {"text": "Run ablations", "assignee": "Rahim", "due": "2026-11-17"})
     assert st == 201
     tid = j["id"]
-    assert j["board"]["people"] == ["Rahim"]
+    assert j["board"]["people"] == ["Rahim", "Dr. Lee"]                                  # (Dr. Lee joined with the project's team)
     st, j = call(base, f"/api/projects/{pid}/tasks", {"text": "Second", "index": 0})
     t2 = j["id"]
     assert [t["id"] for t in j["board"]["projects"][0]["tasks"]] == [t2, tid]
@@ -804,7 +895,10 @@ def test_http_errors(api):
     assert call(base, "/api/projects", {"name": "x\ny"})[0] == 400
     assert call(base, "/api/projects", {"name": "x" * 121})[0] == 400
     assert call(base, "/api/projects", {"name": "x", "start": "2026-02-30"})[0] == 400
-    assert call(base, f"/api/projects/{pid}", {"deadline": {"date": "2026-11-18", "time": "10:00", "tz": "../etc"}})[0] == 400
+    assert call(base, f"/api/projects/{pid}", {"events": [{"label": "x", "date": "2026-11-18", "time": "10:00", "tz": "../etc"}]})[0] == 400
+    assert call(base, f"/api/projects/{pid}", {"events": [{"label": "x", "date": "2026-11-18", "kind": "stage"}]})[0] == 400
+    assert call(base, f"/api/projects/{pid}", {"events": [{"label": "", "date": "2026-11-18"}]})[0] == 400
+    assert call(base, f"/api/projects/{pid}", {"team": "Rahim"})[0] == 400
     assert call(base, f"/api/tasks/{tid}", {"due": "2026-02-30"})[0] == 400
     assert call(base, "/api/projects", raw=b"{nope")[0] == 400
     assert call(base, "/api/projects", raw=b"[1]")[0] == 400
@@ -877,11 +971,11 @@ def test_http_body_too_large(api):
 
 def test_http_exports(api):
     base, store, port = api
-    st, j = call(base, "/api/projects", {"name": "Export me", "venue": "ICLR 2027",
-                                         "deadline": {"label": "Submission", "date": "2026-11-18", "time": "23:59", "tz": "AoE"}})
+    st, j = call(base, "/api/projects", {"name": "Export me", "venue": "ICLR 2027", "team": ["Rahim"],
+                                         "events": [{"label": "Submission", "date": "2026-11-18", "time": "23:59", "tz": "AoE"}]})
     pid = j["id"]
     call(base, f"/api/projects/{pid}/tasks", {"text": "Do, the thing; now", "assignee": "me", "due": "2026-11-17"})
-    for fmt, ctype, needle in (("md", "text/markdown", "## Export me"), ("ics", "text/calendar", "BEGIN:VCALENDAR"), ("json", "application/json", '"Export me"')):
+    for fmt, ctype, needle in (("md", "text/markdown", "**Team:** Rahim"), ("ics", "text/calendar", "BEGIN:VCALENDAR"), ("json", "application/json", '"Export me"')):
         r = urllib.request.urlopen(base + f"/api/export?format={fmt}", timeout=5)
         body = r.read().decode("utf-8")
         assert r.status == 200 and r.headers["Content-Type"].startswith(ctype)
@@ -890,6 +984,7 @@ def test_http_exports(api):
         assert r.headers["Cache-Control"] == "no-store" and needle in body
         if fmt == "ics":
             assert "DTSTART:20261119T115900Z" in body and "SUMMARY:[Export me] Do\\, the thing\\; now (Me)" in body
+            assert "DESCRIPTION:Deadline · ICLR 2027 · 23:59 AoE" in body
         if fmt == "json":
             data = json.loads(body)
             assert "trash" not in data and data["projects"][0]["tasks"][0]["text"] == "Do, the thing; now"
@@ -967,8 +1062,11 @@ def test_hand_edited_inner_entries_are_cleaned_or_refused(tmp_path, clock):
     assert s.board()["people"] == ["Rahim"] and s.board()["trash_count"] == 0            # junk entries are dropped, not fatal
     assert mk(s, "still works") and exports.markdown(s.snapshot()) and exports.icalendar(s.snapshot(), T0)
     good = json.loads(s.file.read_text())
-    for n, bad in enumerate(({"name": 5}, {"deadline": {"date": 5}}, {"deadline": 5}, {"stages": [1]}, {"links": [None]},
-                             {"tasks": [{"id": "t-0a1b2c3d", "text": 5}]}, {"venue": ["x"]})):
+    ev_ok = {"id": "s-0a1b2c3d", "kind": "deadline", "label": "x", "date": "2026-12-01", "time": "", "tz": "AoE"}
+    for n, bad in enumerate(({"name": 5}, {"events": "oops"}, {"events": [1]}, {"events": [{**ev_ok, "date": 5}]},
+                             {"events": [{**ev_ok, "date": "2026-02-30x"}]}, {"events": [{**ev_ok, "id": "nope"}]},
+                             {"events": [{**ev_ok, "kind": "stage"}]}, {"events": [{**ev_ok, "label": None}]}, {"team": "Rahim"}, {"team": [5]},
+                             {"links": [None]}, {"tasks": [{"id": "t-0a1b2c3d", "text": 5}]}, {"venue": ["x"]})):
         broken = json.loads(json.dumps(good))
         broken["projects"][0].update(bad)
         s.file.write_text(json.dumps(broken))
@@ -976,6 +1074,15 @@ def test_hand_edited_inner_entries_are_cleaned_or_refused(tmp_path, clock):
         assert len(list(root.glob("board.corrupt-*.json"))) == n + 1 and not s.file.exists()
         s.file.write_text(json.dumps(good))                                               # (a fresh good file for the next case)
     assert len(s.board()["projects"]) == 2 and pid
+    # the version-1 fields of a project that has no events are checked the same way
+    for bad in ({"deadline": {"date": 5}}, {"deadline": 5}, {"stages": [1]}, {"stages": [{"id": "s-0a1b2c3d", "label": "x"}]}, {"stages": "x"}):
+        broken = json.loads(json.dumps(good))
+        broken["projects"][0].pop("events")
+        broken["projects"][0].update(bad)
+        s.file.write_text(json.dumps(broken))
+        before = len(list(root.glob("board.corrupt-*.json")))
+        assert s.board()["projects"] == [] and len(list(root.glob("board.corrupt-*.json"))) == before + 1
+        s.file.write_text(json.dumps(good))
 
 
 def test_two_stores_on_one_directory_do_not_lose_updates(tmp_path):
@@ -1013,18 +1120,22 @@ def test_backup_is_atomic_and_stale_temp_files_are_swept(tmp_path, clock):
     assert not old.exists() and fresh.exists()                                                     # only leftovers older than a minute go
 
 
-def test_stage_ids_are_unique_across_the_board_and_the_trash(store):
-    b, a = store.create_project({"name": "A", "stages": [{"label": "S", "date": "2027-01-01"}]})
-    sid = proj(b, a)["stages"][0]["id"]
-    b, c = store.create_project({"name": "C", "stages": [{"id": sid, "label": "Rebuttal", "date": "2027-01-10"}]})
-    assert proj(b, c)["stages"][0]["id"] != sid and proj(b, a)["stages"][0]["id"] == sid     # a client cannot reuse another project's id
-    b = store.patch_project(a, {"stages": [{"id": sid, "label": "S2", "date": "2027-01-02"}]})
-    assert proj(b, a)["stages"][0]["id"] == sid                                                # but a project keeps its own
-    cid = proj(b, c)["stages"][0]["id"]
+def test_event_ids_are_unique_across_the_board_and_the_trash(store):
+    b, a = store.create_project({"name": "A", "events": [ev("S", "2027-01-01")]})
+    sid = proj(b, a)["events"][0]["id"]
+    b, c = store.create_project({"name": "C", "events": [ev("Rebuttal", "2027-01-10", id=sid)]})
+    assert proj(b, c)["events"][0]["id"] != sid and proj(b, a)["events"][0]["id"] == sid     # a client cannot reuse another project's id
+    b = store.patch_project(a, {"events": [ev("S2", "2027-01-02", id=sid)]})
+    assert proj(b, a)["events"][0]["id"] == sid                                                # but a project keeps its own
+    cid = proj(b, c)["events"][0]["id"]
+    t = store.create_task(a, {"text": "x"})[1]
+    b = store.patch_project(a, {"events": [ev("S2", "2027-01-02", id=t), ev("S3", "2027-01-03", id=a)]})
+    assert all(e["id"] not in (t, a) for e in proj(b, a)["events"])                            # (a task's or a project's id is not an event id)
+    b = store.patch_project(a, {"events": [ev("S2", "2027-01-02", id=sid)]})
     _, xid = store.delete_project(c)
-    d = mk(store, "D", stages=[{"id": cid, "label": "x", "date": "2027-02-02"}])
-    assert proj(store.board(), d)["stages"][0]["id"] != cid                                    # a trashed project's ids are taken too
-    ids = [s["id"] for p in store.restore(xid)["projects"] for s in p["stages"]]
+    d = mk(store, "D", events=[ev("x", "2027-02-02", id=cid)])
+    assert proj(store.board(), d)["events"][0]["id"] != cid                                    # a trashed project's ids are taken too
+    ids = [e["id"] for p in store.restore(xid)["projects"] for e in p["events"]]
     assert len(ids) == len(set(ids)) == 3
     raw = json.loads(store.file.read_text())                                                   # a restore that would duplicate an id is refused
     victim = raw["projects"][0]
@@ -1038,7 +1149,8 @@ def test_stage_ids_are_unique_across_the_board_and_the_trash(store):
 def test_markdown_export_is_escaped(store):
     b, pid = store.create_project({"name": "Paper #", "venue": "CVPR <b>2027</b>",
                                    "links": [{"label": "x]", "url": "https://ex.com/a>)[pwn](https://evil.example"}],
-                                   "deadline": {"label": "<i>late</i>", "date": "2027-01-01"}})
+                                   "team": ["Dr. <b>Lee</b>", "Mitra_"],
+                                   "events": [ev("<i>late</i>", "2027-01-01", ""), ev("*Reviews* [x]", "2027-02-01", "", kind="wait")]})
     store.create_task(pid, {"text": "see [docs](https://evil.example) and <img src=x onerror=alert(1)> & `x` *y* _z_",
                             "note": "</details>\n- [x] fake item\n<script>alert(1)</script>"})
     md = exports.markdown(store.snapshot())
@@ -1046,14 +1158,35 @@ def test_markdown_export_is_escaped(store):
     assert not re.search(r"(?<!\\)[<>]", re.sub(r"(?m)^(\*\*Links:.*|  > )", "", md))      # no live tag (the Links line and the quote bars are ours)
     assert not re.search(r"(?<!\\)\[docs\]\(", md)                                              # and no live link in the prose
     assert "CVPR \\<b\\>2027\\</b\\>" in md and "\\[docs\\](https://evil.example)" in md and "\\`x\\` \\*y\\* \\_z\\_" in md
+    assert "**Team:** Dr. \\<b\\>Lee\\</b\\>, Mitra\\_  \n" in md                                 # team names are prose too
+    assert "- \\<i\\>late\\</i\\> (deadline) — 2027-01-01\n" in md and "- \\*Reviews\\* \\[x\\] (waiting) — 2027-02-01\n" in md
     link = re.search(r"\*\*Links:\*\* (.*?)  \n", md).group(1)
     assert re.fullmatch(r"\[x\\\]\]\(<[^<>]*>\)", link) and "%3E" in link                     # one link, and the URL cannot leave its <...>
     assert link.startswith("[x\\]](<https://ex.com/a%3E)[pwn](https://evil.example>)")
 
 
+def test_markdown_block_markers_at_the_start_of_a_label_or_note_line_are_inert(store):
+    labels = ["1. Abstract", "# Camera ready", "+ Rebuttal", "- x", "= y", "~~~ z", "7) Notify", "> q", "  # indented"]
+    b, pid = store.create_project({"name": "P", "events": [ev(l, f"2027-0{i + 1}-01", "") for i, l in enumerate(labels)]})
+    store.create_task(pid, {"text": "t", "note": "# not a heading\n1. not a list\n- nor this\n==="})
+    b, old = store.create_project({"name": "1. Archived", "events": [ev("Done", "2025-01-01", "")]})
+    b, old2 = store.create_project({"name": "# Hash"})
+    store.patch_project(old, {"archived": True})
+    store.patch_project(old2, {"archived": True})
+    from markdown_it import MarkdownIt
+    md = exports.markdown(store.snapshot())
+    html = MarkdownIt("commonmark").render(md)
+    assert html.count("<ol") == 0 and html.count("<h1>") == 1 and html.count("<h2>") == 2          # the title; the project and "Archived"
+    assert "<ul>\n<li>1. Archived" in html and "<li># Hash" in html
+    for label in ("1. Abstract", "# Camera ready", "+ Rebuttal", "- x", "= y", "~~~ z", "7) Notify", "&gt; q", "# indented"):
+        assert f"<li>{label} (deadline)" in html, label
+    assert "<blockquote>\n<p># not a heading\n1. not a list\n- nor this\n===</p>" in html
+    assert [len(x) for x in _top_lists(md)] == [len(labels), 1, 2]                                # dates, items, archived
+
+
 def test_ics_end_is_always_thirty_minutes_after_start_even_across_dst():
     def span(d, t, tz):
-        s, e = exports.deadline_start({"date": d, "time": t, "tz": tz})
+        s, e = exports.event_span({"date": d, "time": t, "tz": tz})
         f = lambda x: datetime.strptime(x[1:], "%Y%m%dT%H%M%SZ")
         return f(s), f(e)
     for d, t in (("2027-03-14", "02:30"), ("2027-03-14", "02:00"), ("2027-03-14", "02:59"), ("2026-11-01", "01:30"), ("2026-11-01", "01:00"),
@@ -1081,13 +1214,28 @@ def test_text_validators_reject_nel_surrogates_bidi_and_invisible_names(store):
     assert store.create_project({"name": "Arabic \u200f test"})                               # a lone direction mark inside text is fine
 
 
+def test_invisible_names_are_blank_in_team_and_assignee(store):
+    b, pid = store.create_project({"name": "P", "team": ["Rahim", "\u200b", "\u200d\u2060 ", "\ufeff"]})
+    assert proj(b, pid)["team"] == ["Rahim"] and b["people"] == ["Rahim"]
+    t = store.create_task(pid, {"text": "x", "assignee": "\u200b"})[1]
+    assert next(x for x in proj(store.board(), pid)["tasks"] if x["id"] == t)["assignee"] == ""
+    assert store.settings({"people": store.board()["people"] + ["Mitra"]})["people"] == ["Rahim", "Mitra"]     # no 400 afterwards
+    # a file that already holds one (written before this check) heals on read
+    raw = json.loads(store.file.read_text())
+    raw["people"].append("\u200b")
+    raw["projects"][0]["team"].append("\u200b")
+    store.file.write_text(json.dumps(raw))
+    b = store.board()
+    assert b["people"] == ["Rahim", "Mitra"] and proj(b, pid)["team"] == ["Rahim"]
+
+
 def test_dates_and_times_are_ascii_only(store):
     for bad in ("1\u0662:3\u0660", "\u0661\u0662:30"):
         with pytest.raises(ValueError):
-            store.create_project({"name": "x", "deadline": {"date": "2026-12-01", "time": bad}})
+            store.create_project({"name": "x", "events": [{"label": "x", "date": "2026-12-01", "time": bad}]})
     for bad in ("\u0662\u0660\u0662\u0666-12-01", "2026-1\u0662-01"):
         with pytest.raises(ValueError):
-            store.create_project({"name": "x", "deadline": {"date": bad}})
+            store.create_project({"name": "x", "events": [{"label": "x", "date": bad}]})
 
 
 def test_time_zone_names_are_canonical(store):
@@ -1096,8 +1244,8 @@ def test_time_zone_names_are_canonical(store):
     for bad in ("Factory", "posixrules", "localtime", "Etc", "America", "America/", "../etc/passwd", "UTC/../x"):
         with pytest.raises(ValueError):
             clean_tz(bad)
-    pid = store.create_project({"name": "x", "deadline": {"date": "2026-12-01", "time": "10:00", "tz": "europe/paris"}})[0]["projects"][0]
-    assert pid["deadline"]["tz"] == "Europe/Paris"                                           # stored in the canonical case, so Linux can read it
+    pid = store.create_project({"name": "x", "events": [ev("x", "2026-12-01", "10:00", "europe/paris")]})[0]["projects"][0]
+    assert pid["events"][0]["tz"] == "Europe/Paris"                                           # stored in the canonical case, so Linux can read it
 
 
 def test_static_path_with_a_nul_byte_is_a_404_not_a_crash(api):
@@ -1154,6 +1302,339 @@ def test_http_read_error_is_a_500_and_leaves_the_board(api, monkeypatch):
     assert call(base, "/api/board")[1]["board"]["projects"][0]["name"] == "keep me" and not list(store.root.glob("board.corrupt-*"))
 
 
+# =============================================================================================== team (collaborators on a project)
+def team_of(board: dict, pid: str) -> list[str]:
+    return proj(board, pid)["team"]
+
+
+def test_team_canonical_spelling_and_people(store):
+    store.settings({"people": ["Rahim", "Dr. Lee"]})
+    b, pid = store.create_project({"name": "x", "team": ["rahim", "  Mitra  ", "DR. LEE"]})
+    assert team_of(b, pid) == ["Rahim", "Mitra", "Dr. Lee"]                    # an existing person keeps their spelling, in the order given
+    assert b["people"] == ["Rahim", "Dr. Lee", "Mitra"]                          # a new name joins people (trimmed)
+    b = store.patch_project(pid, {"team": ["mitra", "Nadia"]})
+    assert team_of(b, pid) == ["Mitra", "Nadia"] and b["people"] == ["Rahim", "Dr. Lee", "Mitra", "Nadia"]
+    assert [t for t in team_of(store.create_project({"name": "y"})[0], store.board()["projects"][1]["id"])] == []     # optional
+
+
+def test_team_drops_me_blanks_and_repeats(store):
+    b, pid = store.create_project({"name": "x", "team": ["Me", "me", " ME ", "", "   ", "Rahim", "rahim", "RAHIM", "Dr. Lee", "Rahim"]})
+    assert team_of(b, pid) == ["Rahim", "Dr. Lee"] and b["people"] == ["Rahim", "Dr. Lee"]       # the first spelling is kept
+    b = store.patch_project(pid, {"team": ["new one", "NEW ONE", "New One"]})
+    assert team_of(b, pid) == ["new one"] and "new one" in b["people"] and "New One" not in b["people"]
+    assert team_of(store.patch_project(pid, {"team": ["me", ""]}), pid) == []
+    assert "me" not in [n.lower() for n in store.board()["people"]]
+
+
+def test_team_patch_replaces_the_whole_list_and_omitting_it_keeps_it(store):
+    b, pid = store.create_project({"name": "x", "team": ["A", "B", "C"]})
+    assert team_of(store.patch_project(pid, {"name": "renamed"}), pid) == ["A", "B", "C"]
+    assert team_of(store.patch_project(pid, {"team": ["C", "A"]}), pid) == ["C", "A"]            # replaced whole, in the new order
+    b = store.patch_project(pid, {"team": []})
+    assert team_of(b, pid) == [] and b["people"] == ["A", "B", "C"]                             # people keeps them: remove there
+    assert team_of(store.patch_project(pid, {"team": None}), pid) == []
+
+
+def test_team_validation_and_limits(store):
+    pid = mk(store)
+    for bad in ("Rahim", {"a": 1}, 5, [5], [["a"]], ["x" * 41], ["two\nlines"], ["tab\tx"], [None, 5]):
+        with pytest.raises(ValueError):
+            store.patch_project(pid, {"team": bad})
+    assert team_of(store.board(), pid) == [] and store.board()["people"] == []                  # a rejected patch added nobody to people
+    twenty = [f"P{i}" for i in range(20)]
+    assert team_of(store.patch_project(pid, {"team": twenty}), pid) == twenty
+    with pytest.raises(ValueError, match="at most 20"):
+        store.patch_project(pid, {"team": twenty + ["P20"]})
+    with pytest.raises(ValueError, match="at most 20"):
+        store.create_project({"name": "y", "team": twenty + ["P20"]})
+    assert store.patch_project(pid, {"team": twenty + ["p0", "", "me"]})["projects"][0]["team"] == twenty         # repeats and blanks do not count
+    assert len(store.board()["projects"]) == 1
+
+
+def test_team_respects_the_people_limit(store):
+    pid = mk(store)
+    store.settings({"people": [f"P{i}" for i in range(50)]})
+    with pytest.raises(ValueError, match="at most 50"):
+        store.patch_project(pid, {"team": ["P1", "Brand new"]})
+    assert team_of(store.board(), pid) == [] and len(store.board()["people"]) == 50
+    assert team_of(store.patch_project(pid, {"team": ["p1", "P49"]}), pid) == ["P1", "P49"]      # people already on the list are fine
+
+
+# =============================================================================================== version 1 -> 2
+def v1_project(pid="p-1a2b3c4d", **kw) -> dict:
+    return {"id": pid, "name": "Old paper", "venue": "CVPR 2027", "links": [],
+            "deadline": {"label": "Paper submission", "date": "2026-11-14", "time": "23:59", "tz": "UTC"},
+            "stages": [{"id": "s-11111111", "label": "Rebuttal", "date": "2026-12-20"}, {"id": "s-22222222", "label": "Abstract", "date": "2026-11-07"}],
+            "start": "2026-09-01", "archived": False, "created": 1.0, "updated": 1.0,
+            "tasks": [{"id": "t-0a0a0a0a", "text": "x", "done": False, "done_at": None, "assignee": "", "due": None, "note": "", "created": 1.0}], **kw}
+
+
+def write_v1(root: Path, projects, trash=(), version=1, **kw) -> str:
+    root.mkdir(parents=True, exist_ok=True)
+    data = {"rev": 7, "me": "", "people": ["Rahim"], "projects": list(projects), "trash": list(trash), **kw}
+    if version is not None:
+        data["version"] = version
+    text = json.dumps(data, indent=2)
+    (root / "board.json").write_text(text)
+    return text
+
+
+def test_version_1_is_migrated_on_read(tmp_path, clock):
+    root = tmp_path / "p"
+    raw = write_v1(root, [v1_project()])
+    s = Store(root, clock=clock, log=False)
+    b = s.board()
+    p = b["projects"][0]
+    assert b["version"] == 2 and b["rev"] == 7 and p["team"] == [] and "deadline" not in p and "stages" not in p
+    assert p["events"] == [                                                              # sorted by date; stages keep their ids and the deadline's zone
+        {"id": "s-22222222", "kind": "deadline", "label": "Abstract", "date": "2026-11-07", "time": "", "tz": "UTC"},
+        {"id": "s-1a2b3c4d", "kind": "deadline", "label": "Paper submission", "date": "2026-11-14", "time": "23:59", "tz": "UTC"},
+        {"id": "s-11111111", "kind": "deadline", "label": "Rebuttal", "date": "2026-12-20", "time": "", "tz": "UTC"}]
+    assert p["tasks"][0]["id"] == "t-0a0a0a0a" and p["venue"] == "CVPR 2027" and p["start"] == "2026-09-01"
+    assert (root / "board.json").read_text() == raw and not (root / "backups").exists()      # reading never writes, never backs up
+    assert s.board() == b and Store(root, clock=clock, log=False).board() == b             # deterministic: the same ids every read
+    assert s.snapshot()["projects"] == b["projects"] and exports.markdown(s.snapshot()) and exports.icalendar(s.snapshot(), T0)
+
+
+def test_version_1_edge_shapes(tmp_path, clock):
+    root = tmp_path / "p"
+    plain = v1_project("p-aaaaaaaa", deadline=None, stages=[{"id": "s-33333333", "label": "Only stage", "date": "2026-10-01"}])
+    unnamed = v1_project("p-bbbbbbbb", deadline={"label": "", "date": "2026-10-02", "time": "", "tz": "Europe/Paris"}, stages=[])
+    none = v1_project("p-cccccccc", deadline=None, stages=[])
+    no_stages_key = {k: v for k, v in v1_project("p-dddddddd").items() if k != "stages"}
+    mixed = v1_project("p-eeeeeeee", events=[{"id": "s-44444444", "kind": "wait", "label": "Reviews", "date": "2027-01-01", "time": "", "tz": "AoE"}],
+                       deadline={"date": 5}, stages=[1], team=["Rahim"])
+    write_v1(root, [plain, unnamed, none, no_stages_key, mixed], version=None)             # a file with no version at all is version 1
+    got = {p["id"]: p for p in Store(root, clock=clock, log=False).board()["projects"]}
+    assert got["p-aaaaaaaa"]["events"] == [{"id": "s-33333333", "kind": "deadline", "label": "Only stage", "date": "2026-10-01", "time": "", "tz": "AoE"}]
+    assert got["p-bbbbbbbb"]["events"] == [{"id": "s-bbbbbbbb", "kind": "deadline", "label": "Deadline", "date": "2026-10-02", "time": "", "tz": "Europe/Paris"}]
+    assert got["p-cccccccc"]["events"] == [] and [e["label"] for e in got["p-dddddddd"]["events"]] == ["Paper submission"]
+    assert got["p-eeeeeeee"]["events"][0]["label"] == "Reviews" and len(got["p-eeeeeeee"]["events"]) == 1      # both shapes: events win
+    assert got["p-eeeeeeee"]["team"] == ["Rahim"] and "deadline" not in got["p-eeeeeeee"] and "stages" not in got["p-eeeeeeee"]
+    assert all("team" in p and "deadline" not in p for p in got.values())
+
+
+def test_version_1_deadline_id_collision_falls_back_to_hash_windows(tmp_path, clock):
+    import hashlib
+    digest = hashlib.sha256(b"p-1a2b3c4d/deadline").hexdigest()
+    other = v1_project("p-99999999", deadline=None, stages=[{"id": "s-1a2b3c4d", "label": "Squatter", "date": "2026-10-01"},
+                                                            {"id": f"s-{digest[:8]}", "label": "Second squatter", "date": "2026-10-02"}])
+    root = tmp_path / "p"
+    write_v1(root, [v1_project(), other])
+    s = Store(root, clock=clock, log=False)
+    p = proj(s.board(), "p-1a2b3c4d")
+    assert next(e for e in p["events"] if e["label"] == "Paper submission")["id"] == f"s-{digest[8:16]}"      # the first free window
+    assert [e["id"] for e in proj(s.board(), "p-99999999")["events"]] == ["s-1a2b3c4d", f"s-{digest[:8]}"]    # stages keep theirs
+    ids = [e["id"] for q in s.board()["projects"] for e in q["events"]]
+    assert len(ids) == len(set(ids)) == 5
+    assert Store(root, clock=clock, log=False).board() == s.board()                                         # and it is stable
+
+
+def test_version_1_trash_items_are_migrated_and_restorable(tmp_path, clock):
+    root = tmp_path / "p"
+    trashed = v1_project("p-77777777", stages=[{"id": "s-aaaa0001", "label": "Rebuttal", "date": "2026-12-20"},
+                                               {"id": "s-aaaa0002", "label": "Abstract", "date": "2026-11-07"},
+                                               {"id": "s-77777777", "label": "Collides with the deadline id", "date": "2026-10-05"}],
+                         tasks=[])
+    trash = [{"id": "x-11111111", "kind": "project", "item": trashed, "index": 0, "deleted": 5.0},
+             {"id": "x-22222222", "kind": "task", "project": "p-1a2b3c4d", "index": 0, "deleted": 6.0,
+              "item": {"id": "t-5a5a5a5a", "text": "gone", "done": False, "done_at": None, "assignee": "", "due": None, "note": "", "created": 1.0}}]
+    write_v1(root, [v1_project()], trash)
+    s = Store(root, clock=clock, log=False)
+    assert s.board()["trash_count"] == 2
+    new = mk(s, "New project", events=[ev("x", "2027-01-01", id="s-aaaa0001"), ev("y", "2027-01-02", id="s-aaaa0002")])
+    assert all(e["id"] not in ("s-aaaa0001", "s-aaaa0002") for e in proj(s.board(), new)["events"])       # ids still in the version-1 trash are taken
+    b = s.restore("x-11111111")
+    p = proj(b, "p-77777777")
+    assert "deadline" not in p and "stages" not in p and p["team"] == []
+    ids = [e["id"] for e in p["events"]]
+    assert len(ids) == len(set(ids)) == 4 and all(re.fullmatch(r"s-[0-9a-f]{8}", i) for i in ids)
+    assert [e["label"] for e in p["events"]] == ["Collides with the deadline id", "Abstract", "Paper submission", "Rebuttal"]
+    assert next(e for e in p["events"] if e["label"].startswith("Collides"))["id"] == "s-77777777"             # the stage kept its id, the deadline moved
+    assert next(e for e in p["events"] if e["label"] == "Paper submission")["id"] != "s-77777777"
+    assert json.loads((root / "board.json").read_text())["version"] == 2
+    b = s.restore("x-22222222")
+    assert proj(b, "p-1a2b3c4d")["tasks"][0]["id"] == "t-5a5a5a5a" and b["trash_count"] == 0
+
+
+def test_the_first_save_writes_version_2_and_keeps_the_old_file_once(tmp_path, clock):
+    root = tmp_path / "p"
+    raw = write_v1(root, [v1_project()])
+    s = Store(root, clock=clock, log=False)
+    s.board()
+    assert not (root / "backups").exists()
+    pid = mk(s, "second")
+    disk = json.loads((root / "board.json").read_text())
+    assert disk["version"] == 2 and disk["rev"] == 8 and all("events" in p and "deadline" not in p for p in disk["projects"])
+    kept = root / "backups" / "board-v1.json"
+    assert kept.read_text() == raw                                                           # exactly what was on disk, byte for byte
+    assert (root / "backups" / "board-2026-11-16.json").read_text() == raw                   # (the daily copy of that moment too)
+    assert not list((root / "backups").glob("*.tmp"))
+    mk(s, "third")                                                                           # a version-2 file is not backed up again
+    assert kept.read_text() == raw
+    other = write_v1(root, [v1_project(name="A different version-1 file")])                  # even if a version-1 file appears again
+    mk(s, "fourth")
+    assert kept.read_text() == raw and other != raw                                          # the first copy is never overwritten
+    assert pid
+
+
+def test_the_version_1_backup_is_never_rotated(tmp_path, clock):
+    from harness.projects.store import BACKUP_RE
+    root = tmp_path / "p"
+    raw = write_v1(root, [v1_project()])
+    s = Store(root, clock=clock, log=False)
+    mk(s, "first save")
+    assert not BACKUP_RE.fullmatch("board-v1.json") and BACKUP_RE.fullmatch("board-2026-11-16.json")
+    for _ in range(45):
+        clock.days(1)
+        s.settings({"me": f"day {clock.t:.0f}"})
+    names = sorted(p.name for p in s.backups.iterdir())
+    assert "board-v1.json" in names and len([n for n in names if BACKUP_RE.fullmatch(n)]) == 30
+    assert (s.backups / "board-v1.json").read_text() == raw
+
+
+def test_a_failed_version_1_backup_stops_the_save(tmp_path, clock, monkeypatch):
+    root = tmp_path / "p"
+    raw = write_v1(root, [v1_project()])
+    s = Store(root, clock=clock, log=False)
+    import harness.projects.store as S
+    real = S.shutil.copy2
+    monkeypatch.setattr(S.shutil, "copy2", lambda *a, **k: (_ for _ in ()).throw(OSError("read-only")))
+    with pytest.raises(OSError):
+        mk(s, "never saved")
+    monkeypatch.undo()
+    assert (root / "board.json").read_text() == raw and real                                  # the old file is untouched
+    mk(s, "now it works")
+    assert json.loads((root / "board.json").read_text())["version"] == 2 and (root / "backups" / "board-v1.json").read_text() == raw
+
+
+def test_a_version_2_file_makes_no_version_1_backup(store):
+    mk(store)
+    mk(store)
+    assert not (store.backups / "board-v1.json").exists()
+
+
+# =============================================================================================== the legacy fields are refused
+def test_deadline_and_stages_in_a_request_are_a_400(store):
+    pid = mk(store)
+    rev = store.board()["rev"]
+    msg = "This page is older than the server: reload it."
+    for body in ({"deadline": {"label": "x", "date": "2026-11-18"}}, {"deadline": None}, {"stages": []}, {"stages": [{"label": "x", "date": "2026-11-18"}]},
+                 {"name": "fine", "deadline": None}, {"events": [], "stages": []}):
+        with pytest.raises(ValueError) as e:
+            store.patch_project(pid, body)
+        assert str(e.value) == msg
+        with pytest.raises(ValueError) as e:
+            store.create_project({"name": "x", **body})
+        assert str(e.value) == msg
+    assert store.board()["rev"] == rev and len(store.board()["projects"]) == 1 and proj(store.board(), pid)["name"] == "Sparse attention"
+
+
+def test_http_answers_carry_read_only_version_1_mirrors(api):
+    """A tab opened before the upgrade must keep showing its dates (and open its dialogs), not look wiped."""
+    base, store, port = api
+    ev1, ev2, ev3 = (ev("Sub", "2026-11-14", "23:59"), ev("Reviews", "2027-01-20", "", kind="wait"), ev("Rebuttal", "2027-02-01", "", "UTC"))
+    st, j = call(base, "/api/projects", {"name": "P", "events": [ev1, ev2, ev3]})
+    assert st == 201
+    for board in (j["board"], call(base, "/api/board")[1]["board"]):
+        p = board["projects"][0]
+        assert p["deadline"] == {"label": "Sub", "date": "2026-11-14", "time": "23:59", "tz": "AoE"}
+        assert [(s["label"], s["date"]) for s in p["stages"]] == [("Reviews", "2027-01-20"), ("Rebuttal", "2027-02-01")]
+        assert all(set(s) == {"id", "label", "date"} and s["id"].startswith("s-") for s in p["stages"])
+    pid = j["id"]
+    q = call(base, "/api/projects", {"name": "Only waits", "events": [ev("Reviews", "2027-01-20", "", kind="wait")]})[1]["board"]["projects"][1]
+    assert q["deadline"] is None and [s["label"] for s in q["stages"]] == ["Reviews"]
+    assert call(base, "/api/projects", {"name": "None"})[1]["board"]["projects"][2]["deadline"] is None
+    # mirrors are answers only: never stored, never exported, and echoing them back is the 400
+    stored = store.snapshot()["projects"][0]
+    assert "deadline" not in stored and "stages" not in stored
+    exported = json.loads(exports.json_text(store.snapshot()))["projects"][0]
+    assert "deadline" not in exported and "stages" not in exported
+    echoed = call(base, "/api/board")[1]["board"]["projects"][0]
+    st, j = call(base, f"/api/projects/{pid}", {"deadline": echoed["deadline"], "stages": echoed["stages"]})
+    assert st == 400 and j["error"] == "This page is older than the server: reload it."
+    assert [e["label"] for e in store.board()["projects"][0]["events"]] == ["Sub", "Reviews", "Rebuttal"]
+
+
+def test_http_legacy_fields_are_a_400(api):
+    base, store, port = api
+    pid = call(base, "/api/projects", {"name": "P"})[1]["id"]
+    for body in ({"deadline": {"label": "x", "date": "2026-11-18"}}, {"stages": []}, {"deadline": None, "name": "renamed"}):
+        st, j = call(base, f"/api/projects/{pid}", body)
+        assert st == 400 and j["error"] == "This page is older than the server: reload it."
+        st, j = call(base, "/api/projects", {"name": "x", **body})
+        assert st == 400 and j["error"] == "This page is older than the server: reload it."
+    assert [p["name"] for p in store.board()["projects"]] == ["P"]
+
+
+def test_a_read_survives_hand_edited_lists_in_projects_and_the_trash(store):
+    """A field of the wrong shape on a trashed project, or leftover version-1 fields on a project that has events, must never
+    make every request a 500 (the trash is not visible in the app, so nobody could fix it)."""
+    b, pid = store.create_project({"name": "Kept", "events": [ev("Sub", "2026-11-14")]})
+    store.create_task(pid, {"text": "a"})
+    ids = {}
+    for name in ("stages", "tasks", "events", "ok"):
+        ids[name] = store.delete_project(mk(store, name))[1]
+    raw = json.loads(store.file.read_text())
+    for x in raw["trash"]:
+        item = x["item"]
+        if item["name"] == "stages":
+            item["stages"] = 5                                   # harmless: the migration ignores it
+        elif item["name"] == "tasks":
+            item["tasks"] = 5
+        elif item["name"] == "events":
+            item["events"] = 7
+    raw["projects"][0]["stages"] = 5                            # events win; the stray v1 field goes
+    raw["projects"][0]["deadline"] = "soon"
+    store.file.write_text(json.dumps(raw))
+    board = store.board()
+    assert board["trash_count"] == 2 and [p["name"] for p in board["projects"]] == ["Kept"]
+    assert "stages" not in board["projects"][0] and "deadline" not in board["projects"][0]
+    assert [e["label"] for e in board["projects"][0]["events"]] == ["Sub"]
+    store.create_task(pid, {"text": "b"})                       # a mutation works too
+    assert store.restore(ids["stages"])["projects"][-1]["name"] == "stages"
+    with pytest.raises(NotFound):
+        store.restore(ids["tasks"])                              # the unrestorable ones were dropped like any junk entry
+    # unhashable / non-text ids inside leftover v1 stages do not crash the id scan either
+    raw = json.loads(store.file.read_text())
+    raw["projects"][0]["stages"] = [{"id": ["x"]}, {"id": 3}, 4, None]
+    store.file.write_text(json.dumps(raw))
+    assert store.create_task(pid, {"text": "c"})[1]
+
+
+def test_removing_a_collaborator_removes_them_from_every_team(store):
+    b, p1 = store.create_project({"name": "One", "team": ["Rahim", "Nadia", "Omar"]})
+    p2 = mk(store, "Two", team=["rahim", "Omar"])
+    t = store.create_task(p1, {"text": "ask", "assignee": "Rahim"})[1]
+    p3 = mk(store, "Gone", team=["Rahim"])
+    store.delete_project(p3)                                       # a trashed project keeps its team
+    b = store.settings({"people": ["Nadia", "omar"]})              # Rahim removed; Omar re-spelled
+    assert b["people"] == ["Nadia", "omar"]
+    assert proj(b, p1)["team"] == ["Nadia", "omar"] and proj(b, p2)["team"] == ["omar"]      # in the list's spelling
+    assert next(x for x in proj(b, p1)["tasks"] if x["id"] == t)["assignee"] == "Rahim"      # items stay assigned
+    # an unrelated team save does not bring him back, and the settings list never lists him
+    b = store.patch_project(p1, {"team": ["Nadia", "Omar", "Mitra"]})
+    assert b["people"] == ["Nadia", "omar", "Mitra"] and proj(b, p1)["team"] == ["Nadia", "omar", "Mitra"]
+    assert "Rahim" not in proj(b, p1)["team"]
+    store.settings({"people": ["Nadia", "omar", "Mitra"]})         # nobody removed: teams untouched
+    assert proj(store.board(), p2)["team"] == ["omar"]
+    raw = json.loads(store.file.read_text())
+    assert raw["trash"][0]["item"]["team"] == ["Rahim"]
+
+
+def test_markdown_dates_team_and_archived_summary(store):
+    b, pid = store.create_project({"name": "P", "events": [ev("Reviews", "2027-01-20", "", kind="wait"), ev("Submission", "2026-11-14", "12:00", "UTC")]})
+    md = exports.markdown(store.snapshot())
+    assert "**Team:**" not in md                                                              # no collaborators, no line
+    assert "**Dates:**\n\n- Submission (deadline) — 2026-11-14 12:00 UTC\n- Reviews (waiting) — 2027-01-20\n" in md
+    b, q = store.create_project({"name": "Nothing dated"})
+    assert "**Dates:**" not in exports.markdown(store.snapshot()).split("## Nothing dated")[1]
+    store.patch_project(pid, {"archived": True})
+    store.patch_project(q, {"archived": True})
+    md = exports.markdown(store.snapshot())
+    assert "## Archived\n\n- P — Reviews 2027-01-20\n- Nothing dated\n" in md                  # the last event of an archived project; none, nothing
+
+
 # ---- the front end: the pieces the other two apps pin with string checks (the switcher, the demo, the pure functions)
 STATIC = Path(server.__file__).parent / "static"
 
@@ -1176,18 +1657,23 @@ def test_the_demo_board_passes_the_stores_own_validators(tmp_path, clock):
     (root / "board.json").write_text(json.dumps({**demo, "trash": []}))
     s = Store(root, clock=clock, log=False)
     board = s.board()
+    assert demo["version"] == 2 and board["version"] == 2
     assert len(board["projects"]) == len(demo["projects"]) >= 2 and not list(root.glob("board.corrupt-*"))
+    assert not (root / "backups" / "board-v1.json").exists() and s.snapshot()["projects"] == demo["projects"]          # nothing to migrate
     ids = []
     for p in board["projects"]:
         S.clean_text(p["name"], "n", maximum=S.NAME_MAX, required=True); S.clean_text(p["venue"], "v", maximum=S.VENUE_MAX)
-        assert S.clean_links(p["links"]) == p["links"] and S.clean_deadline(p["deadline"]) == p["deadline"]
-        assert S.clean_stages(p["stages"], set()) == p["stages"] and S.clean_date(p["start"])
+        assert S.clean_links(p["links"]) == p["links"] and S.clean_events(p["events"], set()) == p["events"] and S.clean_date(p["start"])
+        assert "deadline" not in p and "stages" not in p
+        with_taken = Store(tmp_path / "t", clock=clock, log=False)
+        assert with_taken._team({"people": list(board["people"])}, p["team"]) == p["team"] and set(p["team"]) <= set(board["people"])
+        assert {e["kind"] for e in p["events"]} <= {"deadline", "wait"}
         for t in p["tasks"]:
             S.clean_text(t["text"], "t", maximum=S.TEXT_MAX, required=True); S.clean_text(t.get("note"), "n", maximum=S.NOTE_MAX, multiline=True)
             assert t["due"] is None or S.clean_date(t["due"])
             assert t["assignee"] in ("", "me") or t["assignee"] in board["people"]
             ids.append(t["id"])
-        ids += [p["id"]] + [x["id"] for x in p["stages"]]
+        ids += [p["id"]] + [x["id"] for x in p["events"]]
     assert len(ids) == len(set(ids))
     assert exports.markdown(s.snapshot()) and exports.icalendar(s.snapshot(), T0)             # and every exporter reads it
 
@@ -1207,11 +1693,38 @@ def test_the_front_ends_pure_functions_in_chromium(api):
         pg.wait_for_function("window.LearnerProjects && window.LearnerProjects.App && window.LearnerProjects.App.board", timeout=15000)
         hrefs = pg.evaluate("Array.from(document.querySelectorAll('[data-app]')).map(a => [a.dataset.app, a.getAttribute('href')])")
         assert dict(hrefs)["general"].startswith("http://127.0.0.1:") and dict(hrefs)["research"].startswith("http")
-        assert pg.evaluate("new Date(window.LearnerProjects.instantOf({date:'2026-11-20',time:'23:59',tz:'AoE'})).toISOString()") == "2026-11-21T11:59:00.000Z"
-        cd = "window.LearnerProjects.countdown({deadline: {date: '2026-11-20', time: '12:00', tz: 'UTC'}}, Date.UTC(2026, 10, %s))"
+        inst = "new Date(window.LearnerProjects.instantOf({kind:'deadline',label:'x',date:'%s',time:'%s',tz:'%s'})).toISOString()"
+        assert pg.evaluate(inst % ("2026-11-20", "23:59", "AoE")) == "2026-11-21T11:59:00.000Z"
+        assert pg.evaluate(inst % ("2026-11-20", "10:00", "UTC")) == "2026-11-20T10:00:00.000Z"
+        assert pg.evaluate(inst % ("2026-11-20", "", "UTC")) == "2026-11-20T23:59:59.000Z"                  # no time = the end of that day
+        cd = "window.LearnerProjects.countdown({events: [{id: 's-00000001', kind: 'deadline', label: 'Submission', date: '2026-11-20', time: '12:00', tz: 'UTC'}]}, Date.UTC(2026, 10, %s))"
         assert pg.evaluate(cd % "20, 11, 30")["cls"] == "urgent" and pg.evaluate(cd % "20, 5")["text"] == "7 h left"
         assert pg.evaluate(cd % "21")["text"] == "Passed" and pg.evaluate(cd % "1")["cls"] == "mid" and pg.evaluate(cd % "18")["cls"] == "near"
-        assert pg.evaluate("new Date(window.LearnerProjects.instantOf({date:'2026-11-20',time:'10:00',tz:'UTC'})).toISOString()") == "2026-11-20T10:00:00.000Z"
+        assert pg.evaluate(cd % "20, 5")["cls"] == "urgent" and pg.evaluate(cd % "20, 5")["ev"]["label"] == "Submission"
+        assert pg.evaluate(cd % "21")["cls"] == "passed" and pg.evaluate(cd % "21")["ev"]["label"] == "Submission"      # the latest event
+        assert pg.evaluate("window.LearnerProjects.countdown({events: []}, Date.UTC(2026, 10, 1))") is None
+        wait = "window.LearnerProjects.countdown({events: [{id: 's-00000002', kind: 'wait', label: 'Reviews', date: '2026-11-20', time: '12:00', tz: 'UTC'}]}, Date.UTC(2026, 10, %s))"
+        got = pg.evaluate(wait % "15, 12")
+        assert got["cls"] == "mid" and got["text"] == "5 days" and got["ev"]["kind"] == "wait"                # a wait is never solid
+        assert pg.evaluate(wait % "20, 5")["text"] == "in 7 h" and pg.evaluate(wait % "20, 11, 30")["text"] == "Within 1 h"
+        assert pg.evaluate(wait % "1")["text"] == "19 days" and pg.evaluate(wait % "21")["text"] == "Passed"
+        three = ("{events: [{id: 's-00000003', kind: 'deadline', label: 'Late', date: '2026-11-25', time: '', tz: 'UTC'},"
+                 "{id: 's-00000004', kind: 'wait', label: 'Soonest', date: '2026-11-18', time: '', tz: 'UTC'},"
+                 "{id: 's-00000005', kind: 'deadline', label: 'Middle', date: '2026-11-22', time: '', tz: 'UTC'},"
+                 "{id: 's-00000006', kind: 'deadline', label: 'Gone', date: '2026-11-01', time: '', tz: 'UTC'}]}")
+        assert pg.evaluate(f"window.LearnerProjects.nextEvent({three}, Date.UTC(2026, 10, 16))")["label"] == "Soonest"
+        assert pg.evaluate(f"window.LearnerProjects.nextEvent({three}, Date.UTC(2026, 10, 19))")["label"] == "Middle"
+        assert pg.evaluate(f"window.LearnerProjects.nextEvent({three}, Date.UTC(2026, 11, 30))") is None
+        assert pg.evaluate("window.LearnerProjects.nextEvent({events: []}, 0)") is None
+        assert pg.evaluate("typeof window.LearnerProjects.agenda") == "function"                              # the My tasks tab
+        groups = pg.evaluate("window.LearnerProjects.agenda()")
+        assert isinstance(groups, list) and groups
+        keys = ["overdue", "today", "tomorrow", "week", "later", "none", "done"]
+        for g in groups:
+            assert g["key"] in keys and isinstance(g["title"], str) and g["rows"]
+            assert all(r["kind"] in ("task", "event") and r["id"] for r in g["rows"])
+        order = [keys.index(g["key"]) for g in groups]
+        assert order == sorted(order)                                                                       # the groups come in the fixed order
         assert pg.evaluate("typeof window.LearnerProjects.parseSmart('buy milk !fri @me')") == "object"
         assert pg.evaluate("window.LearnerProjects.parseSmart('write intro !2026-11-12').due") == "2026-11-12"
         assert pg.evaluate("window.LearnerProjects.parseSmart('write intro !2026-11-12').text") == "write intro"
